@@ -7,6 +7,9 @@
     <Filter Include="src\Server">
       <UniqueIdentifier>{70720C6E-67F8-E13C-9BC9-D87DE9F9DF56}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\Server\Game\modes">
+      <UniqueIdentifier>{E622FD96-69E7-49BC-9561-B03F669C962D}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\Server\Game">
       <UniqueIdentifier>{C6BCA397-A2B6-6DB2-59B2-19CC7265E3F4}</UniqueIdentifier>
     </Filter>
@@ -50,7 +53,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Server\Game\modes\game_mode.h">
-      <Filter>src\Server\Game</Filter>
+      <Filter>src\Server\Game\modes</Filter>
     </ClInclude>
     <ClInclude Include="src\Server\Game\controllers\sandbox\sandbox_controller.h">
       <Filter>src\Server\Game\controllers\sandbox</Filter>
@@ -220,8 +223,11 @@
     <ClInclude Include="src\Server\Game\extensions\weather_snapshot.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\Server\Module\world_module_modes.cpp">
+      <Filter>src\Server\Module</Filter>
+    </ClCompile>
     <ClCompile Include="src\Server\Game\modes\game_mode.cpp">
-      <Filter>src\Server\Game</Filter>
+      <Filter>src\Server\Game\modes</Filter>
     </ClCompile>
     <ClCompile Include="src\Server\Auth\email_verification_service.cpp">
       <Filter>src\Server\Auth</Filter>
@@ -438,11 +444,11 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="src\Server\Game\controllers\README.md">
-      <Filter>src\Server\Game\controllers</Filter>
+    <None Include="src\Server\Game\modes\README.md">
+      <Filter>src\Server\Game\modes</Filter>
     </None>
-    <None Include="src\Server\Game\gamecontrollers\README.md">
-      <Filter>src\Server\Game\gamecontrollers</Filter>
+    <None Include="src\Server\Game\modes\OPEN.md">
+      <Filter>src\Server\Game\modes</Filter>
     </None>
   </ItemGroup>
   <ItemGroup>

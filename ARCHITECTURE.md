@@ -116,6 +116,8 @@ Do not conflate these systems:
 
 World-mode implementations belong under `src/Server/Game/controllers/<name>/`, except the Open-world implementation and its Open-only rules/services, which remain under `gamecontrollers/`. Shared mode rules belong under `controllers/shared/` when genuinely used by multiple modes.
 
+Timed deathmatch is the first session-backed room. The world module owns the session and maintains the binding by world ID and generation. The controller owns local spawn and team behavior. A completed simulation step advances the mode timer. Only the session submits the terminal decision to the existing room return queue. See [GameMode](docs/GAME_MODE.md) for timing and snapshot compatibility.
+
 The authoritative local guide is `src/Server/Game/modes/README.md`.
 
 ## 5. World simulation and tick phases

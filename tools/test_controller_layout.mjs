@@ -16,7 +16,11 @@ function* files(base) {
     else yield path;
   }
 }
-assert(existsSync(resolve(server, '../modes/README.md')));
+for (const guide of ['README.md', 'OPEN.md']) {
+  const path = resolve(server, '../modes', guide);
+  assert(existsSync(path), 'Missing mode guide: ' + guide);
+  assert(project.includes(relative(root, path).split(sep).join('\\')), 'Missing MSBuild guide: ' + guide);
+}
 assert(existsSync(resolve(root, 'web/src/controllers/README.md')));
 for (const name of modes) {
   for (const extension of ['h', 'cpp']) {

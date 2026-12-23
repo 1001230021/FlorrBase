@@ -179,6 +179,7 @@ std::string RarityOptionsJson()
 
 std::string ControllerParamLabel(std::string_view key)
 {
+    if (key == "round_seconds") return "回合时长（秒）";
     if (key == "max_mobs") return "生物总数";
     if (key == "start_team") return "首个参赛阵营";
     if (key == "spectator_team") return "观战阵营";

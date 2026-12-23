@@ -4,6 +4,8 @@
 #include "../../player.h"
 #include "../../entities/flower.h"
 #include <algorithm>
+#include <charconv>
+#include <stdexcept>
 #include <filesystem>
 
 namespace
@@ -46,8 +48,18 @@ bool CDeathmatchController::ValidateMapPath(const std::string& value)
     return DoesMapPathExist(value);
 }
 
+bool CDeathmatchController::ValidRoundSeconds(const std::string& value)
+{
+    int seconds = 0;
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, seconds);
+    return parsed.ec == std::errc{} && parsed.ptr == end && seconds >= 0 && seconds <= max_round_seconds;
+}
+
 CDeathmatchController::CDeathmatchController(CControllerParams params)
 {
+    if (params.Contains("round_seconds") && !ValidRoundSeconds(params.Get("round_seconds")))
+        throw std::invalid_argument("Invalid deathmatch round_seconds");
     // 兼容旧快照：历史房间可能保存过 map 参数，仅记录，不再改变世界地图。
     if (params.Contains("map")) m_map_path = params.Get("map", "");
 }
@@ -55,5 +67,6 @@ CDeathmatchController::CDeathmatchController(CControllerParams params)
 std::vector<SControllerParamInfo> CDeathmatchController::ParamSchema() const
 {
     // 房间地图统一由等待房的 room.map 设置，控制器不再重复声明 map 参数。
-    return {};
+    return {{"round_seconds", EControllerParamType::Int, "", "回合秒数（0 为不限时）",
+             ValidRoundSeconds, true, 0, max_round_seconds, 1, "number"}};
 }

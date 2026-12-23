@@ -82,6 +82,8 @@ Do not broaden sleep eligibility without auditing every entity/system whose beha
 
 ## 3. Controller and transition boundaries
 
+For a session-backed room only GameSession may decide the result. Do not settle from a controller or entity callback. Advance once per full simulation step, never on a zero-step flush, and preserve the waiting world. Validate the room, arena generation, mode revision and timer against the saved controllers before restoring. See [the mode contract](docs/GAME_MODE.md).
+
 ### INV-010 — Keep entity controllers and world controllers distinct (**Source-backed**)
 
 `IController` and its factory are for entity AI/input behavior. `IGameController` and `world_controller_factory` are for world/game-mode rules. Do not register a world mode in the entity-controller factory or move entity AI into the world-mode factory.

@@ -1,6 +1,6 @@
 # GameMode 裁决与宿主接入
 
-第一阶段已在 FBS 实现并提供独立测试。入口为 [game_mode.h](../src/Server/Game/modes/game_mode.h)，实现见 [game_mode.cpp](../src/Server/Game/modes/game_mode.cpp)，可运行用法见 [test_game_mode.cpp](../tests/test_game_mode.cpp)。第二阶段尚未接入 FBT。以下 FBT 调用链以游戏分支 5ccb7b7 为准。
+第一阶段已在 FBS 实现并提供独立测试。入口为 [game_mode.h](../src/Server/Game/modes/game_mode.h)，实现见 [game_mode.cpp](../src/Server/Game/modes/game_mode.cpp)，可运行用法见 [test_game_mode.cpp](../tests/test_game_mode.cpp)。FBT 已接入可选的限时死亡竞赛。正式入口使用等待房参数，JSON 示例还不能直接加载。
 
 ## 一个控制器，多个模式
 
@@ -75,19 +75,37 @@ CompleteStep 返回 Decided 后，Decision() 固定记录世界句柄、结果�
 
 以上保证限于单个存活的会话。进程崩溃后的恢复与奖励去重仍需持久化方案。宿主必须保证一个世界实例同一时间只有一个活跃裁决者。未来若允许原地重开同一实例，需要额外的局标识。
 
-## 第二阶段的 FBT 接入点
+## 第二阶段的 FBT 接入
 
-以下改动需独立评审。第一阶段不改这些文件。
+### 怎么开一局
 
-1. 等待房在选包时展示可用模式并校验参数。沿用地图选择和控制器参数校验。配置中模式 id 和控制器 SnapshotKey 分开，保持一个控制器可用于多个包。旧房间未选包时完全沿用旧路径。
-2. 在 IWorldModule::CreateRoomGameWorld 发布活动世界之前，解析并固定定义版本，准备局状态。经 CreateWorld 和 CGameWorld::SetController 安装控制器。验证实际安装结果后再绑定。准备失败不改变房间指向，清理候选世界。玩家迁移失败沿用现有迁移事务，确保废弃局不会再计时。
-3. 首版计时只覆盖已成功开局且执行完整模拟的步。拟在 CGameWorld::Tick 现有 OnTickCompleted 之后记录完成，世界模块在 ProcessFinishedGames 之前消费。不能从宿主帧数推断有效模拟步。恢复中、非法步长、空世界被动更新不计时。避免改变现有 OnTick、实体、清理、迁移、子世界和 Extension 的相对顺序。
-4. 调用 FinishRoomGame，沿用 ProcessFinishedGames 返回等待房。当前接口返回 bool，无法表达所有失败原因。适配器先验证世界代际和房间归属，失效立即丢弃，只有明确可恢复时才重试。禁止控制器和模式同时裁决终局。会自行结算的 mob_pvp 等暂不开放绑定。
-5. 旧快照只用 type、version、data 恢复控制器，不能据此猜出模式。正式启用新模式前，另行评审局快照和等待房配置版本，覆盖模式 id、修订与内容校验、主世界代际、阶段、剩余步数和结束请求。旧快照不创建局。缺少相符版本时明确拒绝恢复。初版运行中不替换定义，重载只作用于后续新局。未完成恢复验证前不开放正式房间入口。
+进入死亡竞赛等待房，由房主在房间面板设置“回合时长（秒）”，也可以连续输入两条聊天命令。
+
+```text
+/setting round_seconds 60
+/start
+```
+
+参数路径为 `controller.round_seconds`，接受 0 到 86400 的整数。省略、重置或设为 0 沿用不限时死斗。限时局从玩家进入玩法世界后的第一次完整模拟开始计时。默认步长 50 ms 下 60 秒共 1200 步，开局创建世界的那一帧不扣步。超时只返回等待房，不排名、不发奖、不添加客户端倒计时。等待房保留时长，房主可修改或再次开局。
+
+### 调用顺序
+
+1. 死斗控制器 [ParamSchema](../src/Server/Game/controllers/deathmatch/deathmatch_controller.cpp) 仅负责参数入口和本地玩法。等待房的文本命令与面板共享校验、权限和开局锁定。单独调用 CreateWorld 不会创建会话。
+2. [IWorldModule::CreateRoomGameWorld](../src/Server/Module/world_module.cpp) 在创建玩法世界前编译 `fbt:timed_deathmatch` 修订 1。只有正时长绑定单阶段 TimerOnly。固定步长必须能用整数毫秒表示，否则拒绝开局。世界创建成功后才绑定会话并发布活动世界。
+3. 世界模块在完整 World Tick 返回后调用 [CompleteModeStep](../src/Server/Module/world_module_modes.cpp)。恢复中、零步、无效帧和被动更新不计时。首步等到延迟迁移提交后仍没有玩家到达才取消空局，不发胜负结果。此路径只处理单世界、无输入事实的计时器。未来跨世界裁决需要在所有参与世界完成后汇总。
+4. 只有会话提交期间可以为该局调用 FinishRoomGame。宿主查验世界代际与房间归属，统一调用 ProcessFinishedGames 处理等待房、玩家迁移和回收。禁止单独销毁仍被会话使用的等待房。其余模式继续走原流程。
+
+### 续局与版本
+
+`world_topology` 分节升级到 v3。仅限时局写入 `rooms[].mode`，包含 id、revision、generation、seconds、step_ms、completed。控制器快照键仍是 `world_controller.deathmatch`，控制器版本不变。等待房的 controller_params 保存原始时长。
+
+- 恢复前交叉核对活动世界、等待房、控制器键、配置、代际、模式修订、步长和已完成步数。单阶段时钟直接从进度恢复，不重放 Tick。已交给迁移队列的未完成结算由现有快照屏障阻止保存。
+- 无模式的 v1、v2 旧房间仍按旧规则恢复。v1 缺失 mounts 时补空数组，v2 保留挂载信息。旧程序不认识 v3，回退程序时须使用旧快照。
+- [运行时测试](../tests/runtime/test_timed_deathmatch.cpp) 覆盖二次开局、拒绝越权结束、旧版不限时房间、损坏进度与新服务端续局。运行 FlorrBt_RuntimeTests 时传入筛选词 `TimedDeathmatch`。改动共用会话核心后另跑 `GameMode` 与完整套件。
 
 ## 验收与回归
 
-前六项和修订替换使用独立测试宿主。旧快照与旧房间属于第二阶段验收。
+前六项和修订替换使用独立测试宿主。旧快照与旧房间由 FBT 运行时测试覆盖。
 
 | 场景 | 预期 |
 | --- | --- |

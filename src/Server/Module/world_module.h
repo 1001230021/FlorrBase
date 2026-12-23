@@ -1,6 +1,8 @@
 #pragma once
 #include "../Game/gameworld.h"
 #include "module.h"
+#include "../Game/modes/game_mode.h"
+#include <optional>
 #include <cstdint>
 #include <memory>
 #include <limits>
@@ -71,12 +73,22 @@ class IWorldModule : public IModule
         std::string map_path;
         bool persistent_public = false;
     };
+    struct SModeProgress
+    {
+        std::string id;
+        std::uint32_t revision = 0;
+        std::uint64_t generation = 0;
+        int seconds = 0;
+        int step_ms = 0;
+        int completed = 0;
+    };
     struct SRoomBlueprint
     {
         int code = 0;
         std::uint32_t active_world = SWorldRef::invalid_id;
         std::uint32_t waiting_world = SWorldRef::invalid_id;
         float empty_seconds = 0.f;
+        std::optional<SModeProgress> mode{};
     };
     struct STopologySnapshot
     {
@@ -102,6 +114,18 @@ class IWorldModule : public IModule
     CGameWorld* ResolveWorld(const SWorldRef& reference) const;
     void UpdateRoomLifecycle(double real_elapsed_seconds);
     void ProcessFinishedGames();
+    struct SActiveMode
+    {
+        SWorldHandle arena;
+        fbs::mode::CGameSession session;
+        SActiveMode(SWorldHandle handle, fbs::mode::CGameMode::Definition mode, int completed)
+            : arena(handle), session(std::move(mode), handle, completed) {}
+    };
+    static int TimerStepMs();
+    static constexpr std::string_view timed_deathmatch = "fbt:timed_deathmatch";
+    static fbs::mode::CGameMode::Definition CompileTimer(const SModeProgress&, std::string& error);
+    void CompleteModeStep(CGameWorld& world);
+    std::unordered_map<std::uint32_t, SActiveMode> m_modes;
     void DestroyRoom(int room_code);
     void DestroyRoomWaitingWorld(int room_code);
     void UpdateMountedWorlds(double real_elapsed_seconds);

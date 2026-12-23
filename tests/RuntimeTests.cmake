@@ -37,6 +37,7 @@ florrbt_test_executable(FlorrBt_RuntimeTests
     tests/runtime/test_detachment.cpp
     tests/runtime/test_map_surfaces.cpp
     tests/runtime/test_accounts_and_rooms.cpp
+    tests/runtime/test_timed_deathmatch.cpp
     tests/test_game_mode.cpp
     tests/runtime/test_sandbox_and_loadout.cpp
     tests/runtime/test_tick_and_contact.cpp

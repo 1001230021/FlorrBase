@@ -15,6 +15,10 @@ cd FlorrBase-fbt
 
 模式开发请先读[模式与控制器指南](src/Server/Game/modes/README.md)和[对局契约](docs/GAME_MODE.md)。
 
+## 限时死亡竞赛
+
+死亡竞赛等待房中，房主可用 `/setting round_seconds 60` 设置 60 秒，再用 `/start` 开局。回合按模拟时间计时，到期返回原等待房。面板也可修改回合时长。默认值 0 表示不限时，上限 86400 秒。热重载支持恢复剩余步数，使用新版拓扑快照前请阅读[版本说明](docs/GAME_MODE.md#续局与版本)。
+
 ## 在 Windows 上运行开发版
 
 以下命令都从仓库根目录执行。准备支持 v145 工具集和 C++20 的 Visual Studio、Windows SDK、Node.js，以及与 x64 构建匹配的 MySQL 开发库。仓库的路径模板以 MySQL 8.4.6 为例。默认本地账号使用 JSON，无需启动 MySQL 服务。

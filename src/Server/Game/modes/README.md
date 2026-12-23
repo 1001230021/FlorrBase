@@ -1,10 +1,14 @@
 # GameMode 与世界控制器开发规范
 
-通用模式核心在本目录的 [game_mode.h](game_mode.h)。阅读[裁决契约](../../../../docs/GAME_MODE.md)后再接入模式。下方控制器目录表相对于 [controllers](../controllers/) 目录。Open 规则仍在 [gamecontrollers](../gamecontrollers/)。
+通用模式核心在本目录的 [game_mode.h](game_mode.h)。阅读[裁决契约](../../../../docs/GAME_MODE.md)后再接入模式。下方控制器目录表相对于 [controllers](../controllers/) 目录。[Open 规则说明](OPEN.md)也迁入此处，源码仍在 [gamecontrollers](../gamecontrollers/)。
 
 - 世界控制器管理局部实体、出生、地形和规则执行。绑定模式后只能报告事实，不能自行判胜、发奖或调用 FinishRoomGame。未迁移的旧玩法保留现有路径，禁止两个裁决者并行。
 - CGameSession 按完整模拟步裁决。世界模块拥有会话和房间登记，核对代际后将终局交给既有回房队列。Extension 的工厂、作用域与 Tick 顺序保持原样。
 - 新模式先在 FBS 验证通用语义，再在 FBT 增加宿主绑定、等待房参数与端到端测试。不要在实体 AI 工厂中注册房间规则。
+
+### 第一个适配实例
+
+从 [死斗参数](../controllers/deathmatch/deathmatch_controller.cpp)、[宿主绑定](../../Module/world_module_modes.cpp)、[房间模块](../../Module/world_module.cpp) 和[运行时测试](../../../../tests/runtime/test_timed_deathmatch.cpp) 阅读限时死斗。测试筛选词为 `TimedDeathmatch`。时长 0 不创建会话。编写新模式时保留既有控制器键，单独为模式定义 id 和修订。当前续局构造器只接受单阶段计时器，复杂目标应先定义快照与恢复校验。
 
 ## Controller 开发规范
 

@@ -13,10 +13,10 @@ bool IsKnownEntitySnapshotKind(std::string_view kind)
 bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::string& error)
 {
     std::unordered_map<std::uint32_t, std::string> topology_maps;
+    IWorldModule::STopologySnapshot topology;
     const json_t* topology_section = json_object_get(sections, "world_topology");
     if (topology_section)
     {
-        IWorldModule::STopologySnapshot topology;
         if (!ReadWorldTopology(CSnapshotReader(topology_section).Node("data"), topology, error) ||
             !server.GetWorldModule() || !server.GetWorldModule()->ValidateTopology(topology, error)) return false;
         for (const auto& world : topology.worlds) topology_maps.emplace(world.id, world.map_path);
@@ -30,6 +30,7 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
         if (topology_section && json_array_size(worlds) != topology_maps.size())
         { error = "World topology and entity sections disagree"; return false; }
 
+        std::unordered_map<std::uint32_t, const json_t*> controllers;
         std::unordered_set<std::uint32_t> seen_world_ids;
         for (size_t world_index = 0; world_index < json_array_size(worlds); ++world_index)
         {
@@ -46,6 +47,7 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
                 error = "Snapshot contains duplicate world ID " + std::to_string(world_id);
                 return false;
             }
+            controllers.emplace(world_id, world_reader.Node("controller"));
             CGameWorld* world = server.FindWorldById(world_id);
             const auto blueprint = topology_maps.find(world_id);
             const std::string* expected_map = topology_section
@@ -114,6 +116,26 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
                     return false;
                 }
             }
+        }
+        // Validate the saved pair before replacing any live worlds. The controller
+        // key alone cannot distinguish timed rooms from legacy free play.
+        for (const auto& room : topology.rooms)
+        {
+            if (room.active_world == room.waiting_world ||
+                room.waiting_world == IWorldModule::SWorldRef::invalid_id) continue;
+            CSnapshotReader waiting(controllers.at(room.waiting_world));
+            CSnapshotReader config(waiting.Node("data"));
+            CControllerParams params;
+            params.RestoreSnapshot(config);
+            const bool timed = config.String("game_controller_key") == world_controller_keys::deathmatch &&
+                               params.GetInt("round_seconds", 0) > 0;
+            if (!room.mode && !timed) continue;
+            if (!room.mode || !timed || params.GetInt("round_seconds", 0) != room.mode->seconds ||
+                waiting.String("type") != world_controller_keys::waiting ||
+                config.Int("room_code") != room.code ||
+                config.UInt32("destination_world_id", IWorldModule::SWorldRef::invalid_id) != room.active_world ||
+                CSnapshotReader(controllers.at(room.active_world)).String("type") != world_controller_keys::deathmatch)
+            { error = "Timed deathmatch and waiting room snapshot disagree"; return false; }
         }
     }
 

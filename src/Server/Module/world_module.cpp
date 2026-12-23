@@ -133,6 +133,14 @@ IWorldModule::STopologySnapshot IWorldModule::CaptureTopology() const
         if (waiting != m_room_waiting_worlds.end() && ResolveWorld(waiting->second)) room.waiting_world = waiting->second.id;
         const auto timer = m_room_empty_seconds.find(code);
         if (timer != m_room_empty_seconds.end()) room.empty_seconds = timer->second;
+        if (auto it = m_modes.find(active.id); it != m_modes.end())
+        {
+            const auto& session = it->second.session;
+            const auto& pack = session.Mode().Pack();
+            room.mode = SModeProgress{pack.id, pack.revision, it->second.arena.generation,
+                static_cast<int>(session.Phase().duration.count() / 1000),
+                static_cast<int>(session.Mode().Step().count()), static_cast<int>(session.CompletedSteps())};
+        }
         result.rooms.push_back(room);
     }
     std::sort(result.rooms.begin(), result.rooms.end(), [](const auto& a, const auto& b) { return a.code < b.code; });
@@ -167,6 +175,15 @@ bool IWorldModule::ValidateTopology(const STopologySnapshot& snapshot, std::stri
             (room.waiting_world != SWorldRef::invalid_id && !ids.contains(room.waiting_world)) ||
             !std::isfinite(room.empty_seconds) || room.empty_seconds < 0.f)
         { error = "Invalid room registry in topology"; return false; }
+        if (room.mode)
+        {
+            const auto arena = std::find_if(snapshot.worlds.begin(), snapshot.worlds.end(),
+                [&](const auto& w) { return w.id == room.active_world; });
+            if (room.waiting_world == SWorldRef::invalid_id || room.active_world == room.waiting_world ||
+                arena->generation != room.mode->generation || arena->persistent_public)
+            { error = "Invalid timed deathmatch world binding"; return false; }
+            if (!CompileTimer(*room.mode, error)) return false;
+        }
         // 房间独占两个世界；不能复用主世界或其他房间的世界，避免空闲清理误删。
         if (room.active_world == snapshot.main_world || room.waiting_world == snapshot.main_world ||
             !room_worlds.insert(room.active_world).second ||
@@ -200,6 +217,15 @@ bool IWorldModule::ValidateTopology(const STopologySnapshot& snapshot, std::stri
 bool IWorldModule::RestoreTopology(const STopologySnapshot& snapshot, std::string& error)
 {
     if (!ValidateTopology(snapshot, error)) return false;
+    decltype(m_modes) modes;
+    for (const auto& room : snapshot.rooms)
+    {
+        if (!room.mode) continue;
+        auto definition = CompileTimer(*room.mode, error);
+        if (!definition) return false;
+        modes.try_emplace(room.active_world, SWorldHandle{room.active_world, room.mode->generation},
+                          std::move(definition), room.mode->completed);
+    }
     CGameContext* context = GetMainWorld() ? GetMainWorld()->GameContext() : nullptr;
     // 先加载全部缺失地图，再移除旧世界；消费者解析当前主世界句柄，不固定对象地址。
     std::unordered_map<std::uint32_t, std::unique_ptr<CGameWorld>> staged;
@@ -235,6 +261,7 @@ bool IWorldModule::RestoreTopology(const STopologySnapshot& snapshot, std::strin
             m_persistent_public_worlds.push_back(MakeWorldRef(FindWorldById(blueprint.id)));
     for (const auto& world : m_worlds) world->SetGameContext(context);
     m_main_world_ref = MakeWorldRef(FindWorldById(snapshot.main_world));
+    m_modes.swap(modes);
     m_rooms.clear();
     m_finished_games.clear();
     m_room_waiting_worlds.clear();
@@ -267,7 +294,13 @@ void IWorldModule::Tick(const SFrameTime& frame)
         struct CGuard { bool& value; CGuard(bool& v) : value(v) { value = true; } ~CGuard() { value = false; } } guard(m_simulating_worlds);
         const size_t participating_worlds = m_worlds.size();
         for (size_t i = 0; i < participating_worlds; ++i)
-            if (m_worlds[i]) m_worlds[i]->Tick(frame);
+        {
+            auto* world = m_worlds[i].get();
+            if (!world) continue;
+            world->Tick(frame);
+            if (!m_modes.empty() && frame.simulation_dt > 0 && !world->IsRecovering() && !world->WasLastTickPassive())
+                CompleteModeStep(*world);
+        }
     }
     // 全部实体完成源世界模拟后，才提交排队迁移。
     auto requests = std::move(m_deferred_transfers);
@@ -299,6 +332,20 @@ void IWorldModule::Tick(const SFrameTime& frame)
             }
         }
     }
+    // /start creates the destination before the waiting world's release tick.
+    // Only after deferred transfers commit can we distinguish a failed opening.
+    if (frame.simulation_dt > 0)
+    {
+        for (auto it = m_modes.begin(); it != m_modes.end();)
+        {
+            const auto& mode = it->second;
+            if (mode.session.CompletedSteps()) { ++it; continue; }
+            auto* arena = ResolveWorld({mode.arena.id, mode.arena.generation});
+            if (!arena || arena->IsRecovering() || arena->GetPlayerCount()) { ++it; continue; }
+            it = m_modes.erase(it);
+            if (!FinishRoomGame(*arena)) LOG_ERROR("world", "Cannot cancel empty timed deathmatch");
+        }
+    }
     UpdateMountedWorlds(frame.real_elapsed_seconds);
     ProcessFinishedGames();
     UpdateRoomLifecycle(frame.real_elapsed_seconds);
@@ -307,6 +354,8 @@ void IWorldModule::Tick(const SFrameTime& frame)
 bool IWorldModule::FinishRoomGame(CGameWorld& world)
 {
     const auto ref = MakeWorldRef(&world);
+    if (auto it = m_modes.find(ref.id); it != m_modes.end() &&
+        it->second.session.Status() != fbs::mode::EStatus::Submitting) return false;
     if (std::none_of(m_rooms.begin(), m_rooms.end(), [&](const auto& room) { return room.second == ref; })) return false;
     if (std::find(m_finished_games.begin(), m_finished_games.end(), ref) == m_finished_games.end()) m_finished_games.push_back(ref);
     return true;
@@ -497,6 +546,17 @@ CGameWorld* IWorldModule::CreateRoomGameWorld(int room_code)
         return nullptr;
     }
 
+    fbs::mode::CGameMode::Definition definition;
+    if (config.game_controller_key == world_controller_keys::deathmatch)
+    {
+        const int seconds = config.game_controller_params.GetInt("round_seconds", 0);
+        if (seconds)
+        {
+            std::string error;
+            definition = CompileTimer({std::string(timed_deathmatch), 1, 0, seconds, TimerStepMs(), 0}, error);
+            if (!definition) { LOG_ERROR("world", error); return nullptr; }
+        }
+    }
     CGameWorld* game_world = CreateWorld(config.game_map_path, config.game_controller_key,
                                          config.game_controller_params);
     if (!game_world)
@@ -506,6 +566,11 @@ CGameWorld* IWorldModule::CreateRoomGameWorld(int room_code)
         return nullptr;
     }
 
+    if (definition)
+    {
+        const SWorldHandle handle{game_world->GetId(), game_world->GetInstanceGeneration()};
+        m_modes.try_emplace(handle.id, handle, std::move(definition), 0);
+    }
     m_rooms[room_code] = MakeWorldRef(game_world);
     LOG_INFO("world", "Room " + std::to_string(room_code) + " started: game world " +
                           std::to_string(game_world->GetId()) + " (" + config.game_map_path + " / " +
@@ -527,6 +592,14 @@ bool IWorldModule::DestroyWorldById(std::uint32_t world_id)
         CGameWorld* world = m_worlds[i].get();
         if (!world || world->GetId() != world_id) continue;
         if (world->IsTransitionActive() || world->IsTicking() || world->IsCombatEventActive()) return false;
+        // A live timed match needs its waiting world for both restore and return.
+        if (!m_modes.empty())
+            for (const auto& [code, waiting] : m_room_waiting_worlds)
+                if (waiting == MakeWorldRef(world))
+                {
+                    auto active = m_rooms.find(code);
+                    if (active != m_rooms.end() && m_modes.contains(active->second.id)) return false;
+                }
         if (IsMainWorld(*world))
         {
             LOG_WARN("world", "Refusing to destroy the main world");
@@ -580,6 +653,7 @@ bool IWorldModule::DestroyWorldById(std::uint32_t world_id)
         }
 
         const SWorldRef destroyed_ref = MakeWorldRef(world);
+        m_modes.erase(destroyed_ref.id);
         std::vector<SWorldRef> companion_worlds;
         for (auto it = m_rooms.begin(); it != m_rooms.end();)
         {
@@ -641,7 +715,8 @@ void IWorldModule::UpdateRoomLifecycle(double real_elapsed_seconds)
         const size_t player_count = (active_world ? AffiliatedPlayerCount(*active_world) : 0) + waiting_players;
 
         // 空等待房间可独立回收，但不能清理仍有玩家的等待房间。
-        const bool retained = active_world && active_world->GetController() && active_world->GetController()->RetainsWaitingRoom();
+        const bool retained = active_world && (m_modes.contains(active_ref.id) ||
+            (active_world->GetController() && active_world->GetController()->RetainsWaitingRoom()));
         if (has_separate_waiting && waiting_players == 0 && !retained) retired_waiting_worlds.push_back(room_code);
 
         if (player_count > 0)
