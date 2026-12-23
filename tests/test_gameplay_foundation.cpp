@@ -2,6 +2,9 @@
 #include "Server/Game/gameworld.h"
 #include "Server/Game/systems/gameplay_events.h"
 #include "Server/Game/systems/interaction_service.h"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <limits>
 #include <stdexcept>
@@ -235,4 +238,39 @@ TEST(GameplayFoundationInteractionOwnsRequestValuesAcrossProviderCallbacks)
     CHECK(facts.events.size() == 1);
     if (!facts.events.empty())
         CHECK(std::get<SInteractionCompleted>(facts.events.front()->payload).request_id == "original-request");
+}
+
+TEST(GameplayFoundationReadAfterWindowsAndCost)
+{
+    CGameWorld world{"data/maps/test.tmj", 451};
+    CGameplayEventStream history(world, 1024);
+    for (int i = 0; i < 2100; ++i) history.Publish(SAreaEntered{{}, {}, "test"});
+    for (std::uint64_t cursor : {0u, 1075u, 1076u, 1077u, 2099u, 2100u, 2101u})
+        for (std::size_t limit : {0u, 1u, 23u, 1024u, 4096u})
+        {
+            const auto batch = history.ReadAfter(cursor, limit);
+            CHECK(batch.history_lost == (cursor < 1076 || cursor > 2100));
+            CHECK(batch.latest_sequence == 2100);
+            std::size_t count = 0;
+            for (std::uint64_t seq = 1077; seq <= 2100 && count < limit; ++seq)
+            {
+                if (seq <= cursor) continue;
+                CHECK(count < batch.events.size() && batch.events[count]->sequence == seq);
+                ++count;
+            }
+            CHECK(batch.events.size() == count);
+        }
+    CHECK(history.ReadAfter((std::numeric_limits<std::uint64_t>::max)()).events.empty());
+    if (!std::getenv("FBT_BENCH_EVENTS")) return;
+    for (int run = 0; run < 5; ++run)
+    {
+        std::uint64_t sum = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < 100000; ++i)
+            sum += history.ReadAfter(2099).events.front()->sequence;
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        CHECK(sum == 210000000);
+        std::printf("ReadAfter 100k tail reads: %.3f ms\n",
+                    std::chrono::duration<double, std::milli>(elapsed).count());
+    }
 }

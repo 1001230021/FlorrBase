@@ -55,13 +55,14 @@ SGameplayFactBatch CGameplayEventStream::ReadAfter(std::uint64_t sequence, std::
     SGameplayFactBatch result{{m_world.GetId(), m_world.GetInstanceGeneration()}, m_sequence};
     result.history_lost = sequence > m_sequence || (m_events.empty() ? sequence < m_sequence
         : sequence < m_events.front()->sequence - 1);
-    max_count = std::min(max_count, m_capacity);
-    for (const auto& event : m_events)
-    {
-        if (event->sequence <= sequence) continue;
-        if (result.events.size() == max_count) break;
-        result.events.push_back(event);
-    }
+    if (!max_count || m_events.empty() || sequence >= m_sequence) return result;
+    // Publish commits consecutive sequence numbers; eviction only removes a prefix.
+    // Reset keeps the sequence, so compute the offset from the retained front.
+    const auto first = m_events.front()->sequence;
+    const auto offset = sequence < first ? std::size_t{0} : static_cast<std::size_t>(sequence - first + 1);
+    const auto count = std::min(max_count, m_events.size() - offset);
+    result.events.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) result.events.push_back(m_events[offset + i]);
     return result;
 }
 

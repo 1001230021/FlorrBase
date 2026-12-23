@@ -26,6 +26,12 @@ for (const auto& fact : batch.events) {
 }
 ```
 
+ReadAfter indexes directly into the retained consecutive sequence range. Keep
+publication contiguous and evict only from the front. A read copies only the
+requested suffix. Run the GameplayFoundation tests with FBT_BENCH_EVENTS=1
+to time five sets of 100,000 last-record reads over a full stream. Timing is
+diagnostic and does not determine pass or failure.
+
 The stream retains 1024 facts per world by default, with at most 256 bytes per
 text field. Facts carry their sequence, world instance and map name. Returned
 `shared_ptr<const SGameplayFact>` values survive later eviction or entity
