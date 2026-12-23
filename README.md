@@ -1,8 +1,17 @@
 # FlorrBt（FBT）
 
-[GitHub 仓库](https://github.com/1001230021/FlorrBt) · [构建与测试](https://github.com/1001230021/FlorrBt/actions/workflows/build-server.yml) · [架构说明](ARCHITECTURE.md) · [工程约定](AGENTS.md)
+[FBT 游戏分支](https://github.com/1001230021/FlorrBase/tree/fbt) · [FBS 通用核心](https://github.com/1001230021/FlorrBase/tree/main) · [构建与测试](https://github.com/1001230021/FlorrBase/actions?query=branch%3Afbt) · [架构说明](ARCHITECTURE.md) · [工程约定](AGENTS.md)
 
 FlorrBt 是一款多人动作游戏。玩家在浏览器中控制花朵，配置花瓣，在不同地图和房间模式中战斗。C++ 服务端负责世界模拟、碰撞、战斗和账号状态。浏览器通过 Node.js 网关连接游戏服务端。
+
+仓库默认分支 `main` 提供 FBS 核心。开发和运行完整游戏时使用 `fbt`，游戏改动的 PR 也请以 `fbt` 为目标。
+
+```sh
+git clone --branch fbt https://github.com/1001230021/FlorrBase.git FlorrBase-fbt
+cd FlorrBase-fbt
+```
+
+[原 FlorrBt 仓库](https://github.com/1001230021/FlorrBt) 保留。两个版本的关系见[分支与移植约定](docs/FBS_PROPOSAL.md)。
 
 ## 在 Windows 上运行开发版
 
