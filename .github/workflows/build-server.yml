@@ -74,6 +74,12 @@ jobs:
         if: matrix.suite != 'native'
         run: npm install --prefix build/render-qa --no-save --no-audit --no-fund @napi-rs/canvas@1.0.13 playwright-core@1.64.1
 
+      - name: Install browser preview encoder
+        if: matrix.suite == 'browser'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y ffmpeg
+
       - name: Select runner Chrome
         if: matrix.suite == 'browser'
         run: |
