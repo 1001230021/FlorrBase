@@ -43,7 +43,7 @@ struct RewardFixture
         world.ClearEntitiesForRestore();
         CHECK(CAccountDataStore::RestoreSandboxAccount(account, SPlayerAccount{}));
         player.Authenticate(account);
-        auto entity = std::make_unique<CNormalFlower>(&world, florrbt::Vector2f{ 2000, 2000 }, 20,
+        auto entity = std::make_unique<CNormalFlower>(&world, florrbt::Vector2f{ 2000, 2000 }, 20.f,
                                                      EMobType::NormalFlower, R::Common, SFlowerStats{});
         flower = static_cast<CFlower*>(world.InsertEntity(std::move(entity)));
         CHECK(flower != nullptr);

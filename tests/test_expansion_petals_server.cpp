@@ -42,9 +42,9 @@ TEST(NativeDominoAndDiceUseStoredFacesForActualDamage)
     std::string error; CHECK(RegisterPetals(error)); CHECK(RegisterMobs(error));
     CGameWorld world("data/maps/test.tmj",914);world.SetController(nullptr);world.ClearEntitiesForRestore();
     SFlowerStats stats;stats.max_health=10000;stats.max_mana=10000;stats.armor=0;
-    auto owner=std::make_unique<CNormalFlower>(&world,florrbt::Vector2f{400,400},20,EMobType::NormalFlower,ERarity::Common,stats);
+    auto owner=std::make_unique<CNormalFlower>(&world,florrbt::Vector2f{400,400},20.f,EMobType::NormalFlower,ERarity::Common,stats);
     auto* flower=static_cast<CFlower*>(world.InsertEntity(std::move(owner)));flower->SetTeam(1);
-    auto target=std::make_unique<CNormalFlower>(&world,florrbt::Vector2f{600,600},20,EMobType::NormalFlower,ERarity::Common,stats);
+    auto target=std::make_unique<CNormalFlower>(&world,florrbt::Vector2f{600,600},20.f,EMobType::NormalFlower,ERarity::Common,stats);
     target->SetTeam(2);auto* enemy=world.InsertEntity(std::move(target));
     auto make=[&](EPetalType type){auto p=FindPetalPrototype(type)->m_factory(flower,0,ERarity::Common);return static_cast<CExpansionPetal*>(world.InsertEntity(std::move(p)));};
     auto* domino=make(EPetalType::Domino);auto& domino_behavior=*FindPetalPrototype(EPetalType::Domino)->m_p_behavior;
