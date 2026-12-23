@@ -81,12 +81,21 @@ bool CGameMode::Compile(std::span<const SModePack> packs, std::span<const std::s
     return true;
 }
 
-CGameSession::CGameSession(CGameMode::Definition mode, SWorldHandle arena)
+CGameSession::CGameSession(CGameMode::Definition mode, SWorldHandle arena,
+                           std::uint64_t completed_timer_steps)
     : m_mode(std::move(mode)), m_arena(arena)
 {
     if (!m_mode || !arena.generation || arena.id == (std::numeric_limits<std::uint32_t>::max)())
         throw std::invalid_argument("GameSession requires a compiled mode and a live arena handle");
     m_remaining = m_mode->m_ticks.front();
+    if (completed_timer_steps)
+    {
+        if (m_mode->m_ticks.size() != 1 || Phase().victory != EVictory::TimerOnly ||
+            completed_timer_steps >= m_remaining)
+            throw std::invalid_argument("Cannot resume this timer or an already completed round");
+        m_completed = completed_timer_steps;
+        m_remaining -= completed_timer_steps;
+    }
 }
 
 EAdvance CGameSession::CompleteStep(SWorldHandle source, std::uint64_t step,
