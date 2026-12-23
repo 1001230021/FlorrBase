@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "garden:score_race",
+  "revision": 1,
+  "worlds": {
+    "arena": {
+      "controller": "world_controller.deathmatch"
+    }
+  },
+  "phases": [
+    {
+      "id": "play",
+      "duration_ms": 60000,
+      "on_timeout": {
+        "action": "finish_round"
+      },
+      "victory": {
+        "type": "score_race",
+        "score_limit": 10
+      }
+    }
+  ]
+}

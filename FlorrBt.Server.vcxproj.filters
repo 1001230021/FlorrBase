@@ -55,6 +55,9 @@
     <ClInclude Include="src\Server\Game\modes\game_mode.h">
       <Filter>src\Server\Game\modes</Filter>
     </ClInclude>
+    <ClInclude Include="src\Server\Game\modes\mode_catalog.h">
+      <Filter>src\Server\Game\modes</Filter>
+    </ClInclude>
     <ClInclude Include="src\Server\Game\controllers\sandbox\sandbox_controller.h">
       <Filter>src\Server\Game\controllers\sandbox</Filter>
     </ClInclude>
@@ -227,6 +230,9 @@
       <Filter>src\Server\Module</Filter>
     </ClCompile>
     <ClCompile Include="src\Server\Game\modes\game_mode.cpp">
+      <Filter>src\Server\Game\modes</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Server\Game\modes\mode_catalog.cpp">
       <Filter>src\Server\Game\modes</Filter>
     </ClCompile>
     <ClCompile Include="src\Server\Auth\email_verification_service.cpp">

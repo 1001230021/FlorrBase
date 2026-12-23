@@ -98,6 +98,7 @@
     <None Include="src\Server\Game\modes\README.md" />
     <None Include="src\Server\Game\modes\OPEN.md" />
     <ClInclude Include="src\Server\Game\modes\game_mode.h" />
+    <ClInclude Include="src\Server\Game\modes\mode_catalog.h" />
     <ClInclude Include="src\Server\Game\controllers\deathmatch\deathmatch_controller.h" />
     <ClInclude Include="src\Server\Game\controllers\sandbox\sandbox_controller.h" />
     <ClInclude Include="src\Server\Auth\email_verification_service.h" />
@@ -188,6 +189,7 @@
   <ItemGroup>
     <ClCompile Include="src\Server\Module\world_module_modes.cpp" />
     <ClCompile Include="src\Server\Game\modes\game_mode.cpp" />
+    <ClCompile Include="src\Server\Game\modes\mode_catalog.cpp" />
     <ClCompile Include="src\Server\Auth\email_verification_service.cpp" />
     <ClCompile Include="src\Server\Transport\tcp.cpp" />
     <ClCompile Include="src\Server\Module\console_completion.cpp" />

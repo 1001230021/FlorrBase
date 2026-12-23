@@ -83,6 +83,7 @@ class IGameEventSink
     virtual bool ReportPetal(std::string_view action, ERarity rarity, std::string_view petal_name, std::string_view player_name) = 0;
 };
 
+class CModeCatalog;
 class IGameWorldResolver
 {
   public:
@@ -93,6 +94,7 @@ class IGameWorldResolver
     virtual bool IsPersistentPublicWorld(const CGameWorld&) const { return false; }
     virtual std::vector<CGameWorld*> GetWorlds() const = 0;
     virtual std::vector<CGameWorld*> FindWorldsByMapName(const std::string&) const = 0;
+    virtual const CModeCatalog* ModeCatalog() const { return nullptr; }
     virtual CGameWorld* CreateRoomGameWorld(int room_code) = 0;
     virtual bool FinishRoomGame(CGameWorld&) { return false; }
     virtual std::uint64_t GetTick() const = 0;

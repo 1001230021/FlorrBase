@@ -17,6 +17,8 @@ cd FlorrBase-fbt
 
 ## 限时死亡竞赛
 
+死亡竞赛等待房可输入 `/modes` 查看[JSON 模式包](docs/MODE_PACK.md)，用 `/setting mode_pack garden:score_race` 应用 60 秒、10 次击杀的预设，再用 `/start` 开局。
+
 死亡竞赛等待房中，房主可用 `/setting round_seconds 60` 设置 60 秒，可选输入 `/setting score_limit 10` 开启击杀计分，再用 `/start` 开局。达到目标或到时按最高分判胜，并列判平，默认不计分。回合按模拟时间计时，到期返回原等待房。面板也可修改回合时长。默认值 0 表示不限时，上限 86400 秒。热重载支持恢复剩余步数与积分，使用新版拓扑快照前请阅读[版本说明](docs/GAME_MODE.md#续局与版本)。
 
 ## 在 Windows 上运行开发版

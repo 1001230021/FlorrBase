@@ -6,6 +6,7 @@
 #include "../../../../Shared/tools.h"
 #include "../../entities/flower.h"
 #include "../../gamecontext.h"
+#include "../../modes/mode_catalog.h"
 #include "../../gameworld.h"
 #include "../../player.h"
 #include "../world_controller_factory.h"
@@ -14,6 +15,7 @@
 #include <cctype>
 #include <chrono>
 #include <filesystem>
+#include <iterator>
 #include <set>
 
 namespace
@@ -378,6 +380,40 @@ bool CWaitingController::HandlePlayerCommand(CGameWorld& world, CPlayer& player,
     std::string name = ToLowerCopy(args[0]);
     if (!name.empty() && name.front() == '/') name.erase(name.begin());
 
+    if (name == "modes" && m_config.game_controller_key == world_controller_keys::deathmatch)
+    {
+        const auto* context = world.GameContext();
+        const auto* catalog = context ? context->Worlds().ModeCatalog() : nullptr;
+        if (!catalog || catalog->Entries().empty())
+        {
+            SendSystemMessage(world, player, "No deathmatch packs loaded");
+            return true;
+        }
+        constexpr int page_size = 5;
+        const int pages = (static_cast<int>(catalog->Entries().size()) + page_size - 1) / page_size;
+        int page = 1;
+        if (args.size() > 1)
+        {
+            const auto end = args[1].data() + args[1].size();
+            const auto parsed = std::from_chars(args[1].data(), end, page);
+            if (args.size() != 2 || parsed.ec != std::errc{} || parsed.ptr != end || page < 1 || page > pages)
+            {
+                SendSystemMessage(world, player, "Usage: /modes [1-" + std::to_string(pages) + "]");
+                return true;
+            }
+        }
+        SendSystemMessage(world, player, "/setting mode_pack <id>  (" + std::to_string(page) +
+            "/" + std::to_string(pages) + ")");
+        auto it = catalog->Entries().begin();
+        std::advance(it, (page - 1) * page_size);
+        for (int i = 0; i < page_size && it != catalog->Entries().end(); ++i, ++it)
+        {
+            const auto& phase = it->second->Pack().phases.front();
+            SendSystemMessage(world, player, it->first + " " + std::to_string(phase.duration.count() / 1000) +
+                "s score_limit=" + std::to_string(phase.score_limit));
+        }
+        return true;
+    }
     if (name == "setting" || name == "set") return HandleSettingCommand(world, player, args);
 
     if (name != "start") return false;
@@ -418,6 +454,29 @@ bool CWaitingController::HandleSettingCommand(CGameWorld& world, CPlayer& player
     }
 
     const std::string key = ToLowerCopy(args[1]);
+    if (key == "mode_pack" && m_config.game_controller_key == world_controller_keys::deathmatch)
+    {
+        const auto* context = world.GameContext();
+        const auto* catalog = context ? context->Worlds().ModeCatalog() : nullptr;
+        const auto mode = catalog ? catalog->Find(args[2]) : nullptr;
+        if (!mode || args.size() != 3)
+        {
+            SendSystemMessage(world, player, "Unknown mode pack. Use /setting mode_pack namespace:name");
+            return true;
+        }
+        // Copy both values in one validated transaction. Existing rooms have no file dependency.
+        const auto& phase = mode->Pack().phases.front();
+        const auto result = ApplyConfigChanges(player, {
+            {"controller.round_seconds", std::to_string(phase.duration.count() / 1000), false},
+            {"controller.score_limit", std::to_string(phase.score_limit), false}});
+        if (!result.ok)
+            SendSystemMessage(world, player, result.errors.empty() ? "setting rejected" : result.errors.front().message);
+        else
+            SendSystemMessage(world, player, mode->Pack().id + " r" + std::to_string(mode->Pack().revision) +
+                " applied, " + std::to_string(phase.duration.count() / 1000) + "s, score_limit=" +
+                std::to_string(phase.score_limit));
+        return true;
+    }
     SConfigChange change;
     if (!ResolveCommandKey(key, change.path))
     {

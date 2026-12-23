@@ -114,7 +114,12 @@ size_t IWorldModule::OpenWorldInstancesForMap(std::string_view map_path) const
     return game_config::open_world_instances_per_map;
 }
 
-bool IWorldModule::Init() { return true; }
+bool IWorldModule::Init()
+{
+    std::string error;
+    if (!ReloadModes(error)) LOG_WARN("modes", error + " (manual room settings remain available)");
+    return true;
+}
 
 IWorldModule::STopologySnapshot IWorldModule::CaptureTopology() const
 {

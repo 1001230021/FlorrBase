@@ -30,6 +30,18 @@ class CRoomFinishQueue final : public IFinishQueue
 };
 }
 
+bool IWorldModule::ReloadModes(std::string& error, bool validate_only)
+{
+    if (IsSimulationActive()) { error = "Cannot reload modes during simulation or transfers"; return false; }
+    const auto step = std::chrono::milliseconds(TimerStepMs());
+    if (validate_only)
+    {
+        auto candidate = m_catalog;
+        return candidate.Load("data/modes", step, error);
+    }
+    return m_catalog.Load("data/modes", step, error);
+}
+
 int IWorldModule::TimerStepMs()
 {
     const float dt = game_config::server_fixed_dt;

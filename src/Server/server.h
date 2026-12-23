@@ -94,6 +94,7 @@ class CServer : public IGameEventSink, public IGameWorldResolver, public IUnique
     bool HasMountedWorldForEntrance(const SEntityHandle&) const override;
     CGameWorld* AffiliationWorld(CGameWorld&) const override;
     std::vector<CGameWorld*> GetWorlds() const override;
+    const CModeCatalog* ModeCatalog() const override;
     CGameWorld* CreateRoomGameWorld(int room_code) override;
     bool FinishRoomGame(CGameWorld&) override;
     IWorldModule* GetWorldModule() const { return m_p_world_module; }

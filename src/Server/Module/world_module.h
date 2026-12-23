@@ -1,7 +1,7 @@
 #pragma once
 #include "../Game/gameworld.h"
 #include "module.h"
-#include "../Game/modes/game_mode.h"
+#include "../Game/modes/mode_catalog.h"
 #include <optional>
 #include <cstdint>
 #include <memory>
@@ -30,6 +30,8 @@ class IWorldModule : public IModule
 
     IWorldModule();
     bool Init() override;
+    const CModeCatalog& ModeCatalog() const { return m_catalog; }
+    bool ReloadModes(std::string& error, bool validate_only = false);
     void Tick(float dt) override;
     void Tick(const SFrameTime& frame);
     bool DeferWorldTransfer(const SDeferredWorldTransfer& request);
@@ -117,6 +119,7 @@ class IWorldModule : public IModule
     CGameWorld* ResolveWorld(const SWorldRef& reference) const;
     void UpdateRoomLifecycle(double real_elapsed_seconds);
     void ProcessFinishedGames();
+    CModeCatalog m_catalog;
     struct SActiveMode
     {
         SWorldHandle arena;

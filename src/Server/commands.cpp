@@ -995,6 +995,52 @@ REGISTER_CONSOLE_COMMAND_USAGE(world_controller, "world_controller <world_id> <c
                             " -> " + std::string(controller_key));
 })
 
+REGISTER_CONSOLE_COMMAND_USAGE(modes, "modes [list|active|check|reload]", {}, {
+    auto* server = CServer::GetInstance();
+    auto* worlds = server ? server->GetWorldModule() : nullptr;
+    if (!worlds) { LOG_WARN("modes", "World module unavailable"); return; }
+    const std::string action = args.empty() ? "list" : args[0];
+    if (args.size() == 1 && action == "active")
+    {
+        // Explicit diagnostics only. Keep player identifiers out of the console.
+        const auto topology = worlds->CaptureTopology();
+        std::size_t active = 0;
+        for (const auto& room : topology.rooms)
+        {
+            if (!room.mode) continue;
+            const auto& mode = *room.mode;
+            const auto total = (static_cast<std::int64_t>(mode.seconds) * 1000 + mode.step_ms - 1) / mode.step_ms;
+            std::uint32_t best = 0;
+            for (const auto& score : mode.scores) best = std::max(best, score.second);
+            LOG_INFO("modes", "room=" + std::to_string(room.code) + " world=" + std::to_string(room.active_world) +
+                " " + mode.id + " r" + std::to_string(mode.revision) + " remaining_steps=" +
+                std::to_string(total - mode.completed) + " best=" + std::to_string(best) +
+                " score_limit=" + std::to_string(mode.score_limit));
+            ++active;
+        }
+        LOG_INFO("modes", std::to_string(active) + " active sessions");
+        return;
+    }
+    if (args.size() > 1 || (action != "list" && action != "check" && action != "reload"))
+    { LOG_INFO("modes", "Usage: modes [list|active|check|reload]"); return; }
+    if (action != "list")
+    {
+        std::string error;
+        if (!worlds->ReloadModes(error, action == "check")) { LOG_WARN("modes", error); return; }
+        if (action == "check") { LOG_INFO("modes", "Mode packs validated"); return; }
+    }
+    const auto& entries = worlds->ModeCatalog().Entries();
+    LOG_INFO("modes", std::to_string(entries.size()) + " loaded packs");
+    for (const auto& entry : entries)
+    {
+        const auto& pack = entry.second->Pack();
+        const auto& phase = pack.phases.front();
+        LOG_INFO("modes", pack.id + " r" + std::to_string(pack.revision) + " " +
+                 std::to_string(phase.duration.count() / 1000) + "s score_limit=" +
+                 std::to_string(phase.score_limit));
+    }
+})
+
 REGISTER_CONSOLE_COMMAND_USAGE(world_main, "world_main <world_id>", "world", {
     if (args.size() != 1)
     {

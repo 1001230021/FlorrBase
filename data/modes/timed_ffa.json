@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "garden:timed_ffa",
+  "revision": 1,
+  "worlds": {
+    "arena": {
+      "controller": "world_controller.deathmatch"
+    }
+  },
+  "phases": [
+    {
+      "id": "play",
+      "duration_ms": 60000,
+      "on_timeout": {
+        "action": "finish_round"
+      }
+    }
+  ]
+}

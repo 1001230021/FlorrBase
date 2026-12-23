@@ -613,6 +613,11 @@ bool CServer::ReportPetal(std::string_view action, ERarity rarity, std::string_v
     return BroadcastPetalReport(action, rarity, petal_name, player_name);
 }
 
+const CModeCatalog* CServer::ModeCatalog() const
+{
+    return m_p_world_module ? &m_p_world_module->ModeCatalog() : nullptr;
+}
+
 CGameWorld* CServer::CreateRoomGameWorld(int room_code)
 {
     return m_p_world_module ? m_p_world_module->CreateRoomGameWorld(room_code) : nullptr;
