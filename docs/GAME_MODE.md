@@ -1,10 +1,10 @@
 # GameMode 裁决与宿主接入
 
-第一阶段已在 FBS 实现并提供独立测试。入口为 [game_mode.h](../src/Server/Game/modes/game_mode.h)，实现见 [game_mode.cpp](../src/Server/Game/modes/game_mode.cpp)，可运行用法见 [test_game_mode.cpp](../tests/test_game_mode.cpp)。第二阶段尚未接入 FBT。以下 FBT 调用链以游戏分支 5ccb7b7 为准。
+第一阶段已在 FBS 实现并提供独立测试。入口为 [game_mode.h](../src/Server/Game/modes/game_mode.h)，实现见 [game_mode.cpp](../src/Server/Game/modes/game_mode.cpp)，可运行用法见 [test_game_mode.cpp](../tests/test_game_mode.cpp)。游戏分支 de81e71 已接入限时死亡竞赛和计时续局。个人计分目前只在 FBS 核心提供。
 
 ## 一个控制器，多个模式
 
-接入数据包加载器后，作者可以写两个包，分别定义 60 秒和 180 秒的混战。它们都挂载已有的死亡竞赛控制器，地图沿用等待房的选择。房主选的是模式，世界控制器执行出生位置、装备限制和局部实体行为。比赛阶段、倒计时、胜负和结束条件由模式裁决。队伍关系、积分、复活资格和奖励策略也归模式，后四项尚未实现。后续数据包验收目标是只改包就能新增第二种时长，无需修改 C++、客户端枚举或控制器工厂。
+接入数据包加载器后，作者可以写两个包，分别定义 60 秒和 180 秒的混战。它们都挂载已有的死亡竞赛控制器，地图沿用等待房的选择。房主选的是模式，世界控制器执行出生位置、装备限制和局部实体行为。比赛阶段、倒计时、胜负和结束条件由模式裁决。个人击杀计分由会话维护。队伍关系、复活资格和奖励策略尚未实现。后续数据包验收目标是只改包就能新增第二种时长，无需修改 C++、客户端枚举或控制器工厂。
 
 [限时混战样例](examples/timed_ffa.json) 中的名称属于 FBT 适配层。FBS 核心不预装该控制器，也不硬编码这个模式。格式版本 format 与包修订 revision 独立。包以带命名空间的 id 标识，同一目录清单中重复 id 直接报错。示例不计算胜者，超时即回房。
 
@@ -49,7 +49,7 @@ CGameSession session(catalog.front(), SWorldHandle{7, 1});
 2. 阶段按数组顺序执行。非末阶段只允许 NextPhase，末阶段只允许 FinishRound。没有任意跳转字段，因此无法表达回边。正整数毫秒按固定模拟步长向上取整，编译时检查累计步数溢出。不要把分数毫秒截断后接入。每一步最多切换一次，新阶段从下一步开始消耗。
 3. 每局新建一个不可复制的 CGameSession。空定义、零代际或保留的最大世界 ID 会抛出 std::invalid_argument。构造时只验证句柄形状，宿主仍需核对活跃世界实例和房间绑定。所有调用在模拟线程串行执行。
 
-构造器第三个参数可传入已完成的模拟步数。非零进度仅支持尚未结束的单阶段 TimerOnly，拒绝已完成、多阶段或有目标状态的局。宿主负责先校验定义版本、时长、步长与世界代际，不能通过回放历史 Tick 恢复进度。
+构造器第三个参数为已完成的模拟步数，第四个参数为 TScores。仅允许恢复尚未结束的单阶段 TimerOnly 或 ScoreRace。非空积分表要求已推进至少一步、每个角色非空且不超过 256 字节、积分为正且低于目标。宿主负责先校验定义版本、时长、步长与世界代际，不能通过回放历史 Tick 恢复进度。
 
 ### 模拟步与裁决
 
@@ -63,7 +63,23 @@ CGameSession session(catalog.front(), SWorldHandle{7, 1});
 | TwoObjectives | 两方目标同一步失守 | 平局，无关顺序和重复次数 |
 | TwoObjectives | 没有目标失守 | 按超时动作推进 |
 
-最后一步先检查目标事实，再处理超时。终局超时产生 TimeExpired，不推定胜者或平局。准备阶段的事实不带入后续阶段。世界控制器只报告 ObjectiveALost 或 ObjectiveBLost，保留必要的实体清理。A、B 是局内阵营，映射真实队伍由适配器负责。首版没有任意条件组合、多人排名或多世界同步。
+最后一步先检查目标事实，再处理超时。未启用计分的终局超时产生 TimeExpired，不推定胜者或平局。准备阶段的事实不带入后续阶段。世界控制器只报告 ObjectiveALost 或 ObjectiveBLost，保留必要的实体清理。A、B 是局内阵营，映射真实队伍由适配器负责。首版没有任意条件组合、多人排名或多世界同步。
+
+### 击杀积分与限时胜负
+
+最后一个阶段可以指定 ScoreRace，目标分为 1 到 1000000。达到目标或时间耗尽都会结算。只在有击杀时更新积分，只在终局遍历积分表。计分使用宿主提供的稳定角色标识，显示名、角色实体地址和连接编号都不能作为积分键。
+
+```cpp
+SPhase play{"play", 60s, ETimeout::FinishRound, EVictory::ScoreRace, 10};
+// 每步提交一次。下例中 alice 与 bob 互相击败。
+const SElimination batch[]{{"alice", "bob"}, {"bob", "alice"}};
+const auto result = session.CompleteStep(arena, step, {}, batch);
+```
+
+- SElimination 的两个字符串视图只借用到 CompleteStep 返回。宿主负责确认归属、世界代际和真正死亡。一次最多 4096 条。自杀和无归属击败不计分。
+- 同一步同一受害者最多给一分。同源重复去重，来源冲突返回 InvalidFact，时间与积分保持原值。新步再次击败同一角色可以再得分。
+- 先合计整步再决定胜负。唯一最高分产生 Winner，决定中的 winner 是获胜角色标识。最高分相同或全场无人得分产生 Draw。即使多人同一步达到目标也按最终总分比较。最后一步的击杀参与比较。
+- 规则测试见 [GameModeScoreRaceTimeoutAndResume 等用例](../tests/test_game_mode.cpp)。宿主应在队列接受后公布一次结果，不公开内部角色标识。核心不负责聊天、奖励或文件读写。
 
 ### 提交与重试
 
@@ -77,13 +93,9 @@ CompleteStep 返回 Decided 后，Decision() 固定记录世界句柄、结果�
 
 ## 第二阶段的 FBT 接入点
 
-以下改动需独立评审。第一阶段不改这些文件。
+游戏分支提供 [实际接入与快照说明](https://github.com/1001230021/FlorrBase/blob/de81e71/docs/GAME_MODE.md)。等待房通过 `round_seconds` 开启计时。世界模块按完整模拟步推进对局并沿用房间结束队列。计分接入还需要确认击杀归属、保存规则版本和积分、校验恢复数据。
 
-1. 等待房在选包时展示可用模式并校验参数。沿用地图选择和控制器参数校验。配置中模式 id 和控制器 SnapshotKey 分开，保持一个控制器可用于多个包。旧房间未选包时完全沿用旧路径。
-2. 在 IWorldModule::CreateRoomGameWorld 发布活动世界之前，解析并固定定义版本，准备局状态。经 CreateWorld 和 CGameWorld::SetController 安装控制器。验证实际安装结果后再绑定。准备失败不改变房间指向，清理候选世界。玩家迁移失败沿用现有迁移事务，确保废弃局不会再计时。
-3. 首版计时只覆盖已成功开局且执行完整模拟的步。拟在 CGameWorld::Tick 现有 OnTickCompleted 之后记录完成，世界模块在 ProcessFinishedGames 之前消费。不能从宿主帧数推断有效模拟步。恢复中、非法步长、空世界被动更新不计时。避免改变现有 OnTick、实体、清理、迁移、子世界和 Extension 的相对顺序。
-4. 调用 FinishRoomGame，沿用 ProcessFinishedGames 返回等待房。当前接口返回 bool，无法表达所有失败原因。适配器先验证世界代际和房间归属，失效立即丢弃，只有明确可恢复时才重试。禁止控制器和模式同时裁决终局。会自行结算的 mob_pvp 等暂不开放绑定。
-5. 旧快照只用 type、version、data 恢复控制器，不能据此猜出模式。正式启用新模式前，另行评审局快照和等待房配置版本，覆盖模式 id、修订与内容校验、主世界代际、阶段、剩余步数和结束请求。旧快照不创建局。缺少相符版本时明确拒绝恢复。初版运行中不替换定义，重载只作用于后续新局。未完成恢复验证前不开放正式房间入口。
+宿主仅在 ScoreRace 阶段提交击杀。热身阶段传入击杀会返回 InvalidFact，宿主应过滤这些事件。测试 GameModeScoreRaceWarmupAndDeliveryAreIsolated 演示了切换阶段、拒绝过期世界事件以及重试结算。
 
 ## 验收与回归
 

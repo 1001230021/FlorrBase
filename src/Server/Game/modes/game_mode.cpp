@@ -72,7 +72,13 @@ bool CGameMode::Compile(std::span<const SModePack> packs, std::span<const std::s
             const bool last = i + 1 == pack.phases.size();
             if (phase.on_timeout != (last ? ETimeout::FinishRound : ETimeout::NextPhase))
                 return fail(field + "on_timeout: expected " + (last ? "finish_round" : "next_phase"));
-            if (phase.victory != EVictory::TimerOnly && phase.victory != EVictory::TwoObjectives)
+            if (phase.victory == EVictory::ScoreRace)
+            {
+                if (!phase.score_limit || phase.score_limit > 1000000 || !last)
+                    return fail(field + "score_limit: expected 1..1000000 in the final phase");
+            }
+            else if (phase.score_limit) return fail(field + "score_limit: requires ScoreRace");
+            else if (phase.victory != EVictory::TimerOnly && phase.victory != EVictory::TwoObjectives)
                 return fail(field + "victory: unknown rule");
         }
         candidate.push_back(Definition(new CGameMode(pack, step, std::move(phase_ticks))));
@@ -82,15 +88,20 @@ bool CGameMode::Compile(std::span<const SModePack> packs, std::span<const std::s
 }
 
 CGameSession::CGameSession(CGameMode::Definition mode, SWorldHandle arena,
-                           std::uint64_t completed_timer_steps)
-    : m_mode(std::move(mode)), m_arena(arena)
+                           std::uint64_t completed_timer_steps, TScores scores)
+    : m_scores(std::move(scores)), m_mode(std::move(mode)), m_arena(arena)
 {
     if (!m_mode || !arena.generation || arena.id == (std::numeric_limits<std::uint32_t>::max)())
         throw std::invalid_argument("GameSession requires a compiled mode and a live arena handle");
     m_remaining = m_mode->m_ticks.front();
+    if (!m_scores.empty() && (!completed_timer_steps || Phase().victory != EVictory::ScoreRace))
+        throw std::invalid_argument("Unexpected mode scores");
+    for (const auto& [id, points] : m_scores)
+        if (id.empty() || id.size() > 256 || !points || points >= Phase().score_limit)
+            throw std::invalid_argument("Invalid running score");
     if (completed_timer_steps)
     {
-        if (m_mode->m_ticks.size() != 1 || Phase().victory != EVictory::TimerOnly ||
+        if (m_mode->m_ticks.size() != 1 || Phase().victory == EVictory::TwoObjectives ||
             completed_timer_steps >= m_remaining)
             throw std::invalid_argument("Cannot resume this timer or an already completed round");
         m_completed = completed_timer_steps;
@@ -99,7 +110,8 @@ CGameSession::CGameSession(CGameMode::Definition mode, SWorldHandle arena,
 }
 
 EAdvance CGameSession::CompleteStep(SWorldHandle source, std::uint64_t step,
-                                    std::span<const EFact> facts) noexcept
+                                    std::span<const EFact> facts,
+                                    std::span<const SElimination> eliminations)
 {
     if (m_status != EStatus::Running) return EAdvance::Closed;
     if (source != m_arena) return EAdvance::WrongWorld;
@@ -116,10 +128,39 @@ EAdvance CGameSession::CompleteStep(SWorldHandle source, std::uint64_t step,
         }
     }
 
+    bool reached = false;
+    if (!eliminations.empty())
+    {
+        if (Phase().victory != EVictory::ScoreRace || eliminations.size() > 4096)
+            return EAdvance::InvalidFact;
+        // Validate the whole batch before modifying scores or the clock.
+        std::map<std::string_view, std::string_view> credits;
+        for (const auto& [scorer, victim] : eliminations)
+        {
+            if (scorer.empty() || scorer == victim) continue;
+            if (victim.empty() || scorer.size() > 256 || victim.size() > 256) return EAdvance::InvalidFact;
+            const auto [it, inserted] = credits.emplace(victim, scorer);
+            if (!inserted && it->second != scorer) return EAdvance::InvalidFact;
+        }
+        for (const auto& [victim, scorer] : credits)
+            if (++m_scores[std::string(scorer)] >= Phase().score_limit) reached = true;
+    }
+
     m_completed = step;
     --m_remaining;
     EOutcome outcome = EOutcome::TimeExpired;
-    if (Phase().victory == EVictory::TwoObjectives && (lost_a || lost_b))
+    std::string winner;
+    if (Phase().victory == EVictory::ScoreRace && (reached || !m_remaining))
+    {
+        std::uint32_t best = 0;
+        for (const auto& [id, score] : m_scores)
+        {
+            if (score > best) { best = score; winner = id; }
+            else if (score == best) winner.clear();
+        }
+        outcome = winner.empty() ? EOutcome::Draw : EOutcome::Winner;
+    }
+    else if (Phase().victory == EVictory::TwoObjectives && (lost_a || lost_b))
     {
         // Facts from the last playable step take precedence over its timeout.
         if (lost_a && lost_b) outcome = EOutcome::Draw;
@@ -132,7 +173,7 @@ EAdvance CGameSession::CompleteStep(SWorldHandle source, std::uint64_t step,
         return EAdvance::PhaseChanged;
     }
 
-    m_decision = SFinishRequest{m_arena, outcome, step};
+    m_decision = SFinishRequest{m_arena, outcome, step, std::move(winner)};
     m_status = EStatus::Pending;
     return EAdvance::Decided;
 }
