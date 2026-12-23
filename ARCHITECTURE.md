@@ -118,6 +118,8 @@ World-mode implementations belong under `src/Server/Game/controllers/<name>/`, e
 
 Timed deathmatch is the first session-backed room. The world module owns the session and maintains the binding by world ID and generation. The controller owns local spawn and team behavior. A completed simulation step advances the mode timer. Only the session submits the terminal decision to the existing room return queue. See [GameMode](docs/GAME_MODE.md) for timing and snapshot compatibility.
 
+The world module also owns the [deathmatch preset catalog](docs/MODE_PACK.md). Startup and explicit console commands read JSON and compile immutable definitions outside simulation. The waiting controller queries the catalog through the world resolver and applies both settings in one permission-checked transaction. Sessions use the resulting values, so replacing the catalog leaves existing rooms and hot reloads independent of disk files. The original preset ID and revision are not stored in v4 topology snapshots.
+
 The authoritative local guide is `src/Server/Game/modes/README.md`.
 
 ## 5. World simulation and tick phases

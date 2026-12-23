@@ -229,6 +229,12 @@ jobs:
           } | Set-Content package/SHA256SUMS -Encoding utf8NoBOM
           Copy-Item package/SHA256SUMS package/FlorrBt_Server/
 
+      - name: Validate packaged mode files and CLI
+        shell: pwsh
+        run: |
+          $server = Split-Path -Leaf "${{ matrix.executable }}"
+          node tools/ci/check_mode_packs.mjs "package/FlorrBt_Server/$server" package/FlorrBt_Server/data/modes
+
       - name: Upload server artifact
         uses: actions/upload-artifact@v7
         with:

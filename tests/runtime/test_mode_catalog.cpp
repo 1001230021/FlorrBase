@@ -1,5 +1,6 @@
 #include "support/server_fixture.h"
 #include "Server/Game/modes/mode_catalog.h"
+#include <algorithm>
 #include <fstream>
 
 using namespace runtime_test;
@@ -9,8 +10,13 @@ namespace
 {
 std::string PackText()
 {
-    std::ifstream input("data/modes/score_race.json");
-    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    return R"({
+        "format": 1, "id": "garden:score_race", "revision": 1,
+        "worlds": {"arena": {"controller": "world_controller.deathmatch"}},
+        "phases": [{"id": "play", "duration_ms": 60000,
+                    "on_timeout": {"action": "finish_round"},
+                    "victory": {"type": "score_race", "score_limit": 10}}]
+    })";
 }
 
 std::string Replace(std::string text, std::string_view from, std::string_view to)
@@ -104,6 +110,12 @@ TEST(ModePackDeathmatchUsesWaitingRoomPermissionsAndExistingTimer)
     CHECK(rooms->ReloadModes(error, true));
     CHECK(rooms->ModeCatalog().Entries().empty());
     CHECK(rooms->Init());
+    const auto preset = rooms->ModeCatalog().Find("garden:score_race");
+    CHECK(preset); if (!preset) return;
+    const auto& phase = preset->Pack().phases.front();
+    const int limit = static_cast<int>(phase.score_limit);
+    const int seconds = static_cast<int>(phase.duration.count() / 1000);
+    CHECK(limit > 0); if (!limit) return;
     auto* waiting = rooms->CreateRoomWorld("data/maps/test.tmj", world_controller_keys::deathmatch, 7834);
     CHECK(waiting); if (!waiting) return;
     auto* host = fixture.Player(*waiting, 45);
@@ -121,9 +133,9 @@ TEST(ModePackDeathmatchUsesWaitingRoomPermissionsAndExistingTimer)
     CHECK(!params.Contains("round_seconds") && !params.Contains("score_limit"));
     config->SetOwner(host->GetAccountName(), host->SessionGeneration());
     apply("garden:score_race");
-    CHECK(params.GetInt("score_limit", -1) == 10 && params.GetInt("round_seconds", -1) == 60);
+    CHECK(params.GetInt("score_limit", -1) == limit && params.GetInt("round_seconds", -1) == seconds);
     apply("garden:missing");
-    CHECK(params.GetInt("score_limit", -1) == 10);
+    CHECK(params.GetInt("score_limit", -1) == limit);
     apply("garden:timed_ffa");
     CHECK(params.GetInt("score_limit", -1) == 0);
     apply("garden:score_race");
@@ -132,9 +144,9 @@ TEST(ModePackDeathmatchUsesWaitingRoomPermissionsAndExistingTimer)
     auto* game = rooms->FindRoomWorld(7834);
     CHECK(game && game != waiting && game->GameplayEvents().TracksPlayerDefeats());
     apply("garden:timed_ffa");
-    CHECK(params.GetInt("score_limit", -1) == 10);
+    CHECK(params.GetInt("score_limit", -1) == limit);
     const auto progress = rooms->CaptureTopology().rooms.at(0).mode;
-    CHECK(progress && progress->score_limit == 10 && progress->seconds == 60);
+    CHECK(progress && progress->score_limit == limit && progress->seconds == seconds);
     if (!progress || !game) return;
     const auto file = Session().directory / "mode-preset.json";
     CHECK(CHotReloadSnapshotService::Capture(fixture.server, file, error));
@@ -143,9 +155,17 @@ TEST(ModePackDeathmatchUsesWaitingRoomPermissionsAndExistingTimer)
     CHECK(game && game->GameplayEvents().TracksPlayerDefeats());
     if (!game) return;
     const auto waiting_id = rooms->CaptureTopology().rooms.at(0).waiting_world;
-    for (int i = 0; i < 10; ++i)
+    // Keep the workload bounded even if the sample is tuned to a very high limit.
+    const int hits = std::min(limit, 100);
+    for (int i = 0; i < hits; ++i)
         game->GameplayEvents().Publish(SPlayerDefeated{{{}, "scorer", {}}, {{}, "target-" + std::to_string(i), {}}});
     rooms->Tick(.05f);
+    if (hits < limit)
+    {
+        const auto running = rooms->CaptureTopology().rooms.at(0).mode;
+        CHECK(running && running->scores.at("scorer") == static_cast<std::uint32_t>(hits));
+        return;
+    }
     CHECK(rooms->FindRoomWorld(7834) == rooms->FindWorldById(waiting_id));
     CHECK(!rooms->CaptureTopology().rooms.at(0).mode);
 }

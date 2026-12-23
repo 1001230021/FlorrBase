@@ -2,6 +2,7 @@
 #include "../Shared/game_config.h"
 #include "../Shared/version.h"
 #include "Persistence/account_migration.h"
+#include "Game/modes/mode_catalog.h"
 #include "server.h"
 #include <chrono>
 #include <cstdint>
@@ -193,6 +194,31 @@ int main(int argc, char** argv)
             std::cout << florrbt::version_label << '\n';
             return 0;
         }
+    }
+
+    if (argc >= 2 && std::string_view(argv[1]) == "--check-modes")
+    {
+        if (argc > 3)
+        {
+            std::cerr << "Usage: FlorrBt_Server --check-modes [directory]\n";
+            return 2;
+        }
+        // Explicit paths are relative to the caller, even outside the game tree.
+        if (argc == 2) NormalizeServerWorkingDirectory();
+        const std::filesystem::path directory = argc == 3 ? argv[2] : "data/modes";
+        CModeCatalog catalog;
+        std::string error;
+        // Check file semantics without opening a server or loading operator settings.
+        // The live host recompiles at the configured step.
+        if (!catalog.Load(directory, std::chrono::milliseconds(1), error))
+        {
+            std::cerr << error << '\n';
+            return 1;
+        }
+        for (const auto& [id, definition] : catalog.Entries())
+            std::cout << id << " r" << definition->Pack().revision << '\n';
+        std::cout << catalog.Entries().size() << " valid mode packs\n";
+        return 0;
     }
 
     NormalizeServerWorkingDirectory();

@@ -81,11 +81,14 @@ if(WIN32)
     target_link_libraries(FlorrBt_TransportTests PRIVATE ws2_32)
 endif()
 add_test(NAME remote_transport COMMAND FlorrBt_TransportTests)
+add_test(NAME mode_pack_files COMMAND FlorrBt_Server --check-modes)
+set_tests_properties(mode_pack_files PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    TIMEOUT 15)
 
 set_tests_properties(account_transactions runtime_repairs detachment_field_runtime remote_transport
     PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 if(WIN32)
-    set_tests_properties(runtime_repairs detachment_field_runtime PROPERTIES ENVIRONMENT_MODIFICATION
+    set_tests_properties(runtime_repairs detachment_field_runtime mode_pack_files PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:tmj>;PATH=path_list_prepend:$<TARGET_FILE_DIR:CURL::libcurl>")
     set_tests_properties(remote_transport PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:CURL::libcurl>")
