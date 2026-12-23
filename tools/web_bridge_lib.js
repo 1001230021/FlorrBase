@@ -172,7 +172,10 @@ function createFileSender(webRoot, dataRoot, cacheOptions = {}) {
     // both paths: /data/maps/../accounts.json must not inherit maps access.
     // Reject trailing dot/space segments as well: Win32 can interpret them
     // differently from path.resolve, so they cannot establish directory access.
-    if (servingData && (!publicDataPath.test(cleanPath) || !publicDataPath.test(canonicalPath) ||
+    // Backslashes are separators on Windows and literal characters on POSIX.
+    // Deny ambiguous data URLs before filesystem access on either platform.
+    if (servingData && (cleanPath.includes("\\") ||
+        !publicDataPath.test(cleanPath) || !publicDataPath.test(canonicalPath) ||
         /[ .](?:\/|$)/.test(canonicalPath))) {
       fail(404, "Not found");
       return;

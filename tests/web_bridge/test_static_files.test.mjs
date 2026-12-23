@@ -200,6 +200,7 @@ const privateDataUrls = [
   "/data/maps/%2e%2e%5caccounts.json", "/data/maps/..\\accounts.json",
   "/data/maps/..%20/accounts.json", "/data/maps/.../accounts.json",
   "/data/%61ccounts.json", "/data%2faccounts.json", "/data/maps/../accounts.json/extra/..",
+  "/data/tiles/nested\\\\tile.svg", "/data/tiles/nested%5ctile.svg",
 ];
 
 function writePrivateData(write) {
