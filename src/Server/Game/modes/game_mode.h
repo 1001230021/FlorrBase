@@ -78,7 +78,9 @@ enum class EStatus { Running, Pending, Submitting, Accepted, Invalidated };
 class CGameSession final
 {
   public:
-    CGameSession(CGameMode::Definition mode, SWorldHandle arena);
+    // Resume only a running single-phase timer. Other rules need their own state schema.
+    CGameSession(CGameMode::Definition mode, SWorldHandle arena, std::uint64_t completed_timer_steps = 0);
+    std::uint64_t CompletedSteps() const { return m_completed; }
     CGameSession(const CGameSession&) = delete;
     CGameSession& operator=(const CGameSession&) = delete;
 

@@ -204,3 +204,22 @@ TEST(GameModeCannotSettleReplacementWorld)
     CHECK(session.SubmitFinish(2, queue) == EStatus::Invalidated);
     CHECK(!queue.accepted && queue.attempts == 1);
 }
+
+TEST(GameModeResumeOnlyUnfinishedSinglePhaseTimer)
+{
+    const auto mode = Compile(Timed());
+    CGameSession resumed(mode, arena, 1199);
+    CHECK(resumed.CompletedSteps() == 1199 && resumed.RemainingSteps() == 1);
+    CHECK(resumed.CompleteStep(arena, 1200) == EAdvance::Decided);
+    const auto rejects = [](const auto& definition, unsigned steps) {
+        try { CGameSession invalid(definition, arena, steps); }
+        catch (const std::invalid_argument&) { return true; }
+        return false;
+    };
+    CHECK(rejects(mode, 1200));
+    auto pack = Timed();
+    pack.phases[0].victory = EVictory::TwoObjectives;
+    CHECK(rejects(Compile(pack), 1));
+    pack.phases.insert(pack.phases.begin(), {"warmup", 1s, ETimeout::NextPhase});
+    CHECK(rejects(Compile(pack), 1));
+}
