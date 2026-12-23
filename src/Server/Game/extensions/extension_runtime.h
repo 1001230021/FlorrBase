@@ -6,6 +6,9 @@
 #include <span>
 #include <unordered_map>
 
+class CGameWorld;
+class IWeatherDiurnalView;
+
 class CExtensionRuntime;
 
 // 非拥有的作用域绑定；世界代数变化后，旧视图返回空结果。
@@ -30,7 +33,7 @@ class CExtensionView
 class CExtensionRuntime : public ISquadDirectory
 {
   public:
-    CExtensionRuntime() = default;
+    CExtensionRuntime();
     ~CExtensionRuntime();
     using TFactory = std::function<std::unique_ptr<CExtension>(SWorldHandle, const SWorldExtensionConfig&)>;
     // 仅初始化前注册；世界工厂返回空表示当前配置禁用该扩展。
@@ -39,14 +42,23 @@ class CExtensionRuntime : public ISquadDirectory
     void ShutDown() noexcept;
     void Tick(float dt);
     CExtensionView Globals() { return {this, {}}; }
-    CExtensionView AttachWorld(SWorldHandle, const SWorldExtensionConfig&);
+    CExtensionView AttachWorld(CGameWorld&, const SWorldExtensionConfig&);
     void DetachWorld(SWorldHandle) noexcept;
-    void RefreshWorld(SWorldHandle);
+    void RefreshWorld(CGameWorld&);
     void RefreshAllWorlds();
+    // 命令在所属作用域注册，由运行时统一分派。
+    bool HandleCommand(CPlayer&, const std::vector<std::string>& args);
+    bool PublishPlayerState(CPlayer&);
+    std::vector<SClientFeature> ClientFeatures(const CPlayer&) const;
+    bool CanUseFeature(const CPlayer&, std::string_view key, std::uint8_t access) const;
     bool HasClientFeature(SWorldHandle, std::string_view key) const;
     void BeginRestore();
     const ISquadView* FindSquads(SWorldHandle) const override;
     IPartyService* Parties() const override;
+    void CaptureSnapshot(CSnapshotWriter&) const;
+    bool RestoreSnapshot(const CSnapshotReader&, std::uint32_t, const std::vector<CGameWorld*>&,
+                         std::string& error);
+    bool RestoreLegacySquads(CGameWorld&, const CSnapshotReader&, std::string& error);
   private:
     friend class CExtensionView;
     struct SScope
@@ -60,6 +72,8 @@ class CExtensionRuntime : public ISquadDirectory
     bool Attach(SScope&, std::unique_ptr<CExtension>, std::string& error);
     static void Detach(SScope&) noexcept;
     std::span<CExtension* const> Instances(SWorldHandle) const;
+    static void CaptureScope(const SScope&, CSnapshotWriter&, std::string_view field);
+    static bool RestoreScope(SScope&, const CSnapshotReader&, std::string_view field, std::string& error);
     struct SFactory
     {
         std::string key; EExtensionScope scope; TFactory create;

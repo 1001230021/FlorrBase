@@ -82,17 +82,6 @@ inline bool ResolveCircleContact(Vector2f& lhs_pos, Vector2f& lhs_velocity, floa
     return true;
 }
 
-// Continuous drag was tuned at 20 Hz except where an explicit rate is supplied.
-inline float VelocityRetention(float per_step, float dt, float reference_hz = 20.f)
-{
-    if (!(dt > 0.f) || !std::isfinite(dt) || !(reference_hz > 0.f) || !std::isfinite(reference_hz))
-        return 1.f;
-    if (!std::isfinite(per_step)) return 1.f;
-    const float factor = std::clamp(per_step, 0.f, 1.f);
-    const float steps = dt * reference_hz;
-    return steps == 1.f ? factor : std::pow(factor, steps);
-}
-
 // 转向使用有界加速度，因此减速状态保留时，外部推挤仍可使生物侧移、后退或超出自身行走速度。
 inline Vector2f StepVelocityTowards(Vector2f velocity, Vector2f desired, float acceleration, float dt)
 {

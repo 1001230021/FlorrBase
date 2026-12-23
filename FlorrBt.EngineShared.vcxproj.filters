@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="src">
+      <UniqueIdentifier>{C202D925-8342-8CAB-FBAC-54DFA101AD31}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Engine">
+      <UniqueIdentifier>{54638203-EAD3-9A75-ACB8-B3C8D2EAB27C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Shared">
+      <UniqueIdentifier>{9E40BFAF-B0CC-253F-492F-3095026A72BC}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="externals">
+      <UniqueIdentifier>{DCE3F4E8-8AB0-4C77-A447-17BE9B47FA73}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="externals\argon2">
+      <UniqueIdentifier>{453FA720-7335-4B85-AF68-B8C39BB7A6A9}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="externals\jansson">
+      <UniqueIdentifier>{C1C75D14-103B-4F8A-A40B-85B53A85B47E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="externals\libtmj">
+      <UniqueIdentifier>{2C7C83D2-148E-4B02-A409-43D95AF1E329}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\Engine\commands_registry.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\console.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\json_value.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\logger.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\map_tools.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\map_types.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\map_geometry.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\number_parse.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Engine\spatial_hash_grid.h">
+      <Filter>src\Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\source_effects.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\economy.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\circle_contact.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\drop_stack.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\spawn_dominance.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\petal_motion.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\swept_collision.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\immutable_snapshot.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\damage_type.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\entity_type.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\game_config.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\inventory.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\mob_type.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\mod_mob_type.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\mod_petal_type.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\party.h" />
+    <ClInclude Include="src\Shared\network_msg.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\petal_type.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\rarity.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\shared.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\chat_flag.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\combat_feedback.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\gameplay_types.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\state_type.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\stats.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\talent_type.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\tools.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\version.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\drop_rate.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\Engine\console.cpp">
+      <Filter>src\Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Engine\json_value.cpp">
+      <Filter>src\Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\argon2\src\argon2.c">
+      <Filter>externals\argon2</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\argon2\src\blake2\blake2b.c">
+      <Filter>externals\argon2</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\argon2\src\core.c">
+      <Filter>externals\argon2</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\argon2\src\encoding.c">
+      <Filter>externals\argon2</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\argon2\src\ref.c">
+      <Filter>externals\argon2</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\argon2\src\thread.c">
+      <Filter>externals\argon2</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\dump.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\error.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\hashtable.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\hashtable_seed.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\load.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\memory.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\pack_unpack.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\strbuffer.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\strconv.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\utf.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\value.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\version.c">
+      <Filter>externals\jansson</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\libtmj\src\decode.c">
+      <Filter>externals\libtmj</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\libtmj\src\log.c">
+      <Filter>externals\libtmj</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\libtmj\src\map.c">
+      <Filter>externals\libtmj</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\libtmj\src\tileset.c">
+      <Filter>externals\libtmj</Filter>
+    </ClCompile>
+    <ClCompile Include="externals\libtmj\src\util.c">
+      <Filter>externals\libtmj</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\Shared\client_features.h" />
+    <ClInclude Include="src\Shared\account_identity.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\Shared\config\config_defaults.cpp">
+      <Filter>src\Shared</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Shared\config\config_registry.cpp">
+      <Filter>src\Shared</Filter>
+    </ClCompile>
+    <ClInclude Include="src\Shared\config\config_registry.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <None Include="src\Shared\config\entities_entries.inc">
+      <Filter>src\Shared</Filter>
+    </None>
+    <None Include="src\Shared\config\gameplay_entries.inc">
+      <Filter>src\Shared</Filter>
+    </None>
+    <ClInclude Include="src\Shared\config\mob_config.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <None Include="src\Shared\config\mob_defaults.inc">
+      <Filter>src\Shared</Filter>
+    </None>
+    <ClInclude Include="src\Shared\config\petal_config.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <None Include="src\Shared\config\petal_defaults.inc">
+      <Filter>src\Shared</Filter>
+    </None>
+    <None Include="src\Shared\config\runtime_entries.inc">
+      <Filter>src\Shared</Filter>
+    </None>
+    <ClInclude Include="src\Shared\config\server_config.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <None Include="src\Shared\config\server_defaults.inc">
+      <Filter>src\Shared</Filter>
+    </None>
+    <ClInclude Include="src\Shared\config\units.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\config\world_config.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Shared\config\values.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <None Include="src\Shared\config\world_defaults.inc">
+      <Filter>src\Shared</Filter>
+    </None>
+    <None Include="src\Shared\config\world_entries.inc">
+      <Filter>src\Shared</Filter>
+    </None>
+    <ClInclude Include="src\Shared\protocol\client_messages.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClCompile Include="src\Shared\protocol\client_messages_codec.cpp">
+      <Filter>src\Shared</Filter>
+    </ClCompile>
+    <ClInclude Include="src\Shared\protocol\server_messages.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+    <ClCompile Include="src\Shared\protocol\server_messages_codec.cpp">
+      <Filter>src\Shared</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Shared\protocol\snapshot_codec.cpp">
+      <Filter>src\Shared</Filter>
+    </ClCompile>
+    <ClInclude Include="src\Shared\protocol\snapshot_types.h">
+      <Filter>src\Shared</Filter>
+    </ClInclude>
+  </ItemGroup>
+</Project>

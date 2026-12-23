@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual" />
+    <title>FlorrBt v1.0</title>
+    <link
+      rel="preload"
+      href="./assets/florr/Ubuntu-B.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./mobile.css" />
+    <link rel="stylesheet" href="./layout.css" />
+    <link rel="stylesheet" href="./dev_debug.css" />
+    <link rel="stylesheet" href="./src/controllers/waiting/room_config_feature.css" />
+    <link rel="stylesheet" href="./ui_theme.css" />
+  </head>
+  <body class="florr-ui">
+    <canvas
+      id="game"
+      aria-label="FlorrBt game"
+      data-i18n-aria-label="ui.canvas.ariaLabel"
+    ></canvas>
+
+    <div
+      id="loadingScreen"
+      class="loading-screen ui"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div class="loading-screen-label" data-i18n="ui.loading">Loading...</div>
+    </div>
+
+    <main id="authPanel" class="auth-panel ui" data-ui-motion="center">
+      <h1>FlorrBt <small id="appVersion" class="auth-version">v1.0</small></h1>
+      <div class="start-player-row">
+        <span id="startIdentity" class="start-identity"></span>
+        <button id="startGameBtn" type="button" data-i18n="ui.auth.ready">Ready</button>
+      </div>
+      <div id="startMapPicker" class="start-map-picker" role="group" aria-label="Map" data-i18n-aria-label="ui.auth.map">
+        <button id="gardenMapBtn" type="button" class="start-map-button selected" aria-pressed="true">Garden</button>
+        <button type="button" class="start-map-button" disabled>Desert</button>
+        <button type="button" class="start-map-button" disabled>Ocean</button>
+        <button type="button" class="start-map-button" disabled>Jungle</button>
+        <button type="button" class="start-map-button" disabled>Hel</button>
+      </div>
+      <p id="startStatus" class="auth-status" role="status" aria-live="polite"></p>
+    </main>
+
+    <img
+      class="auth-health-notice ui"
+      src="./assets/ui/healthy_game_notice.png"
+      alt="抵制不良遊戲，拒絕盜版遊戲。注意自我保護，謹防受騙上當。適度遊戲益腦，沉迷遊戲傷身。合理安排時間，享受健康生活。《健康遊戲忠告》"
+      draggable="false"
+    />
+
+    <section id="accountPanel" class="game-panel account-panel ui" aria-labelledby="accountTitle" aria-hidden="true" inert>
+      <div class="panel-title">
+        <button id="accountBackBtn" class="account-back hidden" type="button" aria-label="Back" data-i18n-aria-label="ui.accountLinks.back">‹</button>
+        <span id="accountTitle" data-i18n="ui.auth.account">Account</span>
+        <button id="accountCloseBtn" class="panel-close" type="button" aria-label="Close" data-i18n-aria-label="ui.auth.close">×</button>
+      </div>
+      <div id="accountDetails" class="account-details hidden">
+        <div id="accountOverview" class="account-overview">
+          <span data-i18n="ui.auth.signedInAs">Signed in as</span>
+          <strong id="accountDisplayName"></strong>
+          <button id="accountBindingsBtn" class="account-navigation" type="button" aria-controls="accountBindings" aria-expanded="false"><span data-i18n="ui.accountLinks.manage">Linked accounts</span><span aria-hidden="true">›</span></button>
+          <button id="logoutBtn" type="button" data-i18n="ui.auth.logout">Log out</button>
+        </div>
+        <section id="accountBindings" class="account-bindings hidden" aria-label="Account bindings" data-i18n-aria-label="ui.accountLinks.title" inert>
+          <div id="accountBindingList"></div>
+          <label id="accountBindingPasswordRow" class="hidden">
+            <span data-i18n="ui.accountLinks.password">Game account password</span>
+            <input id="accountBindingPassword" class="ui-text-input" type="password" autocomplete="current-password" maxlength="64" />
+          </label>
+          <p id="accountBindingStatus" class="auth-status" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+      <div id="accountFormHost">
+        <div id="authFields">
+          <label>
+            <span data-i18n="ui.auth.socket">Socket</span>
+            <input id="wsUrl" class="ui-text-input" autocomplete="url" autocapitalize="none" spellcheck="false" />
+          </label>
+          <label>
+            <span data-i18n="ui.auth.account">Account</span>
+            <input id="account" class="ui-text-input" type="text" name="username" autocomplete="username"
+              autocapitalize="none" spellcheck="false" maxlength="32" />
+          </label>
+          <label id="authPasswordRow">
+            <span data-i18n="ui.auth.password">Password</span>
+            <input id="password" class="ui-text-input" type="password" name="password" autocomplete="current-password" maxlength="64" />
+          </label>
+          <label id="registerModeRow" class="checkbox-row">
+            <input id="registerMode" type="checkbox" />
+            <span data-i18n="ui.auth.register">Register</span>
+          </label>
+          <label id="invitationCodeRow" class="hidden" inert>
+            <span data-i18n="ui.auth.invitationCode">Invitation code (required when enabled by the server)</span>
+            <input id="invitationCode" class="ui-text-input" type="text" autocomplete="off"
+              autocapitalize="none" spellcheck="false" maxlength="6" pattern="[A-Za-z0-9]{6}" disabled />
+          </label>
+          <button id="connectBtn" type="button" data-i18n="ui.auth.connect">Connect</button>
+          <p id="authStatus" class="auth-status">Disconnected</p>
+        </div>
+      </div>
+    </section>
+
+    <section
+      id="emailBindingPanel"
+      data-ui-motion="center"
+      class="auth-panel email-binding-panel ui hidden"
+      aria-labelledby="emailBindingTitle"
+    >
+      <h2 id="emailBindingTitle" data-i18n="ui.auth.emailBindingTitle">
+        Email binding
+      </h2>
+      <p id="bindingNotice" class="auth-binding-notice" data-i18n="ui.auth.bindingNotice">
+        Bind and verify an email address to secure this account.
+      </p>
+      <label>
+        <span data-i18n="ui.auth.email">Email</span>
+        <input
+          id="email"
+          class="ui-text-input"
+          type="email"
+          name="email"
+          autocomplete="email"
+          autocapitalize="none"
+          spellcheck="false"
+          maxlength="254"
+        />
+      </label>
+      <div class="auth-code-row">
+        <label>
+          <span data-i18n="ui.auth.code">Verification code</span>
+          <input
+            id="verificationCode"
+            class="ui-text-input"
+            type="text"
+            name="one-time-code"
+            autocomplete="one-time-code"
+            autocapitalize="none"
+            spellcheck="false"
+            inputmode="numeric"
+            maxlength="32"
+          />
+        </label>
+        <button id="sendCodeBtn" type="button" data-i18n="ui.auth.sendCode">
+          Send code
+        </button>
+      </div>
+      <div class="email-binding-actions">
+        <button id="bindEmailBtn" type="button" data-i18n="ui.auth.bindEmail">
+          Bind email
+        </button>
+        <button id="cancelEmailBindingBtn" type="button" data-i18n="ui.auth.cancelBinding">
+          Cancel
+        </button>
+      </div>
+      <p id="emailBindingStatus" class="auth-status"></p>
+    </section>
+
+    <section id="hud" class="hud ui" aria-hidden="true"></section>
+
+    <section
+      id="deathOverlay"
+      class="death-overlay ui hidden"
+      aria-label="Death screen"
+      data-i18n-aria-label="ui.death.ariaLabel"
+    >
+      <div class="death-card">
+        <div class="death-title" data-i18n="ui.death.title">
+          You were destroyed by:
+        </div>
+        <div
+          id="deathSource"
+          class="death-source"
+          data-i18n="ui.death.unknownSource"
+        >
+          A mysterious entity
+        </div>
+        <canvas id="deathPortrait" class="death-portrait" width="192" height="144"
+          aria-label="Your defeated flower and equipped petals" data-i18n-aria-label="ui.death.portrait"></canvas>
+        <div class="death-actions">
+          <button
+            id="reviveBtn"
+            class="revive-button"
+            type="button"
+            data-i18n="ui.death.revive"
+          >
+            Continue
+          </button>
+          <button
+            id="deathCloseBtn"
+            class="death-close-button"
+            type="button"
+            data-i18n="ui.death.close"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+      <aside class="death-loot-panel">
+        <div class="death-loot-title" data-i18n="ui.death.collected">Collected this run</div>
+        <div id="deathLoot" class="death-loot" aria-label="Collected petals"
+          data-i18n-aria-label="ui.death.collectedAriaLabel"></div>
+      </aside>
+    </section>
+
+    <section
+      id="quickActions"
+      data-ui-motion="left"
+      class="quick-actions ui hidden"
+      aria-label="Quick actions"
+      data-i18n-aria-label="ui.quick.ariaLabel"
+    >
+      <button
+        id="quickBackpackBtn"
+        class="quick-action quick-action-backpack"
+        type="button"
+        title="Inventory [Z]"
+        aria-label="Inventory"
+        data-i18n-title="ui.quick.inventoryTitle"
+        data-i18n-aria-label="ui.quick.inventory"
+      >
+        <span class="quick-action-icon"></span>
+        <kbd>Z</kbd>
+      </button>
+      <button
+        id="quickTalentBtn"
+        class="quick-action quick-action-talent"
+        type="button"
+        title="Talents [X]"
+        aria-label="Talents"
+        data-i18n-title="ui.quick.talentsTitle"
+        data-i18n-aria-label="ui.quick.talents"
+      >
+        <span class="quick-action-icon"></span>
+        <span
+          id="quickTalentPoints"
+          class="quick-talent-points hidden"
+          aria-hidden="true"
+          >0</span
+        >
+        <kbd>X</kbd>
+      </button>
+      <button
+        id="quickCraftBtn"
+        class="quick-action quick-action-craft"
+        type="button"
+        title="Craft [C]"
+        aria-label="Craft"
+        data-i18n-title="ui.quick.craftTitle"
+        data-i18n-aria-label="ui.quick.craft"
+      >
+        <span class="quick-action-icon"></span>
+        <kbd>C</kbd>
+      </button>
+      <button
+        id="quickRoomConfigBtn"
+        class="quick-action quick-action-room-config hidden"
+        type="button"
+        title="Room settings"
+        aria-label="Room settings"
+        aria-pressed="false"
+        aria-controls="roomConfigPanel"
+        data-i18n-title="ui.quick.roomConfigTitle"
+        data-i18n-aria-label="ui.quick.roomConfig"
+      >
+        <span class="quick-action-icon" aria-hidden="true"></span>
+      </button>
+    </section>
+
+    <section
+      id="topLeftActions"
+      data-ui-motion="top"
+      class="top-left-actions ui hidden"
+      aria-label="Top left actions"
+    >
+      <button id="returnMenuBtn" class="top-action top-action-exit hidden" type="button"
+        title="Return to start" aria-label="Return to start"
+        data-i18n-title="ui.quick.returnMenu" data-i18n-aria-label="ui.quick.returnMenu">×</button>
+      <button id="accountBtn" class="top-action top-action-account" type="button"
+        title="Account" aria-label="Account" aria-pressed="false" aria-controls="accountPanel"
+        data-i18n-title="ui.auth.account" data-i18n-aria-label="ui.auth.account">
+        <span class="account-icon" aria-hidden="true"></span>
+      </button>
+      <button
+        id="topSettingsBtn"
+        class="top-action top-action-settings"
+        type="button"
+        title="Settings"
+        aria-label="Settings"
+        aria-pressed="false"
+        data-i18n-title="ui.quick.settingsTitle"
+        data-i18n-aria-label="ui.quick.settingsTitle"
+      >
+        <span class="top-action-icon" aria-hidden="true"></span>
+      </button>
+      <button
+        id="codexBtn"
+        class="top-action top-action-codex"
+        type="button"
+        title="Mob Gallery"
+        aria-label="Mob Gallery"
+        aria-pressed="false"
+        data-i18n-title="ui.quick.bestiaryTitle"
+        data-i18n-aria-label="ui.quick.bestiary"
+      >
+        <span class="top-action-icon" aria-hidden="true"></span>
+      </button>
+    </section>
+
+    <section
+      id="chatPanel"
+      data-ui-motion="left"
+      class="chat-panel ui hidden"
+      aria-label="Chat"
+      data-i18n-aria-label="ui.chat.ariaLabel"
+    >
+      <div id="chatChannels" class="chat-channels hidden">
+        <label class="chat-channel chat-channel-local"
+          ><input type="checkbox" data-chat-filter="local" checked /><span
+            data-i18n="ui.chat.channels.local">Local</span
+          ></label
+        >
+        <label class="chat-channel chat-channel-global"
+          ><input type="checkbox" data-chat-filter="global" checked /><span
+            data-i18n="ui.chat.channels.global">Global</span
+          ></label
+        >
+        <label class="chat-channel chat-channel-whisper"
+          ><input type="checkbox" data-chat-filter="whisper" checked /><span
+            data-i18n="ui.chat.channels.whisper">Whisper</span
+          ></label
+        >
+        <label class="chat-channel chat-channel-squad"
+          ><input type="checkbox" data-chat-filter="squad" checked /><span
+            data-i18n="ui.chat.channels.squad">Squad</span
+          ></label
+        >
+        <label class="chat-channel chat-channel-server"
+          ><input type="checkbox" data-chat-filter="server" checked /><span
+            data-i18n="ui.chat.channels.server">Server</span
+          ></label
+        >
+      </div>
+      <section id="chatLog" class="chat-log" data-scrollbar></section>
+      <button
+        id="chatHint"
+        class="chat-hint"
+        type="button"
+      >
+        <span data-i18n="ui.chat.hint">Press [ENTER] or click here to chat</span>
+        <span data-i18n="ui.mobile.chat">Chat</span>
+      </button>
+      <div
+        id="chatComposer"
+        class="chat-composer hidden"
+        data-channel="local"
+      >
+        <span id="chatComposeChannel" class="chat-compose-channel">[Local]</span>
+        <input
+          id="chatInput"
+          class="chat-input ui-text-input ui-text-input--embedded"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="180"
+          enterkeyhint="send"
+          placeholder="Message"
+          data-i18n-placeholder="ui.chat.messagePlaceholder"
+        />
+      </div>
+    </section>
+
+    <aside
+      id="petalInfoTooltip"
+      class="petal-info-tooltip ui hidden"
+      aria-hidden="true"
+    ></aside>
+
+    <section id="sliderPanel" class="slider-panel ui hidden" data-ui-motion="right" aria-hidden="true">
+      <div class="slider-panel-header">
+        <span id="sliderTitle" class="slider-title" data-i18n="ui.slider.title"
+          >Slider</span
+        >
+        <button
+          id="sliderCloseBtn"
+          class="slider-close"
+          type="button"
+          aria-label="Close slider"
+          data-i18n-aria-label="ui.slider.close"
+        >
+          x
+        </button>
+      </div>
+      <label class="slider-control">
+        <span id="sliderValue" class="slider-value"></span>
+        <input id="sliderInput" class="slider-input" type="range" />
+      </label>
+    </section>
+
+    <section id="consolePanel" class="console-panel ui">
+      <button id="mobileConsoleCloseBtn" class="mobile-console-close" type="button" data-i18n="ui.mobile.close">Close</button>
+      <div id="debugInfo" class="console-debug"></div>
+      <input
+        id="consoleInput"
+        class="console-input"
+        enterkeyhint="send"
+        autocomplete="off"
+        spellcheck="false"
+        maxlength="240"
+        placeholder="Console"
+        data-i18n-placeholder="ui.console.placeholder"
+        aria-label="Console"
+        data-i18n-aria-label="ui.console.placeholder"
+      />
+    </section>
+
+    <section id="slotsPanel" class="slots-panel ui hidden" data-ui-motion="bottom">
+      <div class="slot-row-wrap">
+        <div id="primarySlots" class="slot-row"></div>
+        <button
+          id="slotCollapseBtn"
+          class="slot-collapse-btn"
+          type="button"
+          aria-pressed="false"
+          aria-label="Show or hide reserve petals"
+          data-i18n-aria-label="ui.mobile.toggleReserve"
+        >
+          <span class="slot-collapse-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="slot-row-wrap secondary-wrap">
+        <span
+          id="slotSwapHint"
+          class="slot-key-hint slot-swap-hint"
+          aria-hidden="true"
+        ></span>
+        <div id="secondarySlots" class="slot-row secondary"></div>
+      </div>
+      <div id="slotKeyHints" class="slot-key-hints" aria-hidden="true"></div>
+    </section>
+
+    <section
+      id="backpackPanel"
+      class="game-panel backpack-panel ui"
+      data-drop-kind="backpack"
+    >
+      <div class="panel-title">
+        <span id="inventoryTitle" data-i18n="ui.inventory.title">Inventory</span>
+        <button
+          id="backpackCloseBtn"
+          class="panel-close"
+          type="button"
+          aria-label="Close inventory"
+          data-i18n-aria-label="ui.inventory.close"
+        >
+          x
+        </button>
+      </div>
+      <div class="inventory-controls">
+        <label class="inventory-stacking"
+          ><input id="inventoryStacking" type="checkbox" /><span
+            data-i18n="ui.inventory.stacking">Stack</span
+          ></label
+        >
+        <input
+          id="inventorySearch"
+          class="inventory-search"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Search"
+          data-i18n-placeholder="ui.inventory.search"
+        />
+      </div>
+      <div id="inventoryList" class="inventory-list" data-scrollbar></div>
+    </section>
+
+    <section id="craftPanel" class="game-panel craft-panel ui">
+      <div class="panel-title">
+        <span id="craftTitle" data-i18n="ui.craft.title">Craft</span>
+        <button
+          id="craftCloseBtn"
+          class="panel-close"
+          type="button"
+          aria-label="Close craft"
+          data-i18n-aria-label="ui.craft.close"
+        >
+          x
+        </button>
+      </div>
+      <div class="craft-workbench">
+      <div
+        id="craftStage"
+        class="craft-stage"
+        aria-label="Craft slots"
+        data-i18n-aria-label="ui.craft.slotsAriaLabel"
+      >
+        <button
+          class="craft-stage-slot slot-0"
+          type="button"
+          data-craft-slot="0"
+        ></button>
+        <button
+          class="craft-stage-slot slot-1"
+          type="button"
+          data-craft-slot="1"
+        ></button>
+        <button
+          class="craft-stage-slot slot-2"
+          type="button"
+          data-craft-slot="2"
+        ></button>
+        <button
+          class="craft-stage-slot slot-3"
+          type="button"
+          data-craft-slot="3"
+        ></button>
+        <button
+          class="craft-stage-slot slot-4"
+          type="button"
+          data-craft-slot="4"
+        ></button>
+        <button
+          id="craftResultSlot"
+          class="craft-result-slot hidden"
+          type="button"
+        ></button>
+      </div>
+      <div class="craft-action">
+        <button id="craftOnceBtn" type="button" data-i18n="ui.craft.once">
+          Craft
+        </button>
+        <div id="craftChance" class="craft-chance"></div>
+      </div>
+      </div>
+      <div class="craft-notes">
+        <div
+          id="craftSelection"
+          class="craft-selection"
+          data-i18n="ui.craft.instruction"
+        >
+          Combine 5 of the same petal to craft an upgrade
+        </div>
+        <div class="craft-failure-note" data-i18n="ui.craft.failureHint">Failure consumes petals</div>
+      </div>
+      <div id="craftList" class="craft-list" data-scrollbar></div>
+    </section>
+
+    <section id="talentPanel" class="game-panel talent-panel ui">
+      <div class="panel-title">
+        <span data-i18n="ui.talents.title">Talents</span>
+        <button
+          id="talentCloseBtn"
+          class="panel-close"
+          type="button"
+          aria-label="Close talents"
+          data-i18n-aria-label="ui.talents.close"
+        >
+          x
+        </button>
+      </div>
+      <div
+        id="talentPoints"
+        class="talent-points"
+      >
+        0 TP
+      </div>
+      <div id="talentTree" class="talent-tree"></div>
+    </section>
+
+    <section
+      id="settingsPanel"
+      class="game-panel settings-panel ui"
+      aria-label="Settings"
+      data-i18n-aria-label="ui.settings.title"
+    >
+      <div class="panel-title">
+        <span data-i18n="ui.settings.title">Settings</span>
+        <button
+          id="settingsCloseBtn"
+          class="panel-close"
+          type="button"
+          aria-label="Close settings"
+          data-i18n-aria-label="ui.settings.close"
+        >
+          x
+        </button>
+      </div>
+      <div id="settingsList" class="settings-list" data-scrollbar></div>
+      <div id="emailSettingsRow" class="settings-row hidden">
+        <span class="settings-label" data-i18n="ui.settings.email">Email</span>
+        <div class="settings-email-control">
+          <span id="emailBindingState" class="settings-email-state"></span>
+          <button id="openEmailBindingBtn" class="settings-action" type="button" data-i18n="ui.auth.bindEmail">
+            Bind email
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section
+      id="codexPanel"
+      class="game-panel codex-panel ui"
+      aria-label="Mob Gallery"
+      data-i18n-aria-label="ui.codex.title"
+    >
+      <div class="panel-title">
+        <span data-i18n="ui.codex.title" data-i18n-title="ui.codex.expensiveExcluded"
+          title="Expensive kills do not unlock gallery entries.">Mob Gallery</span>
+        <button
+          id="codexCloseBtn"
+          class="panel-close"
+          type="button"
+          aria-label="Close bestiary"
+          data-i18n-aria-label="ui.codex.close"
+        >
+          ×
+        </button>
+      </div>
+      <div id="codexGrid" class="codex-grid" data-scrollbar></div>
+      <div id="codexDetail" class="codex-detail hidden"></div>
+    </section>
+
+    <script type="module" src="./src/game.js"></script>
+  </body>
+</html>

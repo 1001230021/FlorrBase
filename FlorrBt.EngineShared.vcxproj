@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectName>FlorrBt.EngineShared</ProjectName>
+    <ProjectGuid>{7F95A41D-B68C-40A8-8761-F7E0B3B2E3C1}</ProjectGuid>
+    <RootNamespace>FlorrBtEngineShared</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings" />
+  <ImportGroup Label="Shared" />
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <Import Project="tools\msbuild\dependencies.props" />
+  <Import Project="tools\msbuild\isolated_outputs.props" />
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <PreprocessorDefinitions>_DEBUG;_CRT_SECURE_NO_WARNINGS;NOMINMAX;HAVE_CONFIG_H;LIBTMJ_VERSION_MAJOR=1;LIBTMJ_VERSION_MINOR=6;LIBTMJ_VERSION_PATCH=0;LIBTMJ_VERSION="1.6.0";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>src;externals\argon2\include;externals\argon2\src;externals\jansson\src;externals\libtmj\include;externals\libtmj\src;$(SfmlRoot)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <PreprocessorDefinitions>NDEBUG;_CRT_SECURE_NO_WARNINGS;NOMINMAX;HAVE_CONFIG_H;LIBTMJ_VERSION_MAJOR=1;LIBTMJ_VERSION_MINOR=6;LIBTMJ_VERSION_PATCH=0;LIBTMJ_VERSION="1.6.0";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>src;externals\argon2\include;externals\argon2\src;externals\jansson\src;externals\libtmj\include;externals\libtmj\src;$(SfmlRoot)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Manifest>
+      <EnableSegmentHeap>true</EnableSegmentHeap>
+    </Manifest>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClInclude Include="src\Engine\commands_registry.h" />
+    <ClInclude Include="src\Engine\console.h" />
+    <ClInclude Include="src\Engine\json_value.h" />
+    <ClInclude Include="src\Engine\logger.h" />
+    <ClInclude Include="src\Engine\map_tools.h" />
+    <ClInclude Include="src\Engine\map_types.h" />
+    <ClInclude Include="src\Engine\map_geometry.h" />
+    <ClInclude Include="src\Engine\number_parse.h" />
+    <ClInclude Include="src\Engine\spatial_hash_grid.h" />
+    <ClInclude Include="src\Shared\circle_contact.h" />
+    <ClInclude Include="src\Shared\source_effects.h" />
+    <ClInclude Include="src\Shared\economy.h" />
+    <ClInclude Include="src\Shared\drop_stack.h" />
+    <ClInclude Include="src\Shared\spawn_dominance.h" />
+    <ClInclude Include="src\Shared\petal_motion.h" />
+    <ClInclude Include="src\Shared\swept_collision.h" />
+    <ClInclude Include="src\Shared\immutable_snapshot.h" />
+    <ClInclude Include="src\Shared\damage_type.h" />
+    <ClInclude Include="src\Shared\entity_type.h" />
+    <ClInclude Include="src\Shared\drop_rate.h" />
+    <ClInclude Include="src\Shared\game_config.h" />
+    <ClInclude Include="src\Shared\inventory.h" />
+    <ClInclude Include="src\Shared\mob_type.h" />
+    <ClInclude Include="src\Shared\mod_mob_type.h" />
+    <ClInclude Include="src\Shared\mod_petal_type.h" />
+    <ClInclude Include="src\Shared\network_msg.h" />
+    <ClInclude Include="src\Shared\party.h" />
+    <ClInclude Include="src\Shared\petal_type.h" />
+    <ClInclude Include="src\Shared\rarity.h" />
+    <ClInclude Include="src\Shared\shared.h" />
+    <ClInclude Include="src\Shared\chat_flag.h" />
+    <ClInclude Include="src\Shared\combat_feedback.h" />
+    <ClInclude Include="src\Shared\gameplay_types.h" />
+    <ClInclude Include="src\Shared\state_type.h" />
+    <ClInclude Include="src\Shared\stats.h" />
+    <ClInclude Include="src\Shared\talent_type.h" />
+    <ClInclude Include="src\Shared\tools.h" />
+    <ClInclude Include="src\Shared\version.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\Engine\console.cpp" />
+    <ClCompile Include="src\Engine\json_value.cpp" />
+    <ClCompile Include="externals\argon2\src\argon2.c" />
+    <ClCompile Include="externals\argon2\src\blake2\blake2b.c" />
+    <ClCompile Include="externals\argon2\src\core.c" />
+    <ClCompile Include="externals\argon2\src\encoding.c" />
+    <ClCompile Include="externals\argon2\src\ref.c" />
+    <ClCompile Include="externals\argon2\src\thread.c" />
+    <ClCompile Include="externals\jansson\src\dump.c" />
+    <ClCompile Include="externals\jansson\src\error.c" />
+    <ClCompile Include="externals\jansson\src\hashtable.c">
+      <DisableSpecificWarnings>4334;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ClCompile Include="externals\jansson\src\hashtable_seed.c" />
+    <ClCompile Include="externals\jansson\src\load.c" />
+    <ClCompile Include="externals\jansson\src\memory.c" />
+    <ClCompile Include="externals\jansson\src\pack_unpack.c" />
+    <ClCompile Include="externals\jansson\src\strbuffer.c" />
+    <ClCompile Include="externals\jansson\src\strconv.c" />
+    <ClCompile Include="externals\jansson\src\utf.c" />
+    <ClCompile Include="externals\jansson\src\value.c" />
+    <ClCompile Include="externals\jansson\src\version.c" />
+    <ClCompile Include="externals\libtmj\src\decode.c" />
+    <ClCompile Include="externals\libtmj\src\log.c" />
+    <ClCompile Include="externals\libtmj\src\map.c" />
+    <ClCompile Include="externals\libtmj\src\tileset.c" />
+    <ClCompile Include="externals\libtmj\src\util.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\Shared\config\config_defaults.cpp" />
+    <ClCompile Include="src\Shared\config\config_registry.cpp" />
+    <ClInclude Include="src\Shared\config\config_registry.h" />
+    <None Include="src\Shared\config\entities_entries.inc" />
+    <None Include="src\Shared\config\gameplay_entries.inc" />
+    <ClInclude Include="src\Shared\config\mob_config.h" />
+    <None Include="src\Shared\config\mob_defaults.inc" />
+    <ClInclude Include="src\Shared\config\petal_config.h" />
+    <None Include="src\Shared\config\petal_defaults.inc" />
+    <None Include="src\Shared\config\runtime_entries.inc" />
+    <ClInclude Include="src\Shared\config\server_config.h" />
+    <None Include="src\Shared\config\server_defaults.inc" />
+    <ClInclude Include="src\Shared\config\units.h" />
+    <ClInclude Include="src\Shared\config\world_config.h" />
+    <ClInclude Include="src\Shared\config\values.h" />
+    <None Include="src\Shared\config\world_defaults.inc" />
+    <None Include="src\Shared\config\world_entries.inc" />
+    <ClInclude Include="src\Shared\protocol\client_messages.h" />
+    <ClCompile Include="src\Shared\protocol\client_messages_codec.cpp" />
+    <ClInclude Include="src\Shared\protocol\server_messages.h" />
+    <ClCompile Include="src\Shared\protocol\server_messages_codec.cpp" />
+    <ClCompile Include="src\Shared\protocol\snapshot_codec.cpp" />
+    <ClInclude Include="src\Shared\protocol\snapshot_types.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets" />
+  <ItemGroup>
+    <ClInclude Include="src\Shared\client_features.h" />
+    <ClInclude Include="src\Shared\account_identity.h" />
+  </ItemGroup>
+</Project>

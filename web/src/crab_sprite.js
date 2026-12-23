@@ -1,0 +1,92 @@
+import { drawSpriteImage } from "./sprite_raster_cache.js";
+import { getLimbMotionAmount, getSpritePhase } from "./sprite_motion.js";
+import { parseSvgPathEndpoints, whenVisualReady } from "./visual_assets.js";
+import { spriteLayers, spriteLayerTexture } from "./animated_sprite_layers.js";
+
+const CRAB_ASSET = "./assets/crab.svg";
+const CRAB_VIEWBOX = 110;
+// 原图钳子朝左上，以该方向为基准旋转到权威朝向。
+const CRAB_BASE_FACE_ANGLE = -Math.PI * 0.75;
+const CRAB_SPRITE_SCALE = 4.9;
+const CRAB_CACHE = { started: false, body: null, limbs: [] };
+
+export function drawCrab(ctx, pos, radius, entityId, angle, motion, time) {
+  const cache = crabAsset();
+  const spriteSize = Math.max(1, radius * CRAB_SPRITE_SCALE);
+  const half = spriteSize * 0.5;
+  const move = getLimbMotionAmount(motion);
+
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  if (Number.isFinite(angle)) ctx.rotate(angle - CRAB_BASE_FACE_ANGLE);
+  drawCrabLimbs(ctx, cache.limbs, spriteSize, entityId || 0, move, time || 0);
+  if (isImageReady(cache.body)) {
+    drawSpriteImage(ctx, cache.body, -half, -half, spriteSize, spriteSize);
+  } else {
+    drawCrabFallback(ctx, radius);
+  }
+  ctx.restore();
+}
+
+export function prepareCrabSprites() {
+  return whenVisualReady(crabAsset().body);
+}
+
+function crabAsset() {
+  if (CRAB_CACHE.started) return CRAB_CACHE;
+  CRAB_CACHE.started = true;
+  const isLimb = layer => Boolean(layer.data?.["crab-limb"]);
+  CRAB_CACHE.limbs = spriteLayers(CRAB_ASSET).filter(isLimb).map((layer, index) => {
+    const {start: pivot, end} = parseSvgPathEndpoints(layer.d);
+    const length = Math.hypot(end.x - pivot.x, end.y - pivot.y) || 1;
+    return {index, kind: layer.data["crab-limb"], path: new Path2D(layer.d), pivot,
+      forward: {x: (end.x - pivot.x) / length, y: (end.y - pivot.y) / length},
+      stroke: layer.stroke, strokeWidth: layer.lineWidth};
+  });
+  CRAB_CACHE.body = spriteLayerTexture(CRAB_ASSET, "crab-body", layer => !isLimb(layer));
+  return CRAB_CACHE;
+}
+
+function drawCrabLimbs(ctx, limbs, spriteSize, entityId, motion, time) {
+  if (!limbs.length) return;
+  const scale = spriteSize / CRAB_VIEWBOX;
+  const phase = getSpritePhase(entityId, "crab-legs", time, 3.8 + motion * 18, entityId * 0.29);
+  const step = Math.sin(phase);
+  const lift = Math.max(0, Math.sin(phase * 2));
+
+  ctx.save();
+  ctx.scale(scale, scale);
+  ctx.translate(-CRAB_VIEWBOX * 0.5, -CRAB_VIEWBOX * 0.5);
+  for (const limb of limbs) {
+    const left = limb.pivot.x < CRAB_VIEWBOX * 0.5;
+    const pairStep = (limb.index % 2 === 0 ? step : -step) * (left ? -1 : 1);
+    const isClaw = limb.kind === "claw";
+    const swing = pairStep * (isClaw ? 0.055 : 0.13) * (0.35 + motion);
+    const slide = pairStep * (isClaw ? 0.8 : 1.9) * motion;
+    ctx.save();
+    ctx.translate(limb.pivot.x, limb.pivot.y);
+    ctx.rotate(swing);
+    ctx.translate(-limb.pivot.x + limb.forward.x * slide, -limb.pivot.y + limb.forward.y * slide);
+    ctx.strokeStyle = limb.stroke;
+    ctx.lineWidth = limb.strokeWidth * (1 + lift * 0.04);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke(limb.path);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawCrabFallback(ctx, radius) {
+  ctx.strokeStyle = "#5a3432";
+  ctx.fillStyle = "#bd554a";
+  ctx.lineWidth = Math.max(1.5, radius * 0.12);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, radius * 0.72, radius, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function isImageReady(image) {
+  return image && !image.failed && image.complete && image.naturalWidth > 0;
+}

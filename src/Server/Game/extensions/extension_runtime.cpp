@@ -1,10 +1,59 @@
 #include "extension_runtime.h"
+#include "chat_extension.h"
+#include "squad_extension.h"
+#include "party_extension.h"
+#include "player_feature_extensions.h"
+#include "room_config_extension.h"
+#include "weather_extension.h"
+#include "weather_snapshot.h"
+#include "../gameworld.h"
+#include "../player.h"
+#include "../../HotReload/snapshot_archive.h"
+#include "../../../Engine/logger.h"
 #include <algorithm>
-#include <set>
+#include <array>
 #include <stdexcept>
-#include <utility>
+#include <set>
 
-// Standalone core: the host supplies the world handle and registers its factories.
+namespace
+{
+// JSON 适配与天气模拟分离，使独立模拟测试不依赖持久化库。
+class CPersistentWeatherExtension final : public CWeatherExtension, public IPersistentExtension
+{
+  public:
+    void CaptureSnapshot(CSnapshotWriter& writer) const override
+    {
+        const auto state = CaptureWeatherSnapshot(*this);
+        if (!state || json_object_update(writer.Object(), state.get()) != 0)
+            throw std::runtime_error("Cannot capture weather extension");
+    }
+    bool RestoreSnapshot(const CSnapshotReader& reader, std::uint32_t version, std::string& error) override
+    { return RestoreWeatherSnapshot(*this, reader.Object(), version, error); }
+};
+}
+
+CExtensionRuntime::CExtensionRuntime()
+{
+    std::string error;
+    RegisterFactory(CInventoryExtension{}.Descriptor(), [](SWorldHandle, const SWorldExtensionConfig&) { return std::make_unique<CInventoryExtension>(); }, error);
+    RegisterFactory(CTalentExtension{}.Descriptor(), [](SWorldHandle, const SWorldExtensionConfig&) { return std::make_unique<CTalentExtension>(); }, error);
+    RegisterFactory(CCraftExtension{}.Descriptor(), [](SWorldHandle, const SWorldExtensionConfig&) { return std::make_unique<CCraftExtension>(); }, error);
+    RegisterFactory(CWeatherExtension{}.Descriptor(), [](SWorldHandle, const SWorldExtensionConfig&) {
+        return std::make_unique<CPersistentWeatherExtension>();
+    }, error);
+    RegisterFactory(CChatExtension{}.Descriptor(), [](SWorldHandle, const SWorldExtensionConfig&) {
+        return std::make_unique<CChatExtension>();
+    }, error);
+    RegisterFactory(CPartyExtension{}.Descriptor(), [](SWorldHandle, const SWorldExtensionConfig&) {
+        return std::make_unique<CPartyExtension>();
+    }, error);
+    RegisterFactory(CSquadExtension({}).Descriptor(), [](SWorldHandle world, const SWorldExtensionConfig& config) -> std::unique_ptr<CExtension> {
+        return config.squads ? std::make_unique<CSquadExtension>(world) : nullptr;
+    }, error);
+    RegisterFactory(CWaitingRoomConfigExtension{}.Descriptor(), [](SWorldHandle, const SWorldExtensionConfig& config) -> std::unique_ptr<CExtension> {
+        return config.room_config ? std::make_unique<CWaitingRoomConfigExtension>() : nullptr;
+    }, error);
+}
 CExtensionRuntime::~CExtensionRuntime() { ShutDown(); }
 
 struct CExtensionRuntime::CDispatchGuard
@@ -168,12 +217,13 @@ void CExtensionRuntime::Tick(float dt)
             if (auto* tick = dynamic_cast<ITickExtension*>(extension.get())) tick->Tick(dt);
     RefreshAllWorlds();
 }
-CExtensionView CExtensionRuntime::AttachWorld(SWorldHandle handle, const SWorldExtensionConfig& config)
+CExtensionView CExtensionRuntime::AttachWorld(CGameWorld& world, const SWorldExtensionConfig& config)
 {
     if (m_dispatch_depth) throw std::logic_error("Extension topology changes require a dispatch boundary");
     CDispatchGuard guard(*this);
     if (!m_context) throw std::logic_error("Attach world before extension runtime initialization");
-    if (!handle.generation) throw std::invalid_argument("World generation must be nonzero");
+    CDispatchGuard dispatch(*this);
+    const SWorldHandle handle{world.GetId(), world.GetInstanceGeneration()};
     auto found = m_worlds.find(handle.id);
     std::vector<std::unique_ptr<CExtension>> desired;
     for (const auto& factory : m_factories)
@@ -254,11 +304,11 @@ void CExtensionRuntime::DetachWorld(SWorldHandle world) noexcept
     if (found == m_worlds.end() || found->second.world != world) return;
     Detach(found->second); m_worlds.erase(found);
 }
-void CExtensionRuntime::RefreshWorld(SWorldHandle world)
+void CExtensionRuntime::RefreshWorld(CGameWorld& world)
 {
     CDispatchGuard guard(*this);
-    const auto found = m_worlds.find(world.id);
-    if (found == m_worlds.end() || found->second.world.generation != world.generation) return;
+    const auto found = m_worlds.find(world.GetId());
+    if (found == m_worlds.end() || found->second.world.generation != world.GetInstanceGeneration()) return;
     for (const auto& extension : found->second.instances)
         if (auto* maintained = dynamic_cast<IMaintainedExtension*>(extension.get())) maintained->Refresh();
 }
@@ -299,6 +349,57 @@ IPartyService* CExtensionRuntime::Parties() const
         if (auto* party = dynamic_cast<IPartyService*>(instance)) return party;
     return nullptr;
 }
+bool CExtensionRuntime::HandleCommand(CPlayer& player, const std::vector<std::string>& args)
+{
+    CDispatchGuard guard(*this);
+    if (args.empty() || !player.IsAuthenticated()) return false;
+    if (const auto found = m_globals.commands.find(args[0]); found != m_globals.commands.end())
+        return found->second->HandleCommand(player, args);
+    CEntity* entity = player.GetEntity(); CGameWorld* world = entity ? entity->GameWorld() : nullptr;
+    if (world)
+    {
+        const auto found = m_worlds.find(world->GetId());
+        if (found != m_worlds.end() && found->second.world.generation == world->GetInstanceGeneration())
+            if (const auto command = found->second.commands.find(args[0]); command != found->second.commands.end())
+                return command->second->HandleCommand(player, args);
+    }
+    static constexpr std::array<std::string_view, 5> squad_names{"invite", "join", "leave", "sq", "squad"};
+    if (std::find(squad_names.begin(), squad_names.end(), args[0]) == squad_names.end()) return false;
+    if (auto* chat = Globals().Find<IChatService>()) chat->SendSystem(player, "squad is unavailable in this world");
+    return true;
+}
+bool CExtensionRuntime::PublishPlayerState(CPlayer& player)
+{
+    CDispatchGuard guard(*this);
+    const auto* world = player.GetWorld();
+    for (auto* instance : Instances(world ? SWorldHandle{world->GetId(), world->GetInstanceGeneration()} : SWorldHandle{}))
+            if (auto* publisher = dynamic_cast<IPlayerStateExtension*>(instance); publisher && !publisher->PublishPlayerState(player))
+                return false;
+    return true;
+}
+
+std::vector<SClientFeature> CExtensionRuntime::ClientFeatures(const CPlayer& player) const
+{
+    std::vector<SClientFeature> result;
+    const auto* world = player.GetWorld();
+    for (auto* instance : Instances(world ? SWorldHandle{world->GetId(), world->GetInstanceGeneration()} : SWorldHandle{}))
+        if (const auto* feature = dynamic_cast<const IClientFeatureExtension*>(instance)) feature->DescribeFeatures(player, result);
+    for (auto& feature : result)
+        if (world) for (const auto& rule : world->ExtensionConfig().features)
+            if (rule.key == feature.key)
+            {
+                feature.visible = rule.visible;
+                const auto previous = feature.access; feature.access &= rule.access;
+                if (feature.access != previous) feature.reason = "world_policy";
+            }
+    std::stable_sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.order < b.order; });
+    return result;
+}
+bool CExtensionRuntime::CanUseFeature(const CPlayer& player, std::string_view key, std::uint8_t access) const
+{
+    for (const auto& feature : ClientFeatures(player)) if (feature.key == key) return (feature.access & access) == access;
+    return false;
+}
 bool CExtensionRuntime::HasClientFeature(SWorldHandle world, std::string_view key) const
 {
     for (const auto* instance : Instances(world))
@@ -312,4 +413,132 @@ void CExtensionRuntime::BeginRestore()
     CDispatchGuard guard(*this);
     for (const auto& instance : m_globals.instances)
         if (auto* boundary = dynamic_cast<IRestoreBoundaryExtension*>(instance.get())) boundary->BeginRestore();
+}
+void CExtensionRuntime::CaptureScope(const SScope& scope, CSnapshotWriter& writer, std::string_view field)
+{
+    auto values = MakeJsonArray();
+    for (const auto& instance : scope.instances)
+    {
+        const auto* persistent = dynamic_cast<const IPersistentExtension*>(instance.get());
+        if (!persistent) continue;
+        auto value = MakeJsonObject(); CSnapshotWriter entry(value.get());
+        entry.Field("key", instance->Descriptor().key); entry.Field("version", instance->Descriptor().state_version);
+        entry.Field("required", instance->Descriptor().required_state);
+        auto data = MakeJsonObject(); CSnapshotWriter fields(data.get()); persistent->CaptureSnapshot(fields);
+        entry.Node("data", data.release()); AppendJson(values.get(), value.release());
+    }
+    writer.Node(field, values.release());
+}
+
+bool CExtensionRuntime::RestoreScope(SScope& scope, const CSnapshotReader& reader, std::string_view field, std::string& error)
+{
+    const auto* values = reader.Node(field);
+    if (!json_is_array(values) || json_array_size(values) > 1024)
+    { error = "Invalid persistent extension state list"; return false; }
+    std::vector<std::string> keys;
+    for (size_t i = 0; i < json_array_size(values); ++i)
+    {
+        CSnapshotReader saved(json_array_get(values, i)); const auto key = saved.String("key");
+        const auto target = std::find_if(scope.instances.begin(), scope.instances.end(), [&](const auto& extension) {
+            return extension->Descriptor().key == key;
+        });
+        if (key.empty() || std::find(keys.begin(), keys.end(), key) != keys.end())
+        { error = "Empty or duplicate persistent extension: " + key; return false; }
+        keys.push_back(key);
+        if (saved.Has("required") && !json_is_boolean(saved.Node("required")))
+        { error = "Invalid extension persistence requirement: " + key; return false; }
+        const auto version = saved.UInt32("version");
+        CSnapshotReader data(saved.Node("data"));
+        if (!data.IsValid() || !version)
+        { error = "Invalid persistent extension data/version: " + key; return false; }
+        if (target == scope.instances.end())
+        {
+            if (saved.Bool("required", true)) { error = "Unknown required extension: " + key; return false; }
+            LOG_WARN("extensions", "Skipped unavailable optional extension state: " + key);
+            continue;
+        }
+        auto* persistent = dynamic_cast<IPersistentExtension*>(target->get());
+        if (!persistent) { error = "Extension no longer supports persistence: " + key; return false; }
+        if (version > (*target)->Descriptor().state_version)
+        {
+            if ((*target)->Descriptor().required_state || saved.Bool("required", false) || !persistent->RestoreDefaultState(error))
+            { if (error.empty()) error = "Unsupported required extension version: " + key; return false; }
+            LOG_WARN("extensions", "Reset optional extension with newer state version: " + key);
+            continue;
+        }
+        if (!persistent->RestoreSnapshot(data, version, error)) return false;
+    }
+    for (const auto& extension : scope.instances)
+    {
+        auto* persistent = dynamic_cast<IPersistentExtension*>(extension.get());
+        if (!persistent || std::find(keys.begin(), keys.end(), extension->Descriptor().key) != keys.end()) continue;
+        if (extension->Descriptor().required_state)
+        { error = "Missing required extension state: " + std::string(extension->Descriptor().key); return false; }
+        if (!persistent->RestoreDefaultState(error)) return false;
+        LOG_WARN("extensions", "Initialized missing optional extension state: " + std::string(extension->Descriptor().key));
+    }
+    return true;
+}
+
+void CExtensionRuntime::CaptureSnapshot(CSnapshotWriter& writer) const
+{
+    CDispatchGuard guard(const_cast<CExtensionRuntime&>(*this));
+    CaptureScope(m_globals, writer, "globals");
+    auto worlds = MakeJsonArray();
+    std::vector<std::uint32_t> ids;
+    for (const auto& [id, scope] : m_worlds) ids.push_back(id);
+    std::sort(ids.begin(), ids.end());
+    for (auto id : ids)
+    {
+        const auto& scope = m_worlds.at(id);
+        auto value = MakeJsonObject(); CSnapshotWriter entry(value.get());
+        entry.Field("world_id", id); entry.UInt64("world_generation", scope.world.generation);
+        entry.Field("squads", scope.config.squads); entry.Field("weather_visuals", scope.config.weather_visuals);
+        entry.Field("weather_spawns", scope.config.weather_spawns); entry.Field("room_config", scope.config.room_config);
+        CaptureScope(scope, entry, "instances"); AppendJson(worlds.get(), value.release());
+    }
+    writer.Node("worlds", worlds.release());
+}
+bool CExtensionRuntime::RestoreSnapshot(const CSnapshotReader& reader, std::uint32_t version,
+    const std::vector<CGameWorld*>& worlds, std::string& error)
+{
+    CDispatchGuard guard(*this);
+    if (!RestoreScope(m_globals, reader, "globals", error)) return false;
+    const json_t* entries = reader.Node("worlds");
+    if (version != 1 || !json_is_array(entries) || json_array_size(entries) != worlds.size())
+    { error = "Invalid extension scope topology"; return false; }
+    std::vector<std::uint32_t> seen;
+    for (size_t i = 0; i < json_array_size(entries); ++i)
+    {
+        CSnapshotReader entry(json_array_get(entries, i));
+        const auto id = entry.UInt32("world_id");
+        const auto world = std::find_if(worlds.begin(), worlds.end(), [&](auto* candidate) { return candidate && candidate->GetId() == id; });
+        if (world == worlds.end() || (*world)->GetInstanceGeneration() != entry.UInt64("world_generation") ||
+            std::find(seen.begin(), seen.end(), id) != seen.end()) { error = "Invalid extension world identity"; return false; }
+        seen.push_back(id);
+        for (const char* field : {"squads", "weather_visuals", "weather_spawns"})
+            if (!json_is_boolean(entry.Node(field))) { error = "Invalid extension scope configuration"; return false; }
+        if (entry.Has("room_config") && !json_is_boolean(entry.Node("room_config")))
+        { error = "Invalid extension scope configuration"; return false; }
+        // 旧快照没有 room_config：以世界当前绑定为准，避免恢复时误判配置不一致。
+        const bool room_config = entry.Has("room_config") ? entry.Bool("room_config")
+                                                          : (*world)->ExtensionConfig().room_config;
+        SWorldExtensionConfig config{entry.Bool("squads"), entry.Bool("weather_visuals"),
+                                     entry.Bool("weather_spawns"), room_config};
+        // 功能策略只由世界快照持久化，扩展作用域不维护第二份权威配置。
+        config.features = (*world)->ExtensionConfig().features;
+        if ((*world)->ExtensionConfig() != config)
+        { error = "World and extension binding configurations disagree"; return false; }
+        const auto binding = m_worlds.find(id);
+        if (binding == m_worlds.end() || binding->second.world.generation != (*world)->GetInstanceGeneration())
+        { error = "Missing restored extension world binding"; return false; }
+        auto& scope = binding->second;
+        if (!RestoreScope(scope, entry, "instances", error)) return false;
+    }
+    return true;
+}
+bool CExtensionRuntime::RestoreLegacySquads(CGameWorld& world, const CSnapshotReader& data, std::string& error)
+{
+    auto* squads = world.Extensions().Find<CSquadExtension>();
+    return !squads || squads->RestoreSnapshot(data, 1, error);
 }

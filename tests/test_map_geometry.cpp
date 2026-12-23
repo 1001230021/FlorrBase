@@ -2,18 +2,26 @@
 #include "Engine/number_parse.h"
 #include "test_framework.h"
 
-TEST(SingleVertexWallHasZeroRadius)
+TEST(RotatedCheckpointUsesLocalBounds)
 {
-    FbsMap::Wall wall;
-    wall.vertices = { { 4.f, -2.f } };
-    FinalizeWallBounds(wall);
-    CHECK(wall.center.x == 4.f && wall.center.y == -2.f);
-    CHECK(wall.query_radius == 0.f);
+    FlorrBtMap::Checkpoint checkpoint;
+    checkpoint.x = 10.f;
+    checkpoint.y = 20.f;
+    checkpoint.w = 8.f;
+    checkpoint.h = 4.f;
+    checkpoint.rotation = 90.f;
+    const auto center = CheckpointCenterPoint(checkpoint);
+    CHECK_NEAR(center.x, 8.f, 0.0001f);
+    CHECK_NEAR(center.y, 24.f, 0.0001f);
+    CHECK(CheckpointContainsPoint(checkpoint, center.x, center.y));
+    CHECK(!CheckpointContainsPoint(checkpoint, 14.f, 22.f));
+    checkpoint.w = 0.f;
+    CHECK(!CheckpointContainsPoint(checkpoint, checkpoint.x, checkpoint.y));
 }
 
 TEST(WallBoundsEncloseEveryVertex)
 {
-    FbsMap::Wall wall;
+    FlorrBtMap::Wall wall;
     FinalizeWallBounds(wall);
     CHECK(wall.query_radius == 0.f);
     wall.vertices = { { -5.f, -2.f }, { 1.f, 6.f }, { 0.f, 0.f } };

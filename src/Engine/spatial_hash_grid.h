@@ -1,6 +1,5 @@
 #pragma once
-#include <cstddef>
-#include <utility>
+#include "../Shared/tools.h"
 #include "../Shared/math_types.h"
 #include <algorithm>
 #include <cmath>
@@ -99,7 +98,7 @@ template <typename TObject, typename TId = int> class CSpatialHashGrid
         if (cell_it != m_grid.end())
         {
             std::vector<TId>& ids = cell_it->second;
-            const std::size_t index = tracked->second.index;
+            const size_t index = tracked->second.index;
             if (index < ids.size())
             {
                 const TId moved_id = ids.back();
@@ -286,13 +285,6 @@ template <typename TObject, typename TId = int> class CSpatialHashGrid
     }
 
   private:
-    static inline float DistanceSq(florrbt::Vector2f v1, florrbt::Vector2f v2)
-    {
-        float dx = v1.x - v2.x;
-        float dy = v1.y - v2.y;
-        return dx * dx + dy * dy;
-    }
-
     enum class tracked_op_type : std::uint8_t
     {
         Insert,
@@ -303,7 +295,7 @@ template <typename TObject, typename TId = int> class CSpatialHashGrid
     struct tracked_location
     {
         std::uint64_t cell = 0;
-        std::size_t index = 0;
+        size_t index = 0;
     };
 
     struct pending_tracked_op
@@ -398,6 +390,6 @@ template <typename TObject, typename TId = int> class CSpatialHashGrid
     valid_filter m_is_valid;
     std::unordered_map<std::uint64_t, std::vector<TId>> m_grid;
     std::unordered_map<TId, tracked_location> m_tracked;
-    mutable std::size_t m_query_depth = 0;
+    mutable size_t m_query_depth = 0;
     mutable std::vector<pending_tracked_op> m_pending_tracked_ops;
 };

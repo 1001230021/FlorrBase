@@ -18,9 +18,9 @@ inline bool IncludesWall(EWallQuery query, EWallQuery category)
 }
 
 enum class ECapabilityRestriction : std::uint8_t { None = 0, Petals = 1, StatModifiers = 2 };
-enum class ERestrictionSource : std::uint8_t { Shortcut, Count };
+enum class ERestrictionSource : std::uint8_t { Shortcut, Digging, Count };
 
-// 限制来源独立记录，不改装备归属。
+// 限制来源可叠加，不改装备归属、技能或 CState；密道内结束挖掘不能恢复花瓣。
 class SCapabilityState
 {
   public:

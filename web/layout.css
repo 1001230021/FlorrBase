@@ -1,0 +1,382 @@
+/* 仅定义几何布局，与 ui_layout.js 共用坐标；在基础及移动端样式后加载。 */
+:root {
+  --layout-safe-top: env(safe-area-inset-top, 0px);
+  --layout-safe-right: env(safe-area-inset-right, 0px);
+  --layout-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --layout-safe-left: env(safe-area-inset-left, 0px);
+  --ui-scale: 1;
+  --slot-primary-size: 77px;
+  --slot-secondary-size: 55px;
+  --slot-primary-gap: 3px;
+  --slot-secondary-gap: 2px;
+  --slot-row-gap: 6px;
+  --slot-key-height: 14px;
+  --top-action-left: 8px; --top-action-top: 8px;
+  --top-action-size: 48px; --top-action-gap: 7px;
+  --quick-left: 8px; --quick-bottom: 10px; --quick-size: 64px; --quick-gap: 10px;
+  --panel-left: 92px; --panel-bottom: 18px; --panel-top: 62px;
+  --craft-width: 536px; --craft-height: 596px;
+  --talent-width: 576px; --talent-height: 576px;
+  --inventory-width: 360px; --inventory-height: 520px;
+  --settings-width: 400px; --settings-height: 520px;
+  --codex-width: 528px; --codex-height: 520px;
+  --mobile-left: max(10px, env(safe-area-inset-left));
+  --mobile-right: max(10px, env(safe-area-inset-right));
+  --mobile-top: max(10px, env(safe-area-inset-top));
+  --mobile-bottom: max(10px, env(safe-area-inset-bottom));
+  --mobile-a-size: 76px; --mobile-small-size: 52px;
+}
+
+
+:is(body, body.mobile-ui) .top-left-actions {
+  left: var(--top-action-left); top: var(--top-action-top); gap: var(--top-action-gap);
+}
+:is(body, body.mobile-ui) .top-action {
+  width: var(--top-action-size); height: var(--top-action-size);
+  border-width: calc(4px * var(--ui-scale)); border-radius: calc(6px * var(--ui-scale));
+}
+:is(body, body.mobile-ui) .top-action-icon {
+  background-size: 72% 72%;
+}
+:is(body, body.mobile-ui) .quick-actions {
+  left: var(--quick-left); bottom: var(--quick-bottom); gap: var(--quick-gap);
+}
+:is(body, body.mobile-ui) .quick-action {
+  width: var(--quick-size); height: var(--quick-size); background-size: 78% 78%;
+  border-width: calc(4px * var(--ui-scale)); border-radius: calc(6px * var(--ui-scale));
+}
+:is(body, body.mobile-ui) .quick-action kbd {
+  right: calc(2px * var(--ui-scale)); bottom: calc(3px * var(--ui-scale));
+  font: 900 calc(13px * var(--ui-scale))/1 var(--ui-font-family);
+}
+:is(body, body.mobile-ui) .quick-talent-points {
+  top: calc(-7px * var(--ui-scale)); right: calc(-6px * var(--ui-scale));
+  min-width: calc(21px * var(--ui-scale)); height: calc(21px * var(--ui-scale));
+  font-size: calc(14px * var(--ui-scale)); line-height: calc(21px * var(--ui-scale));
+}
+
+/* SVG 轮廓占元素 100/110，按该比例计算元素尺寸，使实卡与空槽一致。 */
+:is(body, body.mobile-ui) .slots-panel {
+  left: var(--loadout-left, 50%); right: auto; bottom: var(--loadout-bottom, 7px);
+  width: var(--loadout-width, max-content); max-width: none; transform: none;
+}
+:is(body, body.mobile-ui) .slot-row {
+  grid-template-columns: repeat(var(--slot-count, 5), var(--slot-primary-size));
+  gap: var(--slot-primary-gap); margin: 0 auto; max-width: none;
+}
+:is(body, body.mobile-ui) .slot-row.secondary {
+  grid-template-columns: repeat(var(--slot-count, 5), var(--slot-secondary-size));
+  gap: var(--slot-secondary-gap); max-height: var(--slot-secondary-size); overflow: visible;
+}
+:is(body, body.mobile-ui) .slot {
+  width: var(--slot-primary-size); height: var(--slot-primary-size);
+}
+:is(body, body.mobile-ui) .slot-row.secondary .slot {
+  width: var(--slot-secondary-size); height: var(--slot-secondary-size); opacity: 1;
+}
+:is(body, body.mobile-ui) .slot:not(.empty) .petal-stack,
+:is(body, body.mobile-ui) .secondary .slot:not(.empty) .petal-stack { width: 100%; height: 100%; }
+:is(body, body.mobile-ui) .slot-row-wrap.secondary-wrap {
+  width: max-content; max-width: 100%; margin: var(--slot-row-gap) auto 0;
+}
+:is(body, body.mobile-ui) .slot-key-hints {
+  grid-template-columns: repeat(var(--slot-count, 5), var(--slot-secondary-size));
+  gap: var(--slot-secondary-gap); height: var(--slot-key-height); margin: 0 auto;
+}
+.slot-key-hint { font-size: calc(13px * var(--ui-scale)); }
+.slot-key-hint.slot-select-hint { font-size: calc(13px * var(--ui-scale)); min-height: var(--slot-key-height); }
+.slot-swap-hint { right: calc(100% + 10px * var(--ui-scale)); }
+body.loadout-overflow .slot-row { max-width: var(--loadout-width); overflow-x: auto; overscroll-behavior: contain; justify-content: start; }
+body.loadout-overflow .slot-key-hints { max-width: var(--loadout-width); overflow: hidden; }
+
+/* 窄屏抬高聊天框，打开聊天不移动装备槽。 */
+:is(body, body.mobile-ui) .chat-panel,
+body.mobile-ui.slots-collapsed .chat-panel {
+  left: var(--chat-left, 100px); bottom: var(--chat-bottom, 20px);
+  width: var(--chat-width, 420px); gap: calc(5px * var(--ui-scale));
+}
+:is(body, body.mobile-ui) .chat-hint {
+  width: min(100%, calc(255px * var(--ui-scale))); height: calc(31px * var(--ui-scale));
+  font-size: calc(13px * var(--ui-scale));
+}
+.chat-composer { width: min(100%, calc(255px * var(--ui-scale))); height: calc(32px * var(--ui-scale)); }
+.chat-channels { gap: calc(6px * var(--ui-scale)); }
+.chat-channel, .chat-compose-channel { font-size: calc(13px * var(--ui-scale)); }
+.chat-compose-channel { min-width: 0; padding-left: calc(6px * var(--ui-scale)); }
+.chat-channel input { width: calc(14px * var(--ui-scale)); height: calc(14px * var(--ui-scale)); }
+:is(body, body.mobile-ui) .chat-line { font-size: calc(14px * var(--ui-scale)); min-height: calc(18px * var(--ui-scale)); }
+.chat-command-hint { font-size: calc(12px * var(--ui-scale)); }
+.chat-panel.open .chat-log {
+  min-height: 0; max-height: min(calc(230px * var(--ui-scale)), 32vh);
+  padding: 0; align-content: end; background: transparent;
+}
+
+
+body:not(.mobile-ui) .game-panel {
+  left: var(--panel-left); bottom: var(--panel-bottom);
+  border-width: calc(4px * var(--ui-scale)); border-radius: calc(3px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale)) calc(8px * var(--ui-scale));
+  gap: calc(5px * var(--ui-scale));
+  --game-panel-closed-transform: translateX(calc(-100% - var(--panel-left) - 12px));
+}
+body:not(.mobile-ui) .panel-title { min-height: max(26px, calc(28px * var(--ui-scale))); font-size: max(16px, calc(22px * var(--ui-scale))); padding-inline: max(28px, calc(32px * var(--ui-scale))); }
+body:not(.mobile-ui) .panel-close {
+  top: 0; right: 0; width: max(24px, calc(26px * var(--ui-scale))); height: max(24px, calc(26px * var(--ui-scale)));
+  font-size: calc(24px * var(--ui-scale)); line-height: 1; padding: 0;
+}
+body:not(.mobile-ui) .backpack-panel {
+  width: var(--inventory-width); height: auto; max-height: var(--inventory-height);
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+body:not(.mobile-ui) .inventory-list { max-height: calc(var(--inventory-height) - 96px * var(--ui-scale)); }
+body:not(.mobile-ui) .inventory-grid {
+  grid-template-columns: repeat(auto-fill, calc(58px * var(--ui-scale)));
+  gap: calc(5px * var(--ui-scale)); justify-content: start;
+}
+body:not(.mobile-ui) .inventory-item,
+body:not(.mobile-ui) .inventory-item .petal-stack { width: calc(58px * var(--ui-scale)); height: calc(58px * var(--ui-scale)); }
+.inventory-controls { gap: calc(6px * var(--ui-scale)); }
+body:not(.mobile-ui) .inventory-search { height: max(30px, calc(30px * var(--ui-scale))); font-size: max(13px, calc(14px * var(--ui-scale))); padding-block: 2px; line-height: 1.3; }
+body:not(.mobile-ui) .inventory-stacking { font-size: calc(13px * var(--ui-scale)); }
+body:not(.mobile-ui) .craft-panel { width: var(--craft-width); height: var(--craft-height); }
+body:not(.mobile-ui) .craft-workbench {
+  --craft-card-size: calc(58px * var(--ui-scale));
+  --craft-orbit-radius: calc(82px * var(--ui-scale));
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+body:not(.mobile-ui) .craft-stage { height: calc(224px * var(--ui-scale)); }
+body:not(.mobile-ui) .craft-action { padding: 0; transform: translateX(calc(-62px * var(--ui-scale))); }
+body:not(.mobile-ui) .craft-action button { height: auto; min-height: max(32px, calc(36px * var(--ui-scale))); font-size: max(13px, calc(16px * var(--ui-scale))); }
+body:not(.mobile-ui) .craft-selection { font-size: max(13px, calc(16px * var(--ui-scale))); }
+body:not(.mobile-ui) .craft-chance,
+body:not(.mobile-ui) .craft-failure-note { font-size: max(12px, calc(14px * var(--ui-scale))); }
+body:not(.mobile-ui) .craft-notes { padding: calc(3px * var(--ui-scale)) 0 calc(5px * var(--ui-scale)); }
+body:not(.mobile-ui) .craft-matrix {
+  grid-template-columns: repeat(var(--craft-rarity-count, 9), minmax(0, 1fr));
+  gap: calc(4px * var(--ui-scale));
+}
+body:not(.mobile-ui) .craft-matrix-cell { width: 100%; height: auto; aspect-ratio: 1; background: transparent; }
+body:not(.mobile-ui) .craft-matrix-cell .petal-stack { width: 100%; height: 100%; }
+body:not(.mobile-ui) .craft-panel.forge-mode .forge-matrix { grid-template-columns: repeat(auto-fill, calc(54px * var(--ui-scale))); }
+body:not(.mobile-ui) :is(.inventory-list, .craft-list) {
+  padding: max(6px, calc(8px * var(--ui-scale))) calc(12px * var(--ui-scale)) calc(3px * var(--ui-scale)) calc(2px * var(--ui-scale));
+}
+/* 空槽使用卡片实际轮廓，而非较大的按钮边界。 */
+.craft-stage-slot, .craft-stage-slot:not(.filled), .craft-stage-slot.empty,
+.craft-stage-slot.craft-card-fading, .craft-panel.forge-mode .craft-stage-slot:not(.filled),
+.craft-matrix-cell.empty { background: transparent; }
+.craft-stage-slot::before, .craft-matrix-cell.empty::before {
+  content: ""; position: absolute; inset: 4.54545%; border-radius: 3%;
+  background: rgba(0, 0, 0, .2); pointer-events: none;
+}
+.craft-stage-slot.filled:not(.craft-card-fading)::before,
+.craft-stage.success .craft-stage-slot::before { background: transparent; }
+
+body:not(.mobile-ui) .talent-panel {
+  width: var(--talent-width); height: var(--talent-height);
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.talent-panel { position: fixed; }
+.talent-panel .talent-tree { grid-row: -2 / -1; }
+body:not(.mobile-ui) .talent-points { top: calc(12px * var(--ui-scale)); left: calc(14px * var(--ui-scale)); font-size: calc(22px * var(--ui-scale)); }
+body:not(.mobile-ui) .talent-footer {
+  position: relative; height: auto; min-height: 36px; flex-wrap: wrap;
+}
+body:not(.mobile-ui) .talent-footer button { font-size: max(12px, calc(13px * var(--ui-scale))); }
+body:not(.mobile-ui) .talent-footer button { pointer-events: auto; }
+body:not(.mobile-ui) .talent-help { flex: 1 1 120px; min-width: 0; font-size: max(12px, calc(11px * var(--ui-scale))); }
+
+
+body:not(.mobile-ui) .settings-panel {
+  left: var(--top-action-left); top: var(--panel-top); bottom: auto;
+  width: var(--settings-width); height: auto; max-height: var(--settings-height);
+  padding: calc(6px * var(--ui-scale)); box-shadow: none;
+}
+body:not(.mobile-ui) .settings-panel .panel-title { min-height: calc(36px * var(--ui-scale)); }
+body:not(.mobile-ui) .settings-list {
+  max-height: calc(var(--settings-height) - 150px * var(--ui-scale));
+  padding: calc(8px * var(--ui-scale)) calc(14px * var(--ui-scale));
+}
+body:not(.mobile-ui) .settings-tabs { padding: 0 calc(10px * var(--ui-scale)); gap: calc(5px * var(--ui-scale)); }
+body:not(.mobile-ui) .settings-tabs button { font-size: max(12px, calc(14px * var(--ui-scale))); height: auto; min-height: max(28px, calc(32px * var(--ui-scale))); padding: 3px; }
+body:not(.mobile-ui) .settings-row { min-height: calc(36px * var(--ui-scale)); padding: calc(4px * var(--ui-scale)) 0; border: 0; gap: calc(6px * var(--ui-scale)); }
+body:not(.mobile-ui) .settings-label { font-size: max(13px, calc(16px * var(--ui-scale))); }
+.settings-row[data-setting-type="toggle"] { grid-template-columns: auto minmax(0, 1fr); }
+.settings-row[data-setting-type="toggle"] .settings-square-toggle { grid-column: 1; grid-row: 1; justify-self: start; }
+.settings-row[data-setting-type="toggle"] .settings-label { grid-column: 2; grid-row: 1; }
+body:not(.mobile-ui) .settings-square-toggle { width: calc(28px * var(--ui-scale)); height: calc(28px * var(--ui-scale)); min-width: 0; min-height: 0; border-radius: 2px; }
+body:not(.mobile-ui) .settings-square-toggle-fill { width: 100%; height: 100%; background-size: 85% 85%; }
+body:not(.mobile-ui) .settings-row[data-setting-type="choice"] { grid-template-columns: minmax(0, 1fr) minmax(100px, 2fr); }
+body:not(.mobile-ui) .settings-choice { min-width: 0; height: auto; min-height: max(30px, calc(30px * var(--ui-scale))); font-size: max(13px, calc(14px * var(--ui-scale))); }
+body:not(.mobile-ui) #emailSettingsRow { margin: 0 calc(14px * var(--ui-scale)); }
+body:not(.mobile-ui) .game-panel.codex-panel {
+  left: var(--top-action-left); top: var(--panel-top); bottom: auto;
+  width: max-content; max-width: var(--codex-width); height: auto; max-height: var(--codex-height);
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale)) calc(6px * var(--ui-scale));
+}
+body:not(.mobile-ui) .codex-grid {
+  --codex-gap: calc(5px * var(--ui-scale));
+  --codex-card-size: calc(56px * var(--ui-scale));
+  max-height: calc(var(--codex-height) - 68px * var(--ui-scale));
+}
+
+/* 移动端保留两行槽位、上方聊天及 A/B/X，不整体缩放页面和触摸区域。 */
+body.mobile-ui .slot-key-hints, body.mobile-ui .slot-swap-hint,
+body.mobile-ui :is(.quick-action, .top-action) kbd { display: none; }
+/* Native row scrolling keeps every slot and its selected state in the DOM. */
+body.mobile-ui .slot-row {
+  max-width: var(--loadout-width); overflow-x: auto; overflow-y: hidden;
+  justify-content: start; touch-action: pan-x; overscroll-behavior-x: contain;
+  scrollbar-width: none; scroll-snap-type: x proximity;
+}
+body.mobile-ui .slot-row::-webkit-scrollbar { display: none; }
+body.mobile-ui .slot-row.secondary { overflow-x: auto; overflow-y: hidden; }
+body.mobile-ui .slot { min-width: 44px; min-height: 44px; touch-action: pan-x; scroll-snap-align: start; }
+body.mobile-ui.slots-collapsed .slot-row-wrap.secondary-wrap { margin-top: 0; }
+body.mobile-ui.slots-collapsed .slot-row.secondary { max-height: 0; overflow: hidden; }
+body.mobile-ui .slot-collapse-btn { left: calc(100% + 4px); width: 44px; height: 44px; }
+body.mobile-ui .mobile-action-cluster,
+body.mobile-ui.slots-collapsed .mobile-action-cluster { bottom: var(--touch-action-bottom); }
+body:not(.mobile-ui) #chatHint span:last-child, body.mobile-ui #chatHint span:first-child { display: none; }
+body.mobile-ui .chat-composer, body.mobile-ui .chat-hint { min-height: 44px; font-size: 14px; }
+body.mobile-ui.mobile-keyboard-open .chat-panel.open { bottom: calc(var(--mobile-keyboard-inset, 0px) + 8px); }
+body.mobile-ui .settings-row[data-setting-type="toggle"] { grid-template-columns: 44px minmax(0, 1fr); }
+body.mobile-ui .game-panel {
+  left: 0; right: auto; top: var(--mobile-vv-top, 0px); bottom: auto;
+  width: var(--panel-full-width, 100vw); max-width: none;
+  height: min(var(--panel-full-height, 100dvh), var(--mobile-vv-height, 100dvh));
+  max-height: var(--mobile-vv-height, 100dvh);
+  padding: var(--mobile-top) var(--mobile-right) var(--mobile-bottom) var(--mobile-left);
+  overflow-y: auto;
+}
+body.mobile-ui .game-panel .panel-close { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+body.mobile-ui .backpack-panel { grid-template-rows: auto auto minmax(0, 1fr); }
+/* The same slot elements become an inventory dock; no cloned slots or selection state. */
+body.mobile-ui.mobile-inventory-open .slots-panel {
+  --loadout-left: var(--inventory-dock-left);
+  --loadout-width: var(--inventory-dock-width);
+  --loadout-bottom: var(--inventory-dock-bottom);
+  z-index: 36;
+}
+body.mobile-ui.mobile-inventory-open .backpack-panel {
+  padding-bottom: var(--inventory-dock-clearance);
+}
+body.mobile-ui.mobile-inventory-open .backpack-panel[data-mobile-instruction]:not([data-mobile-instruction=""]) {
+  grid-template-rows: auto auto auto minmax(0, 1fr); gap: 4px;
+}
+body.mobile-ui.mobile-inventory-open .slot-row-wrap.secondary-wrap { margin-top: var(--slot-row-gap); }
+body.mobile-ui.mobile-inventory-open .slot-row.secondary {
+  max-height: var(--slot-secondary-size); overflow-x: auto; overflow-y: hidden;
+}
+body.mobile-ui.mobile-inventory-open .slot-collapse-btn { display: none; }
+body.mobile-ui.mobile-inventory-open .mobile-controls { z-index: 37; }
+body.mobile-ui.mobile-inventory-open :is(.mobile-action-cluster, .mobile-joystick) { visibility: hidden; }
+body.mobile-ui.mobile-inventory-open .mobile-slot-menu {
+  left: var(--inventory-dock-left);
+  bottom: calc(var(--inventory-dock-bottom) + var(--inventory-dock-height) + 8px);
+  width: min(300px, calc(100vw - var(--inventory-dock-left) - var(--mobile-right)));
+  max-height: calc(var(--mobile-vv-height, 100dvh) - var(--inventory-dock-clearance) - var(--mobile-top) - 8px);
+}
+/* Panel transitions can outlive the parent's class update by a frame. */
+body.mobile-ui.mobile-inventory-open:not(:has(.backpack-panel:is(.open, .ui-panel-entering))) :is(.slots-panel, .mobile-slot-menu),
+body.mobile-ui.mobile-inventory-open:has(.game-panel:not(.backpack-panel):is(.open, .ui-panel-entering, .ui-panel-exiting), .console-panel.open) :is(.slots-panel, .mobile-slot-menu) {
+  visibility: hidden; pointer-events: none;
+}
+body.mobile-ui.mobile-inventory-open.mobile-keyboard-open .backpack-panel { padding-bottom: var(--mobile-bottom); }
+body.mobile-ui .craft-panel {
+  grid-template-columns: var(--mobile-craft-columns, minmax(0, 1fr));
+  grid-template-rows: var(--mobile-craft-rows, auto auto auto minmax(52px, 1fr));
+  grid-template-areas: var(--mobile-craft-areas, "title" "bench" "notes" "list");
+  column-gap: 16px;
+}
+body.mobile-ui .craft-panel > .panel-title { grid-area: title; }
+body.mobile-ui .craft-workbench {
+  grid-area: bench; min-width: 0;
+  --craft-card-size: var(--mobile-craft-card-size, 48px);
+  --craft-orbit-radius: var(--mobile-craft-orbit-radius, 68px);
+  grid-template-columns: minmax(0, 1fr) var(--mobile-craft-action-width, 80px);
+}
+body.mobile-ui .craft-stage { height: var(--mobile-craft-stage-height, 218px); margin: 0; transform: none; }
+body.mobile-ui .craft-notes { grid-area: notes; min-width: 0; }
+body.mobile-ui .craft-list {
+  grid-area: list; min-width: 0; min-height: 52px;
+  overflow: auto; touch-action: pan-x pan-y; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+body.mobile-ui .talent-panel { grid-template-rows: auto auto auto minmax(100px, 1fr); }
+body.mobile-ui .talent-points { position: static; font-size: 18px; text-align: left; }
+body.mobile-ui .mobile-slot-menu {
+  left: var(--loadout-left); bottom: calc(var(--loadout-bottom) + var(--loadout-height) + 8px);
+  width: min(300px, calc(100vw - var(--loadout-left) - var(--mobile-right)));
+  max-height: calc(var(--mobile-vv-height, 100dvh) - var(--loadout-bottom) - var(--loadout-height) - var(--mobile-top) - 16px);
+  overflow-y: auto;
+}
+
+
+#authPanel {
+  width: min(300px, calc(100vw - 32px)); border: 0; background: transparent;
+  padding: 8px; gap: 6px;
+}
+#authPanel h1 {
+  margin: 0 0 24px; font-size: clamp(54px, calc(84px * var(--ui-scale)), 112px);
+  font-weight: 900; line-height: 1.1; letter-spacing: -.025em;
+  -webkit-text-stroke: clamp(4px, calc(7px * var(--ui-scale)), 10px) #111;
+  paint-order: stroke fill; text-shadow: none;
+}
+#authPanel .auth-version { display: block; margin: 4px 0 0; font-size: 12px; }
+#authPanel label { margin: 8px 0; }
+#authPanel .auth-status { min-height: 18px; }
+/* Death geometry follows the game viewport, not the browser screenshot's chrome. */
+body:not(.mobile-ui) .death-card {
+  width: min(calc(320px * var(--ui-scale)), calc(100vw - 28px));
+  height: calc(304px * var(--ui-scale));
+  display: block;
+}
+body:not(.mobile-ui) .death-title,
+body:not(.mobile-ui) .death-source {
+  position: absolute; left: 0; width: 100%; line-height: 1.4;
+}
+body:not(.mobile-ui) .death-title {
+  top: calc(50% - 132.6px * var(--ui-scale)); font-size: calc(18px * var(--ui-scale));
+}
+body:not(.mobile-ui) .death-source {
+  top: calc(50% - 106.8px * var(--ui-scale)); font-size: calc(24px * var(--ui-scale));
+}
+body:not(.mobile-ui) .death-portrait {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: calc(192px * var(--ui-scale)); height: calc(144px * var(--ui-scale));
+}
+body:not(.mobile-ui) .death-actions {
+  position: absolute; left: 50%; top: calc(50% + 75px * var(--ui-scale));
+  transform: translateX(-50%); gap: calc(6px * var(--ui-scale));
+}
+body:not(.mobile-ui) .revive-button {
+  width: max-content; height: calc(40px * var(--ui-scale)); padding: 0 calc(10px * var(--ui-scale));
+  border-width: calc(4px * var(--ui-scale)); border-radius: calc(6px * var(--ui-scale));
+  font-size: calc(24px * var(--ui-scale));
+  line-height: 1;
+}
+body:not(.mobile-ui) .death-close-button {
+  width: max-content; height: calc(24px * var(--ui-scale)); padding: 0 calc(10px * var(--ui-scale));
+  margin-top: 0; min-width: calc(88px * var(--ui-scale)); line-height: 1;
+  border-width: calc(3px * var(--ui-scale)); font-size: calc(16px * var(--ui-scale));
+}
+body:not(.mobile-ui) .death-loot-panel {
+  top: calc(var(--layout-safe-top) + 18px * var(--ui-scale));
+  right: calc(var(--layout-safe-right) + 20px * var(--ui-scale));
+  width: calc(280px * var(--ui-scale));
+  padding: calc(10px * var(--ui-scale)) calc(14px * var(--ui-scale)) calc(14px * var(--ui-scale));
+  max-height: 32vh;
+}
+body:not(.mobile-ui) .death-loot-title {
+  font-size: calc(24px * var(--ui-scale)); margin-bottom: calc(10px * var(--ui-scale));
+}
+body:not(.mobile-ui) .death-loot { gap: calc(6px * var(--ui-scale)); max-height: 24vh; }
+body:not(.mobile-ui) .death-loot-item {
+  width: calc(56px * var(--ui-scale)); height: calc(56px * var(--ui-scale));
+}
+/* The exit button is visually smaller than its neighbours in the reference. */
+body:not(.mobile-ui) #returnMenuBtn.top-action-exit {
+  align-self: center; width: calc(34px * var(--ui-scale)); height: calc(34px * var(--ui-scale));
+  border-width: calc(3px * var(--ui-scale)); font-size: calc(32px * var(--ui-scale));
+}

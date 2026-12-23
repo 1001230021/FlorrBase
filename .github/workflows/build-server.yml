@@ -1,0 +1,241 @@
+name: Build server
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  shared-ids-sync:
+    name: Shared enum -> JS ids in sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Check client ids without modifying the checkout
+        run: node tools/generate_shared_ids.js --check
+
+  client-deps-ratchet:
+    name: Client import cycles must not grow
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Check client dependency ratchet
+        run: node tools/check_client_deps.mjs
+
+      - name: Check source repository hygiene
+        run: node tools/check_source_hygiene.mjs
+
+      - name: Check versions, Visual Studio sources and map references
+        run: |
+          node tools/ci/check_project_inputs.mjs
+          node tools/generators/publish_web_data.mjs
+
+      - name: Save static map data
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-data
+          path: build/web/data
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Check offline load tools
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+
+  script-tests:
+    name: Regression scripts (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [fast, browser, native]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: .github/workflows/build-server.yml
+
+      - name: Install isolated rendering fixtures
+        if: matrix.suite != 'native'
+        run: npm install --prefix build/render-qa --no-save --no-audit --no-fund @napi-rs/canvas@1.0.13 playwright-core@1.64.1
+
+      - name: Select runner Chrome
+        if: matrix.suite == 'browser'
+        run: |
+          chrome="$(command -v google-chrome)"
+          "$chrome" --version
+          echo "FLORRBT_BROWSER_EXECUTABLE=$chrome" >> "$GITHUB_ENV"
+
+      - name: Discover and run regression scripts
+        run: node tools/ci/run_ci_tests.mjs ${{ matrix.suite }}
+
+      - name: Save regression diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: regression-${{ matrix.suite }}
+          path: artifacts/ci/${{ matrix.suite }}/*.log
+          retention-days: 7
+
+  web-bridge-tests:
+    name: Web bridge and client unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Run bridge and client tests
+        run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=web.xml tests/web_bridge/*.test.mjs tests/web_client/*.test.mjs
+      - name: Identify failed Web tests
+        if: failure() && hashFiles('web.xml') != ''
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          for case in ET.parse("web.xml").iter("testcase"):
+              if case.find("failure") is not None or case.find("error") is not None:
+                  title = case.get("name", "Unnamed test").replace("%", "%25").replace("\n", " ").replace("\r", " ")
+                  print(f"::error::Web test failed — {title}")
+          PY
+      - name: Save Web test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-junit
+          path: web.xml
+          retention-days: 7
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64
+            os: ubuntu-latest
+            platform: linux-x64
+            executable: build/ci/FlorrBt_Server
+          - name: Windows x64
+            os: windows-latest
+            platform: windows-x64
+            executable: build/ci/Release/FlorrBt_Server.exe
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libegl1-mesa-dev \
+            libfreetype6-dev \
+            libgl1-mesa-dev \
+            libharfbuzz-dev \
+            libjansson-dev \
+            libmariadb-dev \
+            libmbedtls-dev \
+            libssh2-1-dev \
+            libssl-dev \
+            libudev-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxrandr-dev \
+            xorg-dev
+
+      - name: Install Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: vcpkg install jansson:x64-windows-static
+
+      - name: Request CMake target metadata
+        shell: pwsh
+        run: New-Item -ItemType File -Force build/ci/.cmake/api/v1/query/codemodel-v2
+
+      - name: Configure Linux build
+        if: runner.os == 'Linux'
+        shell: bash
+        run: cmake --preset ci
+
+      - name: Configure Windows build
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake --preset ci -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static
+
+      - name: Compare CMake and Visual Studio targets
+        run: node tools/ci/check_project_inputs.mjs --cmake
+
+      - name: Build server and regression tests
+        run: cmake --build --preset ci --parallel 3
+
+      - name: Run headless server regressions
+        run: ctest --preset ci --output-junit results.xml
+
+      - name: Save CTest report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ctest-${{ matrix.platform }}
+          path: |
+            build/ci/results.xml
+            build/ci/Testing/Temporary/LastTestsFailed.log
+          retention-days: 7
+
+      - name: Prepare artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package/FlorrBt_Server | Out-Null
+          Copy-Item "${{ matrix.executable }}" package/FlorrBt_Server/
+          Copy-Item build/ci/curl-COPYING.txt package/FlorrBt_Server/
+          # libmysql.dll loads the OpenSSL runtime DLLs dynamically on
+          # Windows. Keep them beside the executable in downloadable builds.
+          $runtimeNames = @("libmysql.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll", "libcurl.dll")
+          foreach ($runtimeName in $runtimeNames) {
+            $runtimePath = Join-Path "build/ci/Release" $runtimeName
+            if (Test-Path $runtimePath) {
+              Copy-Item $runtimePath package/FlorrBt_Server/
+            }
+          }
+          # Export committed resources only. Tests may have written local runtime files.
+          git archive --format=tar --output=package/data.tar HEAD data
+          if ($LASTEXITCODE) { throw "Failed to export tracked data" }
+          tar -xf package/data.tar -C package/FlorrBt_Server
+          if ($LASTEXITCODE) { throw "Failed to unpack tracked data" }
+          Copy-Item data/server.cfg.example package/FlorrBt_Server/data/server.cfg
+          $root = (Resolve-Path package/FlorrBt_Server).Path
+          Get-ChildItem -LiteralPath $root -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $relative = [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')
+            "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $relative"
+          } | Set-Content package/SHA256SUMS -Encoding utf8NoBOM
+          Copy-Item package/SHA256SUMS package/FlorrBt_Server/
+
+      - name: Upload server artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: FlorrBt-Server-${{ matrix.platform }}
+          path: package/FlorrBt_Server
+          if-no-files-found: error
+          retention-days: 14

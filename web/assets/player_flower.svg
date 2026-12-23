@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-25 -25 50 50">
+  <!-- Matches flower_renderer.js: the outside of the rim is the radius. -->
+  <circle cx="0" cy="0" r="23.8" fill="#ffe763" stroke="#cfbc50" stroke-width="2.4"/>
+</svg>
