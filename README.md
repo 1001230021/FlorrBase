@@ -1,6 +1,6 @@
 # FlorrBase (FBS)
 
-FlorrBase 是从 FlorrBt 提取的 C++20 多人游戏开发模板。当前可以独立运行空间查询和移动示例，并测试物理、捷径与 Extension 生命周期。联机服务端、完整 World 和浏览器客户端仍在分离中。
+FlorrBase 是从 FlorrBt 提取的 C++20 多人游戏开发模板。当前可以独立运行空间查询和移动示例，并测试物理、捷径、Extension 生命周期与 GameMode 裁决。联机服务端、完整 World 和浏览器客户端仍在分离中。
 
 | 分支 | 当前内容 | 从哪里开始 |
 | --- | --- | --- |
@@ -24,11 +24,17 @@ Linux 上只装了 g++ 时，可以从仓库根目录直接编译。
 ```sh
 g++ -std=c++20 -O1 -Isrc example.cpp -o fbs_example
 ./fbs_example
-g++ -std=c++20 -O1 -Isrc tests/*.cpp src/Server/Game/extensions/extension_runtime.cpp -o fbs_tests
+g++ -std=c++20 -O1 -Isrc tests/*.cpp src/Server/Game/extensions/extension_runtime.cpp src/Server/Game/modes/game_mode.cpp -o fbs_tests
 ./fbs_tests
 ```
 
 示例会注册 Scout 和 Guard，在空间网格中寻找最近的守卫，并推进 20 个固定时间步。预期输出为 `Scout after 20 ticks: (6.20, 0.00)`。测试程序和示例各自对应一个 CTest 项目。
+
+## GameMode 第一期
+
+[模式核心](src/Server/Game/modes/game_mode.h) 接受 C++ 模式定义。世界按步报告事实，由对局统一决定胜负，再向宿主提交一次结束请求。已支持顺序阶段、限时结束、双方目标失守判胜与同一步平局。JSON 加载、联机房间和存档接入仍在计划中。
+
+开发者与 AI 助手请从 [AGENTS.md](AGENTS.md) 和 [GameMode 接入说明](docs/GAME_MODE.md) 开始。可运行 `./fbs_tests GameMode` 单独验证模式测试。Visual Studio 的 Release 构建对应 `out/Release/fbs_tests.exe GameMode`。
 
 ## 核心模块
 
