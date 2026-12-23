@@ -1,0 +1,13 @@
+/out/
+/build/
+/.vs/
+/.vscode/
+/CMakeUserPresets.json
+/fbs_example
+/fbs_tests
+*.exe
+*.obj
+*.o
+*.pdb
+.env
+.env.*
