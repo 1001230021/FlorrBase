@@ -8,10 +8,11 @@ import { canAllocateCanvas, releaseCanvas, reportCanvasFailure, resizeCanvasSurf
 // including decorative images and shortcut surfaces. The small field texture
 // is sampled in world coordinates and interpolated continuously by the GPU.
 export function createDetachmentMapRenderer() {
-  let canvas, gl, program, sceneTexture, fieldTexture;
+  let canvas, gl, program, sceneTexture, fieldTexture, observerLocation;
   let failed = false;
   const fieldSize = 128;
   const fieldPixels = new Float32Array(fieldSize * fieldSize);
+  const xs = new Float64Array(fieldSize), ys = new Float64Array(fieldSize);
   let fieldKey = "";
   let textureWidth = 0, textureHeight = 0;
   const budgetKey = {};
@@ -94,12 +95,14 @@ export function createDetachmentMapRenderer() {
     // R32F filtering requires an optional extension. R16F supports linear filtering.
     gl.uniform1i(gl.getUniformLocation(program, "scene"), 0);
     gl.uniform1i(gl.getUniformLocation(program, "field"), 1);
+    observerLocation = gl.getUniformLocation(program, "observer");
     return true;
   }
 
   return function draw(target, source, { field, observer = 0, camera, scale, width, height, shake = {} }) {
     if (!source?.width || !source.height) return;
-    if (!observer && !field.isReady()) {
+    const ready = field.isReady();
+    if (!observer && !ready) {
       sceneRasterBudget.remove(budgetKey);
       target.drawImage(source, 0, 0, width, height);
       return;
@@ -126,22 +129,43 @@ export function createDetachmentMapRenderer() {
       // Software fallback still evaluates the requested formula over screen
       // cells. It keeps the same small, bounded field sampling workload.
       const step = 48;
-      for (let y = 0; y < height; y += step) for (let x = 0; x < width; x += step) {
-        const concentration = field.isReady() ? sampleField(
-          camera.x + (x + step / 2 - width / 2 - (shake.x || 0)) / scale,
-          camera.y + (y + step / 2 - height / 2 - (shake.y || 0)) / scale, 0, sampleTime) : 0;
-        const value = (concentration + observer) / 2;
+      const paint = (x, y, w, h, value) => {
         target.save();
-        target.beginPath(); target.rect(x, y, step, step); target.clip();
-        target.filter = detachmentFilter(value);
+        target.filter = value ? detachmentFilter(value) : "none";
         target.globalAlpha *= detachmentOpacity(value);
-        target.drawImage(source, 0, 0, width, height);
+        target.drawImage(source, x * source.width / width, y * source.height / height,
+          w * source.width / width, h * source.height / height, x, y, w, h);
         target.restore();
+      };
+      if (!ready) {
+        paint(0, 0, width, height, observer / 2);
+        return;
+      }
+      // Adjacent cells often share the background concentration. Filter each
+      // contiguous run once, without drawing a full screen under every clip.
+      for (let y = 0; y < height; y += step) {
+        const worldY = camera.y + (y + step / 2 - height / 2 - (shake.y || 0)) / scale;
+        const h = Math.min(step, height - y);
+        let start = 0, value;
+        for (let x = 0; x < width; x += step) {
+          const worldX = camera.x + (x + step / 2 - width / 2 - (shake.x || 0)) / scale;
+          const next = (sampleField(worldX, worldY, 0, sampleTime) + observer) / 2;
+          if (x && next !== value) {
+            paint(start, y, x - start, h, value);
+            start = x;
+          }
+          value = next;
+        }
+        paint(start, y, width - start, h, value);
       }
       return;
     }
     try {
-    if (!resizeCanvasSurface(canvas, source.width, source.height)) { sceneRasterBudget.remove(budgetKey); return; }
+    if (!resizeCanvasSurface(canvas, source.width, source.height)) {
+      sceneRasterBudget.remove(budgetKey);
+      target.drawImage(source, 0, 0, width, height);
+      return;
+    }
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(program);
     gl.activeTexture(gl.TEXTURE0);
@@ -155,20 +179,23 @@ export function createDetachmentMapRenderer() {
       sceneRasterBudget.remove(budgetKey); reportCanvasFailure();
       target.drawImage(source, 0, 0, width, height); return;
     }
-    const key = [field.revision(), field.visualProgress?.(), camera.x, camera.y, width, height,
+    const key = [field.revision(), field.visualProgress?.(0, sampleTime), camera.x, camera.y, width, height,
       scale, shake.x, shake.y].join(",");
     if (fieldKey !== key) {
-      for (let y = 0; y < fieldSize; y++) for (let x = 0; x < fieldSize; x++) {
-        const worldX = camera.x + ((x + .5) / fieldSize * width - width / 2 - (shake.x || 0)) / scale;
-        const worldY = camera.y + ((y + .5) / fieldSize * height - height / 2 - (shake.y || 0)) / scale;
-        fieldPixels[y * fieldSize + x] = field.isReady() ? sampleField(worldX, worldY, 0, sampleTime) : 0;
+      for (let i = 0; i < fieldSize; i++) {
+        xs[i] = camera.x + ((i + .5) / fieldSize * width - width / 2 - (shake.x || 0)) / scale;
+        ys[i] = camera.y + ((i + .5) / fieldSize * height - height / 2 - (shake.y || 0)) / scale;
       }
+      if (!ready) fieldPixels.fill(0);
+      else if (field.sampleVisualGrid) field.sampleVisualGrid(xs, ys, fieldPixels, sampleTime);
+      else for (let y = 0; y < fieldSize; y++) for (let x = 0; x < fieldSize; x++)
+        fieldPixels[y * fieldSize + x] = sampleField(xs[x], ys[y], 0, sampleTime);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, fieldTexture);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fieldSize, fieldSize, gl.RED, gl.FLOAT, fieldPixels);
       fieldKey = key;
     }
-    gl.uniform1f(gl.getUniformLocation(program, "observer"), observer);
+    gl.uniform1f(observerLocation, observer);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (gl.getError() !== gl.NO_ERROR) throw new Error('Map filter draw failed');
     target.drawImage(canvas, 0, 0, width, height);

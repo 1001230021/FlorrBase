@@ -40,7 +40,7 @@ await writeFile(resolve(temp, "data/server.cfg"), [
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (key.startsWith("FLORRBT_")) delete env[key];
 if (!process.env.FLORRBT_QA_SERVER)
-  env.PATH = `D:\\库\\SFML-3.1.0\\bin;${resolve(root, "build/architecture-review/_deps/curl-build/lib")};${env.PATH || env.Path}`;
+  env.PATH = `${resolve(root, "build/architecture-review/_deps/curl-build/lib")};${env.PATH || env.Path}`;
 const server = spawn(process.env.FLORRBT_QA_SERVER || resolve(root, "build/architecture-review/FlorrBt_Server.exe"), [], {
   cwd: temp, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
 });

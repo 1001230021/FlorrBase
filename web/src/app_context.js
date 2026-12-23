@@ -137,6 +137,7 @@ export const state = {
   ownerLevel: 1,
   ownerExpProgress: 0,
   snapshotId: -1,
+  baseAgeTicks: 0,
   serverTick: -1,
   serverTickReceivedAt: 0,
   serverTickInterval: clientRuntimeConfig.serverTickInterval,

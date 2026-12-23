@@ -1,4 +1,5 @@
 import { stepSnapshotPose, syncEntityRenderToSnapshot, sampleSnapshotRadius, stepSnapshotRadius } from "./snapshot_pose.js";
+import { stepOwnerPrediction, displayWithOffset, restorePose } from "./owner_prediction.js";
 export { syncEntityRenderToSnapshot } from "./snapshot_pose.js";
 import { slotHasItem, state } from "./app_context.js";
 import { worldToScreen } from "./camera.js";
@@ -17,6 +18,7 @@ import {
   flagAttacking,
   flagDefending,
   flagDead,
+  flagOwnedPetal,
   playerFlowerType,
   stateHallucinogenic,
 } from "./game_ids.js";
@@ -25,7 +27,7 @@ import {
   clamp,
 } from "./protocol.js";
 
-// 位置只向最新权威快照插值；没有输入预测、速度外推或延迟追帧。
+// 快照插值和本机显示偏移分离，预测不回写快照或插值起点。
 const {
   hurtFlashDuration,
   serverFixedDt,
@@ -34,15 +36,21 @@ const {
 const flowerFaceTypes = new Set([playerFlowerType, normalFlowerType, mechaFlowerType, dummyType, titanType]);
 
 export function updateRenderPositions(dt) {
+  const now = performance.now() / 1000;
+  let offset = null;
   const owner = state.entities.get(state.ownerEntityId);
   const ownerDead = !!(owner?.snapshot?.flags & flagDead);
   state.deathViewFactor = stepDeathViewFactor(state.deathViewFactor, state.authenticated && ownerDead, dt);
   if (owner && !owner.dying) {
+    restorePose(owner);
     if (ownerDead) {
+      owner.prediction = null;
       if (!owner.deathMotion) beginDeathMotion(owner, performance.now() / 1000, { resting: true });
       stepDeathMotion(owner, dt);
     } else {
-      stepSnapshotPose(owner, dt, true);
+      const snapped = stepSnapshotPose(owner, dt, true);
+      if (!snapped) offset = stepOwnerPrediction(owner, state, dt, now);
+      displayWithOffset(owner, offset);
     }
     if (owner.renderPos) {
       state.camera.x = owner.renderPos.x;
@@ -51,10 +59,14 @@ export function updateRenderPositions(dt) {
   }
 
   const dead = [];
-  const now = performance.now() / 1000;
   for (const [id, entity] of state.entities) {
+    if (id !== state.ownerEntityId && (entity.interpolatedPos || entity.prediction)) {
+      restorePose(entity);
+      entity.prediction = null;
+    }
     stepSnapshotRadius(entity, dt);
     const deadFlower = flowerFaceTypes.has(entity.snapshot?.entityType) && !!(entity.snapshot.flags & flagDead);
+    if (deadFlower) entity.positionMotion = null;
     if (deadFlower && id !== state.ownerEntityId && !entity.dying) {
       if (!entity.deathMotion) beginDeathMotion(entity, now, { resting: true });
       stepDeathMotion(entity, dt);
@@ -83,9 +95,10 @@ export function updateRenderPositions(dt) {
 
     if (stepEntityAppearance(entity, dt)) dead.push(id);
     if (entity.dying) continue;
+    if (id !== state.ownerEntityId && !deadFlower) stepSnapshotPose(entity, dt);
     stepEntityGait(entity, dt, now, state.serverTickInterval || serverFixedDt);
-    if (id === state.ownerEntityId || deadFlower) continue;
-    stepSnapshotPose(entity, dt);
+    if (offset && id !== state.ownerEntityId && (entity.snapshot.flags & flagOwnedPetal))
+      displayWithOffset(entity, offset);
   }
 
 

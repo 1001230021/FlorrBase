@@ -280,6 +280,8 @@ export const clientRuntimeConfig = Object.freeze({
   renderLoadMediumEntityCount: 260,
   renderLoadHighEntityCount: 520,
   ownerRenderLerpRate: 44,
+  ownerPredictionMax: 10,
+  ownerPredictionRate: 22,
   entityRenderLerpRate: 24,
   ownerAngleLerpRate: 48,
   entityAngleLerpRate: 28,

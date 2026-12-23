@@ -2,7 +2,7 @@
 #include "../../Shared/rarity.h"
 #include "../../Shared/talent_type.h"
 #include "../Persistence/account_store.h"
-#include <SFML/Network/TcpSocket.hpp>
+#include "Server/Transport/tcp.h"
 #include "../../Shared/math_types.h"
 #include "entity.h"
 #include "extension.h"
@@ -42,12 +42,12 @@ struct SPlayerCheckpointEntry
 class CPlayer
 {
   public:
-    CPlayer(sf::TcpSocket&& socket, uint32_t id, const std::string& name);
+    CPlayer(tcp::TcpSocket&& socket, uint32_t id, const std::string& name);
     ~CPlayer();
 
     bool HandleOperate(const ClientOperate& op);
     bool HandleScheduledOperate(const ClientOperate& op, std::uint32_t delay_ticks, std::uint32_t sequence);
-    void AttachSocket(sf::TcpSocket&& socket);
+    void AttachSocket(tcp::TcpSocket&& socket);
     void SetRemoteAddress(const std::string& address) { m_remote_address = address; }
     void DetachSocket();
     void TickTimeout(float dt);
@@ -115,7 +115,7 @@ class CPlayer
     const std::unordered_map<uint32_t, uint32_t>& GetCodex() const { return m_codex; }
     void LoadCodex(const std::vector<SAccountCodexEntry>& entries);
 
-    sf::TcpSocket& GetSocket() { return m_socket; }
+    tcp::TcpSocket& GetSocket() { return m_socket; }
     uint32_t GetId() const { return m_player_id; }
     std::uint64_t SessionGeneration() const { return m_session_generation; }
     const std::string& RecoveryDeviceId() const { return m_recovery_device_id; }
@@ -217,7 +217,7 @@ class CPlayer
     std::string m_recovery_device_id;
     std::string m_npc_inventory_account;
     std::uint64_t m_npc_inventory_epoch = 0;
-    sf::TcpSocket m_socket;
+    tcp::TcpSocket m_socket;
     CGameWorld* m_p_world = nullptr;
     SWorldHandle m_world_stay;
     float m_world_stay_seconds = 0.f;

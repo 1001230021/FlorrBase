@@ -9,7 +9,7 @@ const suites = { fast: [], browser: [], native: [] };
 if (!Object.hasOwn(suites, group)) throw new Error("Expected fast, browser or native");
 
 const browser = new Set([
-  "animated_sprite_textures", "blood_ritual_render", "canvas_memory", "dandelion_orientation",
+  "adaptive_frame", "animated_sprite_textures", "blood_ritual_render", "canvas_memory", "dandelion_orientation",
   "detachment_render", "entity_detachment", "equipment_drag_browser", "ghost_flower_petal_scale",
   "leech_wasp_render", "mecha_missile_animation", "menu_death_integration", "mob_info_browser",
   "native_mob_render", "native_petal_fidelity", "panel_lifecycle", "reference_textures",

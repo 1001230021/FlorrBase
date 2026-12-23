@@ -78,7 +78,7 @@ TEST(TickTimeDomainsIdleRequiresControllerConsentAndWakesBeforeCombat)
 
 TEST(TickTimeDomainsPlayerRealDeadlinesAdvanceWhileCombatCooldownKeepsFixedStep)
 {
-    CPlayer player(sf::TcpSocket{}, 99901, "tick-clock-test");
+    CPlayer player(tcp::TcpSocket{}, 99901, "tick-clock-test");
     player.RestoreDisconnectedSession("offline", 120.f, 120.f, false, 0, 120.f, false);
     player.RestrictWorldStay({1, 1}, 120.f);
     auto frame = SFrameTime::Synthetic(.05f);

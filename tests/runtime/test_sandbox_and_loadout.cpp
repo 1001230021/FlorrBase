@@ -48,7 +48,7 @@ TEST(PvpRolesRejectOverlappingTeamsOverflowAndReusedSessions)
     for (auto* player : {first, second, spectator}) controller->OnPlayerArrivalCommitted(world, *player);
     CHECK(controller->HasMatchTeam(*first) && controller->HasMatchTeam(*second));
     CHECK(!controller->HasMatchTeam(*spectator) && controller->PlayerTeam(3) == 200);
-    CPlayer reused(sf::TcpSocket{}, 1, "runtime-player"); reused.Authenticate("runtime-player");
+    CPlayer reused(tcp::TcpSocket{}, 1, "runtime-player"); reused.Authenticate("runtime-player");
     CHECK(!controller->HasMatchTeam(reused));
     auto saved = MakeJsonObject(); CSnapshotWriter writer(saved.get()); controller->CaptureSnapshot(writer);
     CAntHelPvpController restored(params); std::string error;

@@ -183,26 +183,48 @@ assert(changes.length >= 6);
 
 let visualTime = 0;
 const eased = createDetachmentFieldStore({ now: () => visualTime });
+function compareGrid(store) {
+  for (const step of [13.7, 32, 64, 211.25]) {
+    const xs = Float64Array.from({length: 128}, (_, i) => (i - 51) * step + 32);
+    const ys = Float64Array.from({length: 101}, (_, i) => (i - 44) * step - 32);
+    const pixels = new Float32Array(xs.length * ys.length);
+    store.sampleVisualGrid(xs, ys, pixels, visualTime);
+    for (let y = 0; y < ys.length; ++y) for (let x = 0; x < xs.length; ++x)
+      assert.equal(pixels[y * xs.length + x], Math.fround(store.sampleVisual(xs[x], ys[y], 0, visualTime)));
+  }
+}
+compareGrid(eased);
 eased.setScope(WORLD, GENERATION);
 eased.accept(packet({ sequence: 1, baseline: true, batchBegin: true, batchEnd: true,
   background: 0, chunks: [chunk(0, 0, new Int16Array(256))] }));
+assert.equal(eased.hasVisualEffect(), false, "an empty baseline needs no map surface");
 eased.accept(packet({ sequence: 2, baseline: false, batchBegin: true, batchEnd: true,
   background: 0, chunks: [chunk(0, 0, new Int16Array(256).fill(32767))] }));
 assert.equal(eased.sample(32, 32), 1, "authoritative sampling accepts the new value immediately");
 assert.equal(eased.sampleVisual(32, 32), 0, "the rendered field starts at its previous concentration");
 visualTime = 90;
+compareGrid(eased);
 approximately(eased.sampleVisual(32, 32), .5, "the rendered field moves continuously between snapshots");
 eased.accept(packet({ sequence: 3, baseline: false, batchBegin: true, batchEnd: true,
   background: 0, chunks: [chunk(0, 0, new Int16Array(256))] }));
 approximately(eased.sampleVisual(32, 32), .5, "an interrupted field transition preserves its visible value");
+assert.equal(eased.hasVisualEffect(), true, "an outgoing field still needs its surface");
+assert.equal(eased.hasVisualEffect(-64,-64,-31,-31), true, "bilinear corner reaches the outgoing chunk");
+assert.equal(eased.hasVisualEffect(-96,-96,-33,-33), false, "offscreen samples need no texture");
+assert.equal(eased.hasVisualEffect(1055,0,1200,64), true, "right neighbor interpolates the last cell");
+assert.equal(eased.hasVisualEffect(1057,0,1200,64), false);
 visualTime = 180;
 approximately(eased.sampleVisual(32, 32), .25);
+compareGrid(eased);
 visualTime = 270;
 assert.equal(eased.sampleVisual(32, 32), 0);
 assert.equal(eased.visualProgress(), 1);
+compareGrid(eased);
+assert.equal(eased.hasVisualEffect(), false);
 eased.clear();
 eased.setScope(WORLD + 1, GENERATION);
 eased.accept(packet({ worldId: WORLD + 1, sequence: 1, baseline: true, batchBegin: true, batchEnd: true,
   background: 255 }));
 assert.equal(eased.sampleVisual(32, 32), 1, "world changes discard the previous visual transition");
+assert.equal(eased.hasVisualEffect(), true);
 console.log("PASS detachment field signed-relative/legacy wire parsing, background-only updates, atomic sync, interpolation, and local visual math");

@@ -1,5 +1,7 @@
 #include "melee_controller_internal.h"
 
+#include "../../../Shared/circle_contact.h"
+
 using namespace melee_controller_detail;
 
 void CHornetSkillActions::BeginTick(CMobBase* mob, float dt)
@@ -16,7 +18,7 @@ bool CHornetSkillActions::TickMotion(CMobBase* mob, float dt)
     {
     case EState::Skill1Windup:
     case EState::Skill2Windup:
-        mob->m_vel *= game_config::mob_stop_damping;
+        mob->m_vel *= florrbt::VelocityRetention(game_config::mob_stop_damping, dt);
         return true;
     case EState::Skill2Dash: {
         // 按当前半径重建轨道，并消除外部位移造成的中心漂移。
@@ -477,6 +479,7 @@ void CHornetSkillActions::FinishCurrentAction(CMobBase* mob)
     m_skill3_captured_prev_skip_tick = false;
     m_skill3_has_captured_prev_skip_tick = false;
     m_skill3_launch_direction = { 1.f, 0.f };
+    // One-shot speed change on completion, independent of the frame duration.
     if (mob) mob->m_vel *= game_config::mob_stop_damping;
 }
 

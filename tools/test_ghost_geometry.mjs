@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
 import {detachmentAppearance,detachmentGeometry,ghostGeometry,GHOST_PALETTE,GHOST_ROTATION_SPEED} from '../web/src/native_ghost_renderer.js';
+
+// Detail can grow, shrink and be evicted independently of the animation clock.
+{
+  const sample = () => detachmentGeometry(36, 1.31, 4312, .83);
+  const before = sample();
+  detachmentGeometry(36, 2, 4312, 0);
+  assert.deepEqual(sample(), before);
+  for (let seed = 0; seed < 300; ++seed) detachmentGeometry(36, 0, seed, .5);
+  assert.deepEqual(sample(), before);
+}
 import {sampleDetachmentTransition} from '../web/src/detachment_style.js';
 
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));

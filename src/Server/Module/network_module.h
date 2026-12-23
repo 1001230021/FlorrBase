@@ -10,7 +10,7 @@ struct SConfigApplyResult;
 #include "../Game/systems/snapshot_service.h"
 #include "../server.h"
 #include "module.h"
-#include <SFML/Network/TcpListener.hpp>
+#include "Server/Transport/tcp.h"
 #include <chrono>
 #include <deque>
 #include <memory>
@@ -176,7 +176,7 @@ class INetworkModule : public IModule, public IPlayerLifecycleNotifier, public I
 
     struct SPendingConnection
     {
-        sf::TcpSocket socket;
+        tcp::TcpSocket socket;
         std::string remote;
         bool proxy_pending = false;
         std::vector<std::uint8_t> received;
@@ -307,8 +307,8 @@ class INetworkModule : public IModule, public IPlayerLifecycleNotifier, public I
     bool InsertPlayer(std::unique_ptr<CPlayer> player);
 
     CServer& m_server;
-    sf::TcpListener m_listener_v6;
-    sf::TcpListener m_listener_v4;
+    tcp::TcpListener m_listener_v6;
+    tcp::TcpListener m_listener_v4;
     bool m_listening_v4 = false;
     bool m_listening_v6 = false;
     std::vector<std::unique_ptr<CPlayer>> m_players;

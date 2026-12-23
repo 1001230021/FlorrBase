@@ -4,7 +4,6 @@
     [string]$OutputZip = "",
     [switch]$IncludePdb,
     [string]$MySqlRoot = "",
-    [string]$SfmlRoot = "",
     [string]$BuildDirectory = "",
     [switch]$BundleMySqlServer
 )
@@ -190,23 +189,6 @@ if (-not (Test-Path -LiteralPath $nodeLicense -PathType Leaf)) {
     [IO.File]::WriteAllBytes($nodeLicense, [Convert]::FromBase64String($licenseResponse.content))
 }
 Copy-File $nodeLicense (Join-Path $StageRoot "runtime\LICENSE.node.txt")
-
-$sfmlRoots = @($SfmlRoot, $env:FLORRBT_SFML_ROOT, (Join-Path $RepoRoot "dependencies\SFML")) | Where-Object { $_ }
-foreach ($component in @("graphics", "window", "network", "system")) {
-    $suffix = if ($Configuration -eq "Debug") { "-d" } else { "" }
-    $name = "sfml-$component$suffix-3.dll"
-    $source = Join-Path $BuildDir $name
-    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-        $source = $sfmlRoots | ForEach-Object { Join-Path $_ "bin\$name" } |
-            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    }
-    if (-not $source) { throw "Missing $name; pass -SfmlRoot <SDK directory>" }
-    Copy-File $source (Join-Path $RuntimeDir $name)
-}
-$sfmlLicense = @((Join-Path $BuildDir "SFML-LICENSE.md")) + @($sfmlRoots | ForEach-Object { Join-Path $_ "license.md" })
-$sfmlLicense = $sfmlLicense | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-if (-not $sfmlLicense) { throw "Missing SFML license; pass -SfmlRoot <SDK directory>" }
-Copy-File $sfmlLicense (Join-Path $RuntimeDir "SFML-LICENSE.md")
 
 # Keep the MySQL client and the OpenSSL DLLs it loads together in the
 # self-contained package.  New builds place these beside the executable; the

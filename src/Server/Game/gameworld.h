@@ -179,6 +179,7 @@ class CGameWorld
     void ConstrainControlledMotion(CMobBase& mob, florrbt::Vector2f start);
     void ApplyChainConstraints(float dt);
     bool ArePallidAggregatesConnected(const CEntity& first, const CEntity& second) const;
+    bool ArePallidNeighbors(const CPallidAggregateMob& first, const CPallidAggregateMob& second) const;
     bool TryConnectPallidAggregates(CMobBase& first, CMobBase& second);
     void UpdatePallidAggregateNetworks(float dt);
     void ProcessPallidAggregateFusions(float dt);

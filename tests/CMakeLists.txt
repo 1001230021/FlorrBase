@@ -1,5 +1,5 @@
 # Standalone test project: depends only on the standard library, so it can be
-# configured without SFML/jansson. The top-level CMakeLists.txt adds this via
+# configured without Jansson. The top-level CMakeLists.txt adds this via
 # add_subdirectory(tests); it can also be configured directly:
 #   cmake -S tests -B build-tests && cmake --build build-tests
 cmake_minimum_required(VERSION 3.11)
@@ -31,6 +31,7 @@ add_executable(FlorrBt_Tests
     test_weather_diurnal.cpp
     test_utf8_truncate.cpp
     test_circle_contact.cpp
+    test_console_line.cpp
     test_map_geometry.cpp
     test_petal_spawn_rules.cpp
     test_content_manifests.cpp
@@ -68,7 +69,7 @@ if(WIN32)
 endif()
 
 # The wire protocol uses the dependency-free shared math types, so these tests
-# are part of the standalone test target and do not need an SFML include path.
+# are part of the standalone test target.
 target_sources(FlorrBt_Tests PRIVATE test_snapshot_compare.cpp test_version_packet.cpp)
 target_sources(FlorrBt_Tests PRIVATE test_native_protocol.cpp)
 

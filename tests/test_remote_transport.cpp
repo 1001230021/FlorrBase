@@ -4,9 +4,10 @@
 #include "Server/Auth/email_verification_service.h"
 #include "Shared/game_config.h"
 #include "Engine/json_value.h"
-#include <SFML/Network.hpp>
+#include "Server/Transport/tcp.h"
 #include <chrono>
 #include <future>
+#include <iostream>
 #include <thread>
 
 using namespace std::chrono_literals;
@@ -18,7 +19,7 @@ namespace
 // service. Every socket operation is nonblocking and teardown is joined.
 class CPeer
 {
-    sf::TcpListener listener;
+    tcp::TcpListener listener;
     std::jthread worker;
     std::promise<std::string> received;
     std::future<std::string> request = received.get_future();
@@ -27,13 +28,13 @@ public:
     enum class EMode { Http, Stall, RejectStartTls };
     explicit CPeer(std::string response = {}, EMode mode = EMode::Http)
     {
-        CHECK(listener.listen(0, sf::IpAddress::LocalHost) == sf::Socket::Status::Done);
+        CHECK(listener.listen(0, tcp::IpAddress::LocalHostV4) == tcp::Status::Done);
         port = listener.getLocalPort(); listener.setBlocking(false);
         worker = std::jthread([this, response = std::move(response), mode](std::stop_token stop) {
-            sf::TcpSocket socket;
+            tcp::TcpSocket socket;
             auto deadline = std::chrono::steady_clock::now() + 8s;
             const auto live = [&] { return !stop.stop_requested() && std::chrono::steady_clock::now() < deadline; };
-            while (live() && listener.accept(socket) != sf::Socket::Status::Done) std::this_thread::sleep_for(1ms);
+            while (live() && listener.accept(socket) != tcp::Status::Done) std::this_thread::sleep_for(1ms);
             socket.setBlocking(false);
             auto send = [&](std::string_view bytes) {
                 size_t offset = 0;
@@ -42,7 +43,7 @@ public:
                     size_t sent = 0;
                     const auto status = socket.send(bytes.data() + offset, bytes.size() - offset, sent);
                     offset += sent;
-                    if (status == sf::Socket::Status::Disconnected || status == sf::Socket::Status::Error) return;
+                    if (status == tcp::Status::Disconnected || status == tcp::Status::Error) return;
                     if (offset < bytes.size()) std::this_thread::sleep_for(1ms);
                 }
             };
@@ -61,7 +62,7 @@ public:
                         const auto length = length_at == std::string::npos ? 0 : std::stoul(text.substr(length_at + 16));
                         if (text.size() >= header_end + 4 + length) break;
                     }
-                    if (status == sf::Socket::Status::Disconnected || status == sf::Socket::Status::Error) break;
+                    if (status == tcp::Status::Disconnected || status == tcp::Status::Error) break;
                     if (!size) std::this_thread::sleep_for(1ms);
                 }
                 return text;
@@ -212,4 +213,93 @@ TEST(EmailWorkerUsesInMemoryMailAndJoinsCancellation)
     service.ShutDown();
     CHECK(service.TakeDeliveryResults().empty());
     game_config::email_enabled = old_policy; game_config::email_username = old_user; game_config::email_password = old_password;
+}
+
+namespace
+{
+bool AcceptLoopback(tcp::TcpListener& listener, tcp::TcpSocket& socket)
+{
+    // Windows may signal connect completion just before accept becomes readable.
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        const auto status = listener.accept(socket);
+        if (status != tcp::Status::NotReady) return status == tcp::Status::Done;
+        std::this_thread::sleep_for(1ms);
+    }
+    return false;
+}
+}
+
+TEST(TcpDualStackMoveAndDisconnect)
+{
+    using namespace tcp;
+    CHECK(!IpAddress::fromString("127.0.0.1:9000"));
+    CHECK(!IpAddress::fromString(std::string_view("::1\0wrong", 9)));
+    for (const auto& address : { IpAddress::LocalHostV4, IpAddress::LocalHostV6 })
+    {
+        TcpListener listener;
+        const auto listening = listener.listen(0, address);
+        if (address.isV6() && listening != Status::Done)
+        {
+            std::cout << "IPv6 loopback unavailable\n";
+            continue;
+        }
+        CHECK(listening == Status::Done);
+        if (!listener.getLocalPort()) return;
+        CHECK(listener.setBlocking(false));
+        TcpSocket client, accepted;
+        CHECK(listener.accept(accepted) == Status::NotReady);
+        CHECK(client.connect(address, listener.getLocalPort(), 2s) == Status::Done);
+        CHECK(AcceptLoopback(listener, accepted));
+        CHECK(accepted.getRemoteAddress() == address);
+        CHECK(accepted.setBlocking(false));
+        char buffer[16]{};
+        std::size_t n = 123;
+        CHECK(accepted.receive(buffer, sizeof(buffer), n) == Status::NotReady && !n);
+        TcpSocket moved(std::move(accepted));
+        CHECK(accepted.receive(buffer, sizeof(buffer), n) == Status::Error);
+        CHECK(client.send("ping", 4, n) == Status::Done && n == 4);
+        CHECK(moved.waitReadable(2s));
+        CHECK(moved.receive(buffer, sizeof(buffer), n) == Status::Done);
+        CHECK(std::string_view(buffer, n) == "ping");
+        client.disconnect();
+        CHECK(moved.waitReadable(2s));
+        CHECK(moved.receive(buffer, sizeof(buffer), n) == Status::Disconnected && !n);
+    }
+}
+
+TEST(TcpBackpressureReportsOnlyAcceptedBytes)
+{
+    using namespace tcp;
+    TcpListener listener;
+    CHECK(listener.listen(0, IpAddress::LocalHostV4) == Status::Done);
+    TcpSocket sender, peer;
+    CHECK(sender.connect(IpAddress::LocalHostV4, listener.getLocalPort(), 2s) == Status::Done);
+    CHECK(listener.setBlocking(false));
+    CHECK(AcceptLoopback(listener, peer));
+    CHECK(sender.setBlocking(false));
+    CHECK(peer.setBlocking(false));
+    std::string data(1024 * 1024, 'x');
+    bool blocked = false;
+    std::size_t total = 0;
+    for (int i = 0; i < 64; ++i)
+    {
+        std::size_t n = 42;
+        const auto status = sender.send(data.data(), data.size(), n);
+        if (status == Status::NotReady) { CHECK(n == 0); blocked = true; break; }
+        CHECK(status == Status::Done || status == Status::Partial);
+        CHECK(n && n <= data.size());
+        CHECK((status == Status::Partial) == (n < data.size()));
+        total += n;
+    }
+    CHECK(blocked && total);
+    std::size_t read = 0;
+    while (read < total && peer.waitReadable(2s))
+    {
+        std::size_t n = 0;
+        if (peer.receive(data.data(), data.size(), n) != Status::Done) break;
+        read += n;
+    }
+    CHECK(read == total);
 }

@@ -95,6 +95,51 @@ bool SweptCircleHitsWall(florrbt::Vector2f start, florrbt::Vector2f end, float r
     return PointInWallPolygon(start, wall) || PointInWallPolygon(end, wall);
 }
 
+// Sweep the center against the segment expanded by the body radius. Test both
+// end caps as well as the strip. A separating or tangential contact can leave.
+static float WallImpactFraction(florrbt::Vector2f start, florrbt::Vector2f motion, float radius,
+                                florrbt::Vector2f a, florrbt::Vector2f b)
+{
+    constexpr float miss = 2.f;
+    const auto edge = b - a;
+    const auto offset = start - a;
+    const float length_sq = LengthSq(edge);
+    const auto closest = ClosestPointOnSegment(start, a, b);
+    const auto delta = start - closest;
+    if (LengthSq(delta) <= radius * radius)
+        return Dot(delta, motion) < 0.f ? 0.f : miss;
+
+    if (length_sq > game_config::entity_collision_epsilon)
+    {
+        const float side = Cross(edge, offset);
+        const float change = Cross(edge, motion);
+        if (side * change < 0.f)
+        {
+            const float t = (std::copysign(radius * std::sqrt(length_sq), side) - side) / change;
+            if (t >= 0.f && t <= 1.f)
+            {
+                const float along = Dot(offset + motion * t, edge);
+                if (along >= 0.f && along <= length_sq) return t;
+            }
+        }
+    }
+    float best = miss;
+    for (const auto endpoint : {a, b})
+    {
+        const auto rel = start - endpoint;
+        const double vx = motion.x, vy = motion.y;
+        const double toward = -(rel.x * vx + rel.y * vy);
+        if (toward <= 0.) continue;
+        const double speed_sq = vx * vx + vy * vy;
+        const double cross = rel.x * vy - rel.y * vx;
+        const double disc = double(radius) * radius * speed_sq - cross * cross;
+        if (disc <= 0.) continue;
+        const double t = (toward - std::sqrt(disc)) / speed_sq;
+        if (t >= 0. && t <= 1.) best = std::min(best, static_cast<float>(t));
+    }
+    return best;
+}
+
 int FindBlockingWallSegment(florrbt::Vector2f start, florrbt::Vector2f end, float radius, const FlorrBtMap::Wall& wall)
 {
     float radius_sq = radius * radius;
@@ -483,17 +528,23 @@ void CGameWorld::ResolveWallCollisions(std::span<CEntity* const> entities, bool 
         florrbt::Vector2f min_pos{ std::min(start.x, end.x), std::min(start.y, end.y) };
         florrbt::Vector2f max_pos{ std::max(start.x, end.x), std::max(start.y, end.y) };
 
-        bool swept_hit = false;
+        float first = 2.f;
         m_wall_grid.ForEachInRangeBroadphase(center, query_radius, m_wall_query_visited, [&](FlorrBtMap::Wall* wall) {
-            if (swept_hit || !wall || !IncludesWall(mask, wall->category)) return;
+            if (!wall || !IncludesWall(mask, wall->category)) return;
             if (!ExpandedWallBoundsMayTouch(*wall, min_pos, max_pos, radius + wall_query_slop)) return;
-            if (!SweptCircleHitsWall(start, end, radius, *wall)) return;
-
-            swept_hit = true;
-            out_wall = wall;
-            out_segment = FindBlockingWallSegment(start, end, radius, *wall);
+            const int count = WallSegmentCount(*wall);
+            for (int i = 0; i < count; ++i)
+            {
+                const auto a = WallPoint(wall->vertices[i]);
+                const auto b = WallPoint(wall->vertices[(i + 1) % wall->vertices.size()]);
+                const float t = WallImpactFraction(start, end - start, radius, a, b);
+                if (t > 1.f || t > first || (t == first && out_wall && wall->id >= out_wall->id)) continue;
+                first = t;
+                out_wall = wall;
+                out_segment = i;
+            }
         });
-        return swept_hit;
+        return first;
     };
 
     auto push_out_of_current_walls = [this, max_wall_push_passes, wall_query_slop](CEntity& entity) {
@@ -543,61 +594,52 @@ void CGameWorld::ResolveWallCollisions(std::span<CEntity* const> entities, bool 
         const float wall_radius = std::max(0.f, entity->WallCollisionRadius());
         float travel = Distance(start, end);
 
-        bool swept_hit = false;
+        float impact = 2.f;
         const FlorrBtMap::Wall* blocking_wall = nullptr;
         int blocking_segment = -1;
         if (sweep_motion && travel > game_config::entity_collision_epsilon)
-            swept_hit = find_swept_wall_hit(start, end, wall_radius, entity->WallCollisionMask(), blocking_wall, blocking_segment);
+            impact = find_swept_wall_hit(start, end, wall_radius, entity->WallCollisionMask(), blocking_wall, blocking_segment);
 
-        if (swept_hit)
+        if (blocking_wall)
         {
-            if (blocking_wall && HandleBumbleBeeWallHit(*entity, *blocking_wall, blocking_segment, start, end))
-            {
-                continue;
-            } else if (blocking_wall &&
-                       HandleFiredMissileWallHit(*entity, *blocking_wall, blocking_segment, start, end))
+            if (HandleBumbleBeeWallHit(*entity, *blocking_wall, blocking_segment, start, end)) continue;
+            if (HandleFiredMissileWallHit(*entity, *blocking_wall, blocking_segment, start, end))
             {
                 if (entity->IsMarkedForDes() || !entity->CanCollide()) continue;
             } else
             {
-                florrbt::Vector2f motion = end - start;
-                florrbt::Vector2f wall_normal = { 0.f, 0.f };
-                if (blocking_wall && blocking_segment >= 0)
-                    wall_normal = ChooseWallNormal(*blocking_wall, blocking_segment, start, motion);
-                if (LengthSq(wall_normal) <=
-                    game_config::entity_collision_epsilon * game_config::entity_collision_epsilon)
-                    wall_normal = NormalizeOrZero(start - end);
-                if (LengthSq(wall_normal) <=
-                    game_config::entity_collision_epsilon * game_config::entity_collision_epsilon)
-                    wall_normal = NormalizeOrZero(-GetEntityVelocity(*entity));
-                if (LengthSq(wall_normal) <=
-                    game_config::entity_collision_epsilon * game_config::entity_collision_epsilon)
-                    wall_normal = { 1.f, 0.f };
+                const auto motion = end - start;
+                const auto contact = start + motion * impact;
+                const auto a = WallPoint(blocking_wall->vertices[blocking_segment]);
+                const auto b = WallPoint(blocking_wall->vertices[(blocking_segment + 1) % blocking_wall->vertices.size()]);
+                const auto closest = ClosestPointOnSegment(contact, a, b);
+                auto normal = NormalizeOrZero(contact - closest);
+                if (LengthSq(normal) <= game_config::entity_collision_epsilon)
+                    normal = ChooseWallNormal(*blocking_wall, blocking_segment, start, motion);
 
-                florrbt::Vector2f slide_start =
-                    start + wall_normal * (wall_radius + game_config::gameworld_wall_contact_skin);
-                entity->Pos() = slide_start;
-                if (blocking_wall)
+                // At an endpoint the tangent follows the rounded cap, not the edge.
+                if (LengthSq(closest - a) <= game_config::entity_collision_epsilon ||
+                    LengthSq(closest - b) <= game_config::entity_collision_epsilon)
                 {
-                    florrbt::Vector2f slide_vel = ProjectEntityVelocityAlongWall(*entity, *blocking_wall, blocking_segment);
-                    if (LengthSq(slide_vel) >
-                        game_config::entity_collision_epsilon * game_config::entity_collision_epsilon)
-                    {
-                        florrbt::Vector2f slide_end = slide_start + slide_vel * game_config::server_fixed_dt;
-                        const FlorrBtMap::Wall* slide_wall = nullptr;
-                        int slide_segment = -1;
-                        // 滑动起点已贴墙，后续检查圆心路径即可；再次使用完整半径会误挡切向运动。
-                        if (!find_swept_wall_hit(slide_start, slide_end, 0.f, entity->WallCollisionMask(), slide_wall, slide_segment))
-                        {
-                            entity->Pos() = slide_end;
-                        } else
-                        {
-                            SetEntityVelocity(*entity, { 0.f, 0.f });
-                        }
-                    } else
-                    {
-                        SetEntityVelocity(*entity, { 0.f, 0.f });
-                    }
+                    const auto velocity = GetEntityVelocity(*entity);
+                    SetEntityVelocity(*entity, velocity - normal * Dot(velocity, normal));
+                } else
+                {
+                    ProjectEntityVelocityAlongWall(*entity, *blocking_wall, blocking_segment);
+                }
+
+                // Use the actual remaining displacement, including scaled ticks and surface currents.
+                const auto slide_start = contact + normal * game_config::gameworld_wall_contact_skin;
+                const auto slide = (motion - normal * Dot(motion, normal)) * (1.f - impact);
+                entity->Pos() = slide_start;
+                if (LengthSq(slide) > game_config::entity_collision_epsilon * game_config::entity_collision_epsilon)
+                {
+                    const FlorrBtMap::Wall* slide_wall = nullptr;
+                    int slide_segment = -1;
+                    const float next = find_swept_wall_hit(slide_start, slide_start + slide, wall_radius,
+                                                           entity->WallCollisionMask(), slide_wall, slide_segment);
+                    entity->Pos() = slide_start + slide * std::min(1.f, next);
+                    if (slide_wall) SetEntityVelocity(*entity, { 0.f, 0.f });
                 }
             }
         }

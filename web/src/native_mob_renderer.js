@@ -108,9 +108,10 @@ export function nativeMobPose(definition, entity, actor, p, time, inert = false)
   actor.spin += dt * (rate + actor.poseRate) / 2;
   actor.poseRate = rate; actor.poseTime = time;
   const phase = inert ? 0 : actor.phase;
+  const legPhase = inert ? 0 : entity.gait?.legPhase ?? phase;
   const action = p.action;
   const progress = clamp(p.progress);
-  return { phase, motion, speed, action, progress,
+  return { phase, legPhase, motion, speed, action, progress,
     rotation: definition.spin && !inert ? actor.spin : 0,
     recoil: definition.recoil && action === 2 ? Math.sin(progress * Math.PI) * .04 : 0,
     angle: finite(entity.renderAngle, finite(entity.snapshot.angle)),
@@ -120,7 +121,7 @@ export function nativeMobPose(definition, entity, actor, p, time, inert = false)
       const wave = Math.sin(phase + part.phase), side = part.side;
       const attack = action === 1 ? progress : action === 2 ? 1 - progress : action === 3 ? (1 - progress) * .3 : 0;
       switch (part.motion) {
-        case 'leg': return wave * motion * .22;
+        case 'leg': return Math.sin(legPhase + part.phase) * motion * .22;
         case 'wing': return Math.sin(phase * 3.8) * (.14 + motion * .34) * side;
         case 'antenna': return Math.sin(phase * .45 + part.phase) * (.025 + motion * .045) * side;
         case 'mandible': return side * (.045 * wave * motion + attack * .38 - (action === 8 ? .13 : 0));
@@ -160,7 +161,7 @@ function drawPart(ctx, part, pose) {
   }
   if(part.vector)drawVector(ctx,part.vector);else drawLayer(ctx, part.layer);
   if (part.lower) {
-    const kneeAngle = Math.sin(pose.phase + part.phase + .9) * pose.motion * .28;
+    const kneeAngle = Math.sin(pose.legPhase + part.phase + .9) * pose.motion * .28;
     ctx.translate(...part.knee); ctx.rotate(kneeAngle); ctx.translate(-part.knee[0], -part.knee[1]);
     drawLayer(ctx, part.lower);
   }

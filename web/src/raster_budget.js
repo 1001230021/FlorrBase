@@ -7,6 +7,7 @@ export class RasterBudget {
     this.limitBytes = 0;
     this.bytes = 0;
     this.frame = 0;
+    this.pinnedCount = 0;
     this.time = null;
     this.entries = new Map();
     this.setLimit(limitBytes);
@@ -22,6 +23,7 @@ export class RasterBudget {
     if (time !== this.time) {
       this.time = time;
       this.frame += 1;
+      this.pinnedCount = 0;
       if (this.bytes > this.limitBytes) this.makeRoom(0);
     }
   }
@@ -30,7 +32,10 @@ export class RasterBudget {
     if (!entry) return false;
     // 同一贴图一帧可绘制数千次，已固定的项不重复调整 LRU。
     if (entry.frame === this.frame) return true;
-    if (pin) entry.frame = this.frame;
+    if (pin) {
+      entry.frame = this.frame;
+      this.pinnedCount++;
+    }
     this.entries.delete(key);
     this.entries.set(key, entry);
     return true;
@@ -54,6 +59,8 @@ export class RasterBudget {
   // store still checks capacity; makeRoom is not a reservation across async yields.
   makeRoom(bytes) {
     if (!Number.isFinite(bytes) || bytes < 0 || bytes > this.limitBytes) return false;
+    if (this.bytes + bytes <= this.limitBytes) return true;
+    if (this.pinnedCount === this.entries.size) return false;
     for (const [candidate, entry] of this.entries) {
       if (this.bytes + bytes <= this.limitBytes) break;
       if (entry.frame !== this.frame) this.remove(candidate);
@@ -64,6 +71,7 @@ export class RasterBudget {
     const entry = this.entries.get(key);
     if (!entry) return;
     this.entries.delete(key);
+    if (entry.frame === this.frame) this.pinnedCount--;
     this.bytes -= entry.bytes;
     entry.release();
   }

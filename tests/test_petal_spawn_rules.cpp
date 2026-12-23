@@ -126,6 +126,19 @@ TEST(MoonContactCorrectionAndRestoreDoNotReturnToSpawn)
 
 TEST(WaxSlidesTowardsSlotAndRetainsEqualMassPassiveResistance)
 {
+    for (int hz : {10, 20, 30, 60, 120})
+    {
+        const float dt = 1.f / hz;
+        const float retention = florrbt::VelocityRetention(.9f, dt);
+        float speed = florrbt::ComputeWaxSpawnVelocity({1, 0}, 48, retention, dt).x;
+        float travel = 0.f;
+        for (int i = 0; i < 10 * hz; ++i)
+        {
+            travel += speed * dt;
+            speed *= retention;
+        }
+        CHECK_NEAR(travel, 48.f, .001f);
+    }
     const auto velocity = florrbt::ComputeWaxSpawnVelocity({ 0, -200 }, 48, 0.9f, 0.05f);
     CHECK_NEAR(velocity.x, 0, 0.00001); CHECK(velocity.y < 0);
     float position = 0, speed = velocity.y;

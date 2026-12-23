@@ -1,4 +1,5 @@
 #include "support/server_fixture.h"
+#include "Server/Game/gamecontrollers/open_world_rules.h"
 
 using namespace runtime_test;
 
@@ -15,7 +16,7 @@ TEST(EconomyForgeTransfersEquippedUniqueOnceAndPublishesAfterSave)
     CHECK(CAccountDataStore::ExchangeUniquePetal("forge-old-owner", 5, type));
     CHECK(CAccountDataStore::TakeItem("forge-old-owner", type, unique, 1));
     CAccountDataStore::SetSlot("forge-old-owner", 0, type, unique);
-    auto previous = std::make_unique<CPlayer>(sf::TcpSocket{}, 2, "forge-old-owner");
+    auto previous = std::make_unique<CPlayer>(tcp::TcpSocket{}, 2, "forge-old-owner");
     previous->Authenticate("forge-old-owner");
     auto* previous_flower = dynamic_cast<CFlower*>(Spawn(world, EMobType::PlayerFlower));
     previous->SetOwnedEntity(previous_flower);
@@ -149,6 +150,78 @@ TEST(ExpansionHotReloadPreservesDerivedPetalsDebtsChargesAndDamageAttribution)
     CHECK(restored_missile && restored_missile->Kind() == EExpansionMissileKind::Homing);
     auto* restored_expensive = dynamic_cast<CMobBase*>(restored_world->ResolveEntity(expensive_ref));
     CHECK(restored_expensive && restored_expensive->GetRarity() == ERarity::Common && restored_expensive->IsExpensive());
+}
+
+TEST(ChampionCrownGardenTitanDoesNotReachSpawn)
+{
+    (void)Session();
+    CGameWorld world("data/maps/garden.tmj", 901);
+    world.SetController(nullptr);
+    world.ClearEntitiesForRestore();
+    // Use the actual precise spawn path: random spawns resolve rarity from the zone.
+    COpenWorldRules rules;
+    rules.InitializePreciseSpawns(world);
+    const float tile = static_cast<float>(world.GetMap()->tile_width);
+    auto* flower = dynamic_cast<CPlayerFlower*>(Spawn(world, EMobType::PlayerFlower, ERarity::Common,
+        {154.5f * tile, 132.5f * tile}));
+    CHECK(flower);
+    if (!flower) return;
+    CTitanFlower* titan = nullptr;
+    for (auto* entity : world.GetAllEntities())
+        if (auto* found = dynamic_cast<CTitanFlower*>(entity)) titan = found;
+    const auto* crown = FindPetalPrototype(EPetalType::ChampionCrown);
+    CHECK(titan && crown);
+    if (!titan || !crown) return;
+    CHECK(CheckTeam(titan->Team(), flower->Team()));
+    titan->RebuildFinalStats();
+    CHECK(titan->GetRarity() == ERarity::Unique);
+    CHECK_NEAR(titan->GetFinalStats()->horizon, game_config::default_horizon *
+        std::pow(float(GetLevel(ERarity::Unique)), game_config::mob_horizon_scale_exp), .01f);
+    CHECK(Length(titan->Pos() - flower->Pos()) > titan->GetFinalStats()->horizon);
+    auto grants = [&](CFlower* wearer) {
+        auto petal = crown->m_factory(wearer, 0, ERarity::Unique);
+        auto* expansion = dynamic_cast<CExpansionPetal*>(petal.get());
+        CHECK(expansion);
+        if (!expansion) return false;
+        expansion->SkipWorldTick() = false;
+        crown->m_p_behavior->OnTick(expansion, ERarity::Unique, wearer, .3f);
+        return !expansion->granted_petals.empty();
+    };
+    CHECK(!grants(titan));
+    CHECK(grants(flower));
+}
+
+TEST(ChampionCrownUsesPetalRarityAtTileBoundary)
+{
+    (void)Session();
+    const auto* crown = FindPetalPrototype(EPetalType::ChampionCrown);
+    CHECK(crown);
+    if (!crown) return;
+    for (const auto [rarity, tiles] : {std::pair{ERarity::Ultra, 2}, std::pair{ERarity::Super, 3},
+        std::pair{ERarity::Eternal, 4}, std::pair{ERarity::Unique, 5}, std::pair{ERarity::Primordial, 6}})
+    {
+        CGameWorld world("data/maps/pallid_trial.tmj", 901);
+        world.SetController(nullptr);
+        world.ClearEntitiesForRestore();
+        const float tile = float(world.GetMap()->tile_width);
+        const float edge = (2 + tiles) * tile;
+        auto* titan = dynamic_cast<CTitanFlower*>(Spawn(world, EMobType::Titan, ERarity::Common, {2 * tile, 4 * tile}));
+        auto* ally = Spawn(world, EMobType::PlayerFlower, ERarity::Common, {edge, 4 * tile});
+        auto* outside = Spawn(world, EMobType::PlayerFlower, ERarity::Common, {edge + 1, 4 * tile});
+        CHECK(titan && ally && outside);
+        if (!titan || !ally || !outside) return;
+        auto petal = crown->m_factory(titan, 0, rarity);
+        auto* expansion = dynamic_cast<CExpansionPetal*>(petal.get());
+        CHECK(expansion);
+        if (!expansion) return;
+        expansion->SkipWorldTick() = false;
+        crown->m_p_behavior->OnTick(expansion, rarity, titan, .3f);
+        CHECK(expansion->granted_petals.size() == 1);
+        if (expansion->granted_petals.empty()) continue;
+        auto* extra = dynamic_cast<CPetal*>(world.ResolveEntity(expansion->granted_petals.front()));
+        CHECK(extra && extra->GetOwner() == ally && extra->GetPetalType() == EPetalType::Basic &&
+            extra->GetRarity() == ERarity::Super);
+    }
 }
 
 TEST(ExpensiveHotReloadWritesCanonicalFlagsAndReadsLegacyEntityRecords)

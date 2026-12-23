@@ -37,8 +37,8 @@ struct RoomFixture
         waiting = controller.get();
         world = std::make_unique<CGameWorld>("data/maps/waiting_room.tmj", 1);
         world->SetController(std::move(controller), false);
-        owner = std::make_unique<CPlayer>(sf::TcpSocket{}, 1, "owner");
-        guest = std::make_unique<CPlayer>(sf::TcpSocket{}, 2, "guest");
+        owner = std::make_unique<CPlayer>(tcp::TcpSocket{}, 1, "owner");
+        guest = std::make_unique<CPlayer>(tcp::TcpSocket{}, 2, "guest");
         if (!owner || !guest) return;
         owner->Authenticate("owner");
         guest->Authenticate("guest");
@@ -144,7 +144,7 @@ TEST(RoomConfigLocksAfterStartAndDropsStaleControllerParams)
     CWaitingController& waiting = *controller;
     CGameWorld world("data/maps/waiting_room.tmj", 2);
     world.SetController(std::move(controller), false);
-    CPlayer owner(sf::TcpSocket{}, 3, "owner3");
+    CPlayer owner(tcp::TcpSocket{}, 3, "owner3");
     owner.Authenticate("owner3");
 
     CHECK(waiting.ApplyConfigChanges(owner, {{"controller.pheromone_group_count", "5", false}}).ok);
@@ -202,8 +202,8 @@ TEST(RoomAccessPolicyComesFromTheTargetController)
     CWaitingController& waiting = *controller;
     CGameWorld world("data/maps/waiting_room.tmj", 3);
     world.SetController(std::move(controller), false);
-    CPlayer owner(sf::TcpSocket{}, 4, "sandbox-owner");
-    CPlayer guest(sf::TcpSocket{}, 5, "sandbox-guest");
+    CPlayer owner(tcp::TcpSocket{}, 4, "sandbox-owner");
+    CPlayer guest(tcp::TcpSocket{}, 5, "sandbox-guest");
     owner.Authenticate("sandbox-owner");
     guest.Authenticate("sandbox-guest");
     waiting.SetOwner("sandbox-owner", 0);

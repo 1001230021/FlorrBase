@@ -360,7 +360,7 @@ TEST(StandaloneSnapshotBuildDoesNotRetainPreviousWorldState)
     Session();
     CGameWorld world("data/maps/test.tmj", 113);
     world.SetController(nullptr); world.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "snapshot-cache");
+    CPlayer player(tcp::TcpSocket{}, 1, "snapshot-cache");
     player.Authenticate("snapshot-cache");
     auto* owner = Spawn(world, EMobType::Bee);
     player.SetOwnedEntity(owner);
@@ -378,7 +378,7 @@ TEST(SnapshotMandatoryOwnerIsUniqueAndRemovedOwnersAreRejected)
     Session();
     CGameWorld world("data/maps/test.tmj", 114);
     world.SetController(nullptr); world.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "snapshot-titan");
+    CPlayer player(tcp::TcpSocket{}, 1, "snapshot-titan");
     player.Authenticate("snapshot-titan");
     auto* owner = Spawn(world, EMobType::Titan);
     player.SetOwnedEntity(owner);

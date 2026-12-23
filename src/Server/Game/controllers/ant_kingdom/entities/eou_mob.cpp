@@ -1,5 +1,6 @@
 ﻿#include "eou_mob.h"
 #include "../../../wall_board.h"
+#include "../../../../../Shared/circle_contact.h"
 #include "../../../gameworld.h"
 #include "../ant_kingdom_controller.h"
 #include <functional>
@@ -372,7 +373,8 @@ void CEouWorkerAnt::TickDig(float dt)
     const float dig_range = tile_size * std::max(0.1f, game_config::eou_worker_dig_range_tiles);
     if (EouDistance(Pos(), *m_goal) > dig_range) return;
 
-    m_vel *= std::max(0.f, 1.f - 4.f * dt);
+    // Digging previously retained 1 - 4 * 0.05 of the velocity each tick.
+    m_vel *= florrbt::VelocityRetention(.8f, dt);
     m_dig_progress += dt;
     if (m_dig_progress < std::max(0.1f, game_config::eou_worker_dig_time)) return;
 

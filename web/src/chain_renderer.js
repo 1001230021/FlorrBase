@@ -1,3 +1,6 @@
+import { drawFlowerDisc } from "./flower_renderer.js";
+import { detachmentAppearance, detachmentGeometry } from "./native_ghost_renderer.js";
+
 const CHAIN_PREFIX = "chain:";
 
 export function parseChainSnapshot(name) {
@@ -56,42 +59,16 @@ export function drawChain(ctx, first, second, tension = 0) {
   ctx.restore();
 }
 
-export function drawPallidAggregateLink(ctx, first, second, width, fill = "#e3dfd2") {
-  if (!first || !second || !(width > 0)) return;
-  const a = first.pos, b = second.pos;
-  if (!(Math.hypot(b.x - a.x, b.y - a.y) > 1)) return;
-  ctx.save();
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = "#40444b";
-  ctx.lineWidth = width + 5;
-  ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
-  ctx.strokeStyle = fill;
-  ctx.lineWidth = width;
-  ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
-  ctx.restore();
-}
+const aggregatePalette = Object.freeze({ fill: "#e3dfd2", border: "#40444b" });
 
-// Paint every silhouette before any interior, including at branch junctions.
-export function drawAggregateNetwork(ctx, nodes, links, border) {
-  if (!nodes.length && !links.length) return;
+// A solid aggregate can use the same animated outline as a detached flower
+// without warping a texture through two offscreen canvases.
+export function drawAggregateBody(ctx, radius, worldRadius, time, seed, value) {
+  if (!(radius > 0)) return;
+  const { palette, opacity } = detachmentAppearance(aggregatePalette, value);
+  const points = value > 0 ? detachmentGeometry(worldRadius, time, seed, value).points : null;
   ctx.save();
-  ctx.lineCap = "round";
-  for (const outline of [true, false]) {
-    const pad = outline ? border : 0;
-    ctx.strokeStyle = ctx.fillStyle = outline ? "#40444b" : "#e3dfd2";
-    for (const { a, b, width } of links) {
-      ctx.lineWidth = width + 2 * pad;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-    }
-    for (const { pos, radius } of nodes) {
-      ctx.beginPath();
-      ctx.arc(pos.x, pos.y, radius + pad, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
+  ctx.globalAlpha *= opacity;
+  drawFlowerDisc(ctx, radius, palette, false, points);
   ctx.restore();
 }

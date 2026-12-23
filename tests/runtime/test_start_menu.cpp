@@ -210,7 +210,7 @@ TEST(StartMenuLegacyPlayersOneAndTwoMigrateLiveAndAccountOnlySessions)
         CServerTestAccess fixture; auto& world = fixture.World(); auto* live = fixture.Player(world);
         live->m_cp_stack = {{70001, 1, 3}, {70002, 2, 2}};
         const auto body = live->GetEntity()->GetHandle();
-        auto account_only = std::make_unique<CPlayer>(sf::TcpSocket{}, 2, "runtime-player");
+        auto account_only = std::make_unique<CPlayer>(tcp::TcpSocket{}, 2, "runtime-player");
         account_only->Authenticate("runtime-player");
         CHECK(fixture.server.GetNetworkModule()->InsertRestoredPlayer(std::move(account_only)));
         const auto path = Session().directory / ("menu-legacy-v" + std::to_string(version) + ".json");
@@ -615,7 +615,7 @@ TEST(StartMenuGardenSelectionRejectsUnauthenticatedLiveWrongAccountAndRestricted
     CHECK(lifecycle.SelectGardenFromMenu(*player, fixture.server, error));
     CHECK(error.empty() && player->m_cp_stack.empty());
 
-    CPlayer anonymous(sf::TcpSocket{}, 123, "anonymous-menu");
+    CPlayer anonymous(tcp::TcpSocket{}, 123, "anonymous-menu");
     anonymous.SetVersionVerified(true);
     const auto anonymous_select = CServerTestAccess::MenuAuthPacket(ClientAuthRequest::Mode::SelectGarden, "anonymous-menu");
     CHECK(CServerTestAccess::ProcessMenuInput(fixture, anonymous, anonymous_select));
@@ -653,7 +653,7 @@ TEST(StartMenuNetworkConfirmationFailureDetachesSafelyAndReconnectRestoresCp)
         CHECK(!player->NeedsRespawn() && player->m_receive_buffer.empty() && player->m_send_buffer.empty());
         CHECK(fixture.server.GetNetworkModule()->FindPlayerById(id) == player);
         CheckMenuCheckpointStack(*player, 0);
-        auto pending = std::make_unique<CPlayer>(sf::TcpSocket{}, 2, "runtime-player");
+        auto pending = std::make_unique<CPlayer>(tcp::TcpSocket{}, 2, "runtime-player");
         auto* incoming = pending.get(); CHECK(fixture.server.GetNetworkModule()->InsertRestoredPlayer(std::move(pending)));
         CHECK(CServerTestAccess::CompleteMenuAccountReconnect(fixture, *incoming));
         CHECK(fixture.server.GetNetworkModule()->FindPlayerById(id) == player);
@@ -662,7 +662,7 @@ TEST(StartMenuNetworkConfirmationFailureDetachesSafelyAndReconnectRestoresCp)
         CheckMenuCheckpointStack(*player, 0);
         // The reconnect flush uses an intentionally disconnected offline socket;
         // a fresh fixture socket models the next transport becoming available.
-        player->AttachSocket(sf::TcpSocket{});
+        player->AttachSocket(tcp::TcpSocket{});
         CHECK(CServerTestAccess::ProcessMenuInput(fixture, *player, CServerTestAccess::MenuAuthPacket(ClientAuthRequest::Mode::EnterGame)));
         CHECK(player->GetWorld() == &world && player->GetEntity()); if (!player->GetEntity()) return;
         CHECK(CheckpointContainsPoint(checkpoint, player->GetEntity()->Pos().x, player->GetEntity()->Pos().y));
@@ -685,7 +685,7 @@ TEST(StartMenuNetworkAccountOnlyReconnectReusesSamePlayerScopeAndSession)
         if (already_in_menu)
             CHECK(CServerTestAccess::ProcessMenuInput(fixture, *player, CServerTestAccess::MenuAuthPacket(ClientAuthRequest::Mode::ReturnToMenu)));
         player->DetachSocket();
-        auto pending = std::make_unique<CPlayer>(sf::TcpSocket{}, 2, "runtime-player");
+        auto pending = std::make_unique<CPlayer>(tcp::TcpSocket{}, 2, "runtime-player");
         pending->SetRemoteAddress("192.0.2.42"); auto* incoming = pending.get();
         CHECK(fixture.server.GetNetworkModule()->InsertRestoredPlayer(std::move(pending)));
         CHECK(CServerTestAccess::CompleteMenuAccountReconnect(fixture, *incoming));

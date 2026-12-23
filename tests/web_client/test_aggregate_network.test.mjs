@@ -1,23 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawAggregateNetwork } from "../../web/src/chain_renderer.js";
+import { drawAggregateBody, parsePallidNetworkSnapshot, parseChainSnapshot } from "../../web/src/chain_renderer.js";
 
-test("aggregate branches share one outline pass before any fill", () => {
-  const nodes = [[0, 0, 20], [50, 0, 12], [0, 50, 8], [-50, 0, 16]]
-    .map(([x, y, radius]) => ({ pos: { x, y }, radius }));
-  const links = nodes.slice(1).map(node => ({ a: nodes[0].pos, b: node.pos, width: 12 }));
-  const ops = [];
+test("aggregate edges keep topology without rendering a Linker segment", () => {
+  const edge = "pallidchain:1:2:3:4:12:0";
+  assert.equal(parsePallidNetworkSnapshot(edge).bId, 3);
+  assert.equal(parseChainSnapshot(edge), null);
+});
+
+test("aggregate integrity changes the body from round to an animated detached polygon", () => {
+  const bodies = [];
   const ctx = {
-    save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {},
-    arc(x, y, radius) { this.radius = radius; },
-    stroke() { ops.push(["link", this.strokeStyle, this.lineWidth]); },
-    fill() { ops.push(["node", this.fillStyle, this.radius]); },
+    globalAlpha: 1, save() {}, restore() {}, beginPath() { this.points = []; },
+    arc() {}, moveTo(x,y) { this.points.push([x,y]); }, lineTo(x,y) { this.points.push([x,y]); },
+    closePath() {}, stroke() {}, fill() { bodies.push([this.fillStyle, this.points]); },
   };
-  drawAggregateNetwork(ctx, nodes, links, 2.5);
-  assert.deepEqual(ops, [
-    ...links.map(() => ["link", "#40444b", 17]),
-    ...nodes.map(node => ["node", "#40444b", node.radius + 2.5]),
-    ...links.map(() => ["link", "#e3dfd2", 12]),
-    ...nodes.map(node => ["node", "#e3dfd2", node.radius]),
-  ]);
+  for (const [time, value] of [[0,0], [0,.5], [0,1], [1,1]]) drawAggregateBody(ctx, 20, 19, time, 42, value);
+  drawAggregateBody(ctx, 0, 19, 1, 42, 1);
+  assert.equal(bodies.length, 4);
+  assert.equal(bodies[0][1].length, 0);
+  assert.ok(bodies[1][1].length >= 3);
+  assert.notEqual(bodies[1][0], bodies[2][0]);
+  assert.notDeepEqual(bodies[2][1], bodies[3][1]);
 });

@@ -26,7 +26,7 @@
 #include "../Game/talent.h"
 #include "../report.h"
 #include "network_rcon.h"
-#include <SFML/Network.hpp>
+#include "Server/Transport/tcp.h"
 #include <algorithm>
 #include <array>
 #include <charconv>

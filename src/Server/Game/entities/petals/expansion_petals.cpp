@@ -603,11 +603,24 @@ void SpawnSummon(CExpansionPetal* p, CFlower* f, EMobType type, ERarity r, float
     p->BeginPresentation(EEntityAnimation::Summon, .3f);
 }
 
+float ChampionRangeTiles(ERarity rarity)
+{
+    // Eternal and Unique share a stat level but have distinct aura radii.
+    switch (rarity)
+    {
+    case ERarity::Primordial: return 6.f;
+    case ERarity::Unique: return 5.f;
+    case ERarity::Eternal: return 4.f;
+    case ERarity::Super: return 3.f;
+    default: return 2.f; // Ultra and lower sandbox rarities.
+    }
+}
+
 void TickChampion(CExpansionPetal* p, CFlower* f)
 {
     auto* world = f->GameWorld();
     const float TileSize=WorldTileSize(world);
-    const float range = std::max(TileSize * 2.f, f->GetFinalStats()->horizon);
+    const float range = TileSize * ChampionRangeTiles(p->GetRarity());
     std::vector<CFlower*> recipients;
     world->ForEachEntityInEdgeRange(f->Pos(), range, [&](CEntity* entity) {
         if (!f->SharesPlane(*entity)) return;

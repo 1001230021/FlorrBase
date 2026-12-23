@@ -617,12 +617,12 @@ export function createDevDebugUi({ renderEntities, getTypeIcon, getTypeName, onO
     entities.clear();
     const blend = 1 - Math.exp(-20 * dt);
     for (const record of records.values()) {
-      stepEntityGait(record,dt,now/1000,record.snapshotInterval);
       const target = record.raw.pos;
       const dx = target.x - record.renderPos.x, dy = target.y - record.renderPos.y;
-      if (dx * dx + dy * dy > 1000000) record.renderPos = { ...target };
+      if (dx * dx + dy * dy > 1000000) { record.renderPos = { ...target }; record.gait = null; }
       else { record.renderPos.x += (target.x - record.renderPos.x) * blend; record.renderPos.y += (target.y - record.renderPos.y) * blend; }
       record.renderAngle = record.raw.angle || 0;
+      stepEntityGait(record,dt,now/1000,record.snapshotInterval);
       // 保留权威记录供选择/检查，仅按屏幕可见性绘制，不按微小尺寸裁掉实体。
       if (!visible(record.raw) || !isDebugEntityInView(record.snapshot, record.renderPos, camera, size,
           Math.max(3, getCullScale(record.raw.entityType)))) continue;

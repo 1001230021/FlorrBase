@@ -105,7 +105,7 @@ TEST(SandboxSnapshotKeepsTemporaryProgressAndPermissionSessions)
     CHECK(victim->GetDamageData().front().ResolvePlayer(world->GameContext()) == player);
     CHECK(drop->IsOwnedBy(*player));
     CHECK(CAccountDataStore::HasItem(player->GetProgressAccountName(), static_cast<uint8_t>(EPetalType::Basic), static_cast<uint8_t>(ERarity::Rare), 6));
-    player->AttachSocket(sf::TcpSocket{});
+    player->AttachSocket(tcp::TcpSocket{});
     world->GetController()->HandlePlayerCommand(*world, *player, {"add", "Basic", "Rare", "1"});
     CHECK(CAccountDataStore::HasItem(player->GetProgressAccountName(), static_cast<uint8_t>(EPetalType::Basic), static_cast<uint8_t>(ERarity::Rare), 7));
     world->SetController(std::make_unique<COpenController>());
@@ -191,7 +191,7 @@ TEST(ReportWorkerHasBoundedQueueCancellationAndJoinedShutdown)
     std::string error;
     for (int i = 0; i < 33; ++i)
     {
-        auto player = std::make_unique<CPlayer>(sf::TcpSocket{}, 100 + i, "queued");
+        auto player = std::make_unique<CPlayer>(tcp::TcpSocket{}, 100 + i, "queued");
         player->Authenticate("queued-" + std::to_string(i));
         CHECK(service.Submit(*player, *target, {}, error) == (i < 32));
         reporters.push_back(std::move(player));

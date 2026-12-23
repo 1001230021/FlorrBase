@@ -1,5 +1,6 @@
 #include "mob_behavior_internal.h"
 #include "../gameworld.h"
+#include "../../../Shared/circle_contact.h"
 
 namespace mob_behavior_detail
 {
@@ -45,8 +46,8 @@ void CAntEggMob::OnTickActions(float dt)
 void CAntEggMob::OnTickMotion(float dt)
 {
     CBasicMob::OnTickMotion(dt);
-    m_vel *=
-        std::pow(game_config::mob_stop_damping, std::max(0.f, dt) * game_config::mob_stop_damping_ticks_per_second);
+    m_vel *= florrbt::VelocityRetention(game_config::mob_stop_damping, dt,
+                                        game_config::mob_stop_damping_ticks_per_second);
 }
 
 void CAntEggMob::OnTakeDamage(float dmg, CEntity* attacker, EDamageType dmg_type)

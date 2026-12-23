@@ -32,18 +32,6 @@
 
 namespace
 {
-std::string GetEntityName(const CEntity& entity)
-{
-    if (const auto* chain = dynamic_cast<const CChainEntity*>(&entity)) return chain->SnapshotName();
-    if (const auto* aggregate = dynamic_cast<const CPallidAggregateMob*>(&entity)) return aggregate->EchoName();
-    if (entity.IsEntityType(EEntityType::Mob))
-    {
-        const auto& mob = static_cast<const CMobBase&>(entity);
-        if (mob.GetMobType() == EMobType::PlayerFlower) return static_cast<const CPlayerFlower&>(mob).m_name;
-    }
-    return "";
-}
-
 float GetHealthPercent(const CEntity& entity)
 {
     if (entity.GetNetworkType() == server_blood_sacrifice_entity_type)
@@ -677,66 +665,25 @@ std::vector<SOwnerPetalSlot> CSnapshotService::BuildPrimarySlots(const CFlower& 
     return result;
 }
 
-ServerEntitySnap CSnapshotService::BuildEntitySnap(const CEntity& entity, const CEntity& owner) const
+namespace
 {
-    ServerEntitySnap snap;
-    snap.entity_id = static_cast<net_entity_id>(entity.Id());
-    snap.generation = entity.Generation();
-    snap.entity_type = entity.GetNetworkType();
-    const auto* mob = dynamic_cast<const CMobBase*>(&entity);
-    const auto& detachment = entity.Detachment();
-    if ((entity.GameWorld() && entity.GameWorld()->PallidEnabled()) || entity.Plane() != EWorldPlane::Material ||
-        (mob && mob->GetMobType() == EMobType::Ghost) ||
-        detachment.value > 0.f || detachment.lock_remaining > 0.f ||
-        static_cast<std::uint8_t>(detachment.phase) != 0)
-        snap.pallid = SEntityPallidSnap{static_cast<std::uint8_t>(entity.Plane()),
-            static_cast<std::uint8_t>(detachment.phase), PackPercent(detachment.value), 0};
+void PopulateMobSnapshot(ServerEntitySnap& snap, const CMobBase& mob, const CEntity& owner)
+{
     // 扩展生物通过基础视觉类型进入协议。
-    if (mob)
-    {
-        if (const CMobPrototype* proto = FindMobPrototype(mob->GetMobType());
-            proto && proto->m_visual_proxy_type != EMobType::None)
-            snap.entity_type = static_cast<std::uint8_t>(proto->m_visual_proxy_type);
-    }
-    snap.team = static_cast<uint8_t>(std::clamp(entity.Team(), 0, static_cast<int>(UINT8_MAX)));
-    snap.pos = entity.Pos();
-    snap.radius = entity.Radius();
-    snap.hp_percent = GetHealthPercent(entity);
-    if (const auto* body = dynamic_cast<const IMultiSegmentBodyMob*>(&entity))
-        if (const CMobBase* root = ResolveMultiSegmentRoot(entity.GameWorld(), body->RootHandle());
-            root && SharesMultiSegmentRootHealth(*root))
-            snap.hp_percent = GetHealthPercent(*root);
-    snap.name = GetEntityName(entity);
-    if (const auto* chain = dynamic_cast<const CChainEntity*>(&entity))
-        if (chain->IsPallidNetworkEdge()) snap.runtime_value = chain->NetworkWidth();
-    snap.angle = PackAngle(entity.FacingAngle());
-    snap.presentation = entity.Presentation();
-    if (const auto* petal = dynamic_cast<const CExpansionPetal*>(&entity))
-    {
-        const auto visual = petal->GetRuntimeVisual();
-        const auto type = petal->GetPetalType();
-        if (type == EPetalType::Dice || type == EPetalType::Domino || type == EPetalType::Coral)
-        {
-            snap.presentation.variant = type == EPetalType::Coral ?
-                static_cast<uint8_t>(petal->generation == 0 ? 0 : std::min(253, (petal->generation-1)*2)+(petal->roll_a&1)+1) : visual.variant;
-            if (!snap.presentation.sequence) snap.presentation.sequence = 1;
-        }
-        if (type == EPetalType::Sponge) snap.runtime_value = std::max(0.f, visual.damage);
-        if (type == EPetalType::Root || type == EPetalType::Totem) snap.runtime_value = static_cast<float>(visual.counter);
-        if (type == EPetalType::Laser) { snap.runtime_value = visual.length; snap.presentation.action = EEntityAnimation::Attack; }
-        if (type == EPetalType::ElectricWeb || type == EPetalType::Monstera) snap.radius = visual.radius;
-    }
-
-    if (const auto* mob = dynamic_cast<const CMobBase*>(&entity)) {
-        snap.rarity = static_cast<uint8_t>(mob->NetworkRarity());
-        if (mob->GetMobType() == EMobType::MechaCrab)
-            snap.runtime_value = std::min(mob->GetFinalStats()->horizon, game_config::WorldUnits(650.f));
-    }
-    if (const auto* body = dynamic_cast<const IMultiSegmentBodyMob*>(&entity))
+    if (const CMobPrototype* proto = FindMobPrototype(mob.GetMobType());
+        proto && proto->m_visual_proxy_type != EMobType::None)
+        snap.entity_type = static_cast<std::uint8_t>(proto->m_visual_proxy_type);
+    if (const auto* aggregate = dynamic_cast<const CPallidAggregateMob*>(&mob))
+        snap.name = aggregate->EchoName();
+    snap.rarity = static_cast<uint8_t>(mob.NetworkRarity());
+    if (mob.GetMobType() == EMobType::MechaCrab)
+        snap.runtime_value = std::min(mob.GetFinalStats()->horizon, game_config::WorldUnits(650.f));
+    if (const auto* body = dynamic_cast<const IMultiSegmentBodyMob*>(&mob))
     {
         std::uint8_t variant = static_cast<std::uint8_t>(std::clamp(body->SegmentIndex(), 0, 7));
-        if (const CMobBase* root = ResolveMultiSegmentRoot(entity.GameWorld(), body->RootHandle()))
+        if (const CMobBase* root = ResolveMultiSegmentRoot(mob.GameWorld(), body->RootHandle()))
         {
+            if (SharesMultiSegmentRootHealth(*root)) snap.hp_percent = GetHealthPercent(*root);
             if (root->GetMobType() == EMobType::Leech && body->SegmentIndex() > 0)
                 snap.segment = SEntitySegmentSnap{static_cast<net_entity_id>(root->Id()), root->Generation(),
                     static_cast<std::uint16_t>(std::min(body->SegmentIndex(), static_cast<int>(UINT16_MAX)))};
@@ -750,22 +697,81 @@ ServerEntitySnap CSnapshotService::BuildEntitySnap(const CEntity& entity, const 
         }
         snap.flags |= PackServerEntityVisualVariant(variant);
     }
-    if (const auto* flower = dynamic_cast<const CFlower*>(&entity))
+    if (const auto* attackable = dynamic_cast<const IAttackableMob*>(&mob))
+    {
+        if (attackable->IsAttacking()) snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Attacking);
+        if (attackable->IsDefending()) snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Defending);
+    }
+    if (const auto* skill_caster = dynamic_cast<const ISkillCasterMob*>(&mob))
+        snap.flags |= PackServerEntitySkillWindup(skill_caster->GetWindupSkillId());
+    if (const auto* flower = dynamic_cast<const CFlower*>(&mob))
     {
         // 花类生物同样下发槽位，客户端据此绘制触角、王冠等外观花瓣。
-        snap.primary_slots = BuildPrimarySlots(*flower);
-        if (const auto* player_flower = dynamic_cast<const CPlayerFlower*>(&entity))
+        snap.primary_slots = CSnapshotService::BuildPrimarySlots(*flower);
+        if (const auto* player_flower = dynamic_cast<const CPlayerFlower*>(flower))
+        {
+            if (mob.GetMobType() == EMobType::PlayerFlower) snap.name = player_flower->m_name;
             snap.rarity = static_cast<uint8_t>(std::clamp(player_flower->m_level, 0, static_cast<int>(UINT8_MAX)));
+        }
+        const SFlowerStats* stats = flower->GetFinalStats();
+        if (stats && stats->max_health > 0.f)
+            snap.shield_percent = std::clamp(flower->GetShield() / stats->max_health, 0.f, 1.f);
+        if (&mob == &owner)
+        {
+            snap.mana = std::max(0.f, flower->Mana());
+            snap.max_mana = std::max(0.f, flower->GetMaxMana());
+        }
+        if (HasAvailablePetal(*flower, EPetalType::Antennae))
+            snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Antennae);
     }
-    if (const auto* drop = dynamic_cast<const CDrop*>(&entity))
+
+    if (mob.IsInShortcut()) snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Shortcut);
+    const auto& states = mob.GetStates();
+    snap.states.reserve(states.size());
+    for (const auto& state : states)
     {
-        snap.rarity = static_cast<uint8_t>(drop->NetworkRarity());
-        // 掉落物没有阵营语义，复用 team 字节携带花瓣子类型。
-        snap.team = static_cast<uint8_t>(drop->GetType());
+        if (!state || !IsKnownStateType(state->GetType())) continue;
+        SEntityStateSnap state_snap{
+            state->GetType(),
+            static_cast<uint8_t>(std::clamp(static_cast<int>(state->m_rarity), 0,
+                                            static_cast<int>(UINT8_MAX))),
+        };
+        if (const auto* ban_slot = dynamic_cast<const CBanSlotState*>(state.get()))
+            state_snap.value = static_cast<uint8_t>(
+                std::clamp(ban_slot->GetSlotIndex(), 0, static_cast<int>(UINT8_MAX)));
+        else if (const auto* hallucinogenic = dynamic_cast<const CHallucinogenicState*>(state.get()))
+            state_snap.value = static_cast<uint8_t>(
+                std::clamp(hallucinogenic->GetParameterCount(), 0, static_cast<int>(UINT8_MAX)));
+        snap.states.push_back(state_snap);
     }
-    if (const auto* petal = dynamic_cast<const CPetal*>(&entity)) snap.rarity = static_cast<uint8_t>(petal->NetworkRarity());
-    if (const auto* ritual = dynamic_cast<const CBloodSacrificeRitual*>(&entity))
-        snap.rarity = static_cast<uint8_t>(ritual->NetworkRarity());
+
+    if (dynamic_cast<const CSummonedMeleeController*>(mob.GetController()))
+        snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Summoned);
+    if (const auto* pickup = mob.GetPickupController();
+        pickup && pickup->GetCarried(&mob))
+        snap.flags |= static_cast<uint16_t>(ServerEntityFlag::CarryingLeafPiece);
+}
+
+void PopulateProjectileSnapshot(ServerEntitySnap& snap, const CEntity& entity)
+{
+    const auto* petal = entity.IsProjectileType(EProjectileType::Petal) ? dynamic_cast<const CPetal*>(&entity) : nullptr;
+    if (petal) snap.rarity = static_cast<uint8_t>(petal->NetworkRarity());
+    if (const auto* expansion = dynamic_cast<const CExpansionPetal*>(petal))
+    {
+        const auto visual = expansion->GetRuntimeVisual();
+        const auto type = expansion->GetPetalType();
+        if (type == EPetalType::Dice || type == EPetalType::Domino || type == EPetalType::Coral)
+        {
+            snap.presentation.variant = type == EPetalType::Coral ?
+                static_cast<uint8_t>(expansion->generation == 0 ? 0 : std::min(253, (expansion->generation-1)*2)+(expansion->roll_a&1)+1) : visual.variant;
+            if (!snap.presentation.sequence) snap.presentation.sequence = 1;
+        }
+        if (type == EPetalType::Sponge) snap.runtime_value = std::max(0.f, visual.damage);
+        if (type == EPetalType::Root || type == EPetalType::Totem) snap.runtime_value = static_cast<float>(visual.counter);
+        if (type == EPetalType::Laser) { snap.runtime_value = visual.length; snap.presentation.action = EEntityAnimation::Attack; }
+        if (type == EPetalType::ElectricWeb || type == EPetalType::Monstera) snap.radius = visual.radius;
+    }
+    if (petal) return;
     if (const auto* trap = dynamic_cast<const CTrapProjectile*>(&entity))
     {
         snap.rarity = static_cast<uint8_t>(trap->NetworkRarity());
@@ -783,33 +789,43 @@ ServerEntitySnap CSnapshotService::BuildEntitySnap(const CEntity& entity, const 
                 snap.runtime_value = static_cast<float>(expansion->MountSlot());
         }
     }
+}
+}
 
+ServerEntitySnap CSnapshotService::BuildEntitySnap(const CEntity& entity, const CEntity& owner) const
+{
+    ServerEntitySnap snap;
+    snap.entity_id = static_cast<net_entity_id>(entity.Id());
+    snap.generation = entity.Generation();
+    snap.entity_type = entity.GetNetworkType();
+    const auto* mob = entity.IsEntityType(EEntityType::Mob) ? dynamic_cast<const CMobBase*>(&entity) : nullptr;
+    const auto& detachment = entity.Detachment();
+    if ((entity.GameWorld() && entity.GameWorld()->PallidEnabled()) || entity.Plane() != EWorldPlane::Material ||
+        (mob && mob->GetMobType() == EMobType::Ghost) ||
+        detachment.value > 0.f || detachment.lock_remaining > 0.f ||
+        static_cast<std::uint8_t>(detachment.phase) != 0)
+        snap.pallid = SEntityPallidSnap{static_cast<std::uint8_t>(entity.Plane()),
+            static_cast<std::uint8_t>(detachment.phase), PackPercent(detachment.value), 0};
+    snap.team = static_cast<uint8_t>(std::clamp(entity.Team(), 0, static_cast<int>(UINT8_MAX)));
+    snap.pos = entity.Pos();
+    snap.radius = entity.Radius();
+    snap.hp_percent = GetHealthPercent(entity);
+    snap.angle = PackAngle(entity.FacingAngle());
+    snap.presentation = entity.Presentation();
     if (&entity == &owner) snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Owner);
     if (entity.IsDead()) snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Dead);
 
-    if (const auto* attackable = dynamic_cast<const IAttackableMob*>(&entity))
+    if (mob)
+        PopulateMobSnapshot(snap, *mob, owner);
+    else if (entity.IsEntityType(EEntityType::Projectile))
+        PopulateProjectileSnapshot(snap, entity);
+    else if (entity.IsEntityType(EEntityType::Drop))
     {
-        if (attackable->IsAttacking()) snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Attacking);
-        if (attackable->IsDefending()) snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Defending);
-    }
-    if (const auto* skill_caster = dynamic_cast<const ISkillCasterMob*>(&entity))
-        snap.flags |= PackServerEntitySkillWindup(skill_caster->GetWindupSkillId());
-
-    if (const auto* flower = dynamic_cast<const CFlower*>(&entity))
-    {
-        const SFlowerStats* stats = flower->GetFinalStats();
-        if (stats && stats->max_health > 0.f)
-            snap.shield_percent = std::clamp(flower->GetShield() / stats->max_health, 0.f, 1.f);
-        if (&entity == &owner)
-        {
-            snap.mana = std::max(0.f, flower->Mana());
-            snap.max_mana = std::max(0.f, flower->GetMaxMana());
-        }
-        if (HasAvailablePetal(*flower, EPetalType::Antennae))
-            snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Antennae);
-    }
-    if (const auto* drop = dynamic_cast<const CDrop*>(&entity))
-    {
+        const auto* drop = dynamic_cast<const CDrop*>(&entity);
+        if (!drop) return snap;
+        snap.rarity = static_cast<uint8_t>(drop->NetworkRarity());
+        // 掉落物没有阵营语义，复用 team 字节携带花瓣子类型。
+        snap.team = static_cast<uint8_t>(drop->GetType());
         // 堆叠数用于客户端显示与背包一致的数量角标。
         if (drop->GetStackNum() > 1)
         {
@@ -819,33 +835,18 @@ ServerEntitySnap CSnapshotService::BuildEntitySnap(const CEntity& entity, const 
             snap.states.push_back(state_snap);
         }
     }
-    if (const auto* mob = dynamic_cast<const CMobBase*>(&entity))
+    else if (entity.GetNetworkType() == server_chain_entity_type)
     {
-        if (mob->IsInShortcut()) snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Shortcut);
-        const auto& states = mob->GetStates();
-        snap.states.reserve(states.size());
-        for (const auto& state : states)
+        if (const auto* chain = dynamic_cast<const CChainEntity*>(&entity))
         {
-            if (!state || !IsKnownStateType(state->GetType())) continue;
-            SEntityStateSnap state_snap{
-                state->GetType(),
-                static_cast<uint8_t>(std::clamp(static_cast<int>(state->m_rarity), 0,
-                                                static_cast<int>(UINT8_MAX))),
-            };
-            if (const auto* ban_slot = dynamic_cast<const CBanSlotState*>(state.get()))
-                state_snap.value = static_cast<uint8_t>(
-                    std::clamp(ban_slot->GetSlotIndex(), 0, static_cast<int>(UINT8_MAX)));
-            else if (const auto* hallucinogenic = dynamic_cast<const CHallucinogenicState*>(state.get()))
-                state_snap.value = static_cast<uint8_t>(
-                    std::clamp(hallucinogenic->GetParameterCount(), 0, static_cast<int>(UINT8_MAX)));
-            snap.states.push_back(state_snap);
+            snap.name = chain->SnapshotName();
+            if (chain->IsPallidNetworkEdge()) snap.runtime_value = chain->NetworkWidth();
         }
-
-        if (dynamic_cast<const CSummonedMeleeController*>(mob->GetController()))
-            snap.flags |= static_cast<uint16_t>(ServerEntityFlag::Summoned);
-        if (const auto* pickup = mob->GetPickupController();
-            pickup && pickup->GetCarried(mob))
-            snap.flags |= static_cast<uint16_t>(ServerEntityFlag::CarryingLeafPiece);
+    }
+    else if (entity.GetNetworkType() == server_blood_sacrifice_entity_type)
+    {
+        if (const auto* ritual = dynamic_cast<const CBloodSacrificeRitual*>(&entity))
+            snap.rarity = static_cast<uint8_t>(ritual->NetworkRarity());
     }
     return snap;
 }
@@ -853,8 +854,6 @@ ServerEntitySnap CSnapshotService::BuildEntitySnap(const CEntity& entity, const 
 ServerEntitySnap BuildObserverSnapshot(const CSnapshotService& service,const CEntity& entity)
 {
     auto snap=service.BuildEntitySnap(entity,entity);
-    if(const auto* flower=dynamic_cast<const CFlower*>(&entity))
-        snap.primary_slots=CSnapshotService::BuildPrimarySlots(*flower);
     PopulateOwnerPetalRuntime(entity,snap);
     snap.flags&=~static_cast<std::uint16_t>(ServerEntityFlag::Owner);
     return snap;

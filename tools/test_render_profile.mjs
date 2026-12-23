@@ -273,6 +273,25 @@ for (const profile of [phone, lowMemory, getRenderProfile({ navigator: desktop }
   assert.equal(budget.setLimit(profile.rasterBudgetBytes), true);
 }
 const lru = new RasterBudget(100), released = [];
+{
+  const busy = new RasterBudget(64);
+  busy.beginFrame(1);
+  busy.store("base", 64, () => {});
+  busy.touch("base");
+  busy.transfer("base", "sprite", () => {});
+  let scans = 0;
+  const entries = busy.entries[Symbol.iterator].bind(busy.entries);
+  busy.entries[Symbol.iterator] = () => { scans++; return entries(); };
+  for (let i = 0; i < 1000; ++i) assert.equal(busy.makeRoom(1), false);
+  assert.equal(scans, 0, "a fully pinned cache rejects requests without traversing it");
+  busy.remove("sprite");
+  busy.store("new", 64, () => {});
+  assert.equal(busy.makeRoom(1), true, "removing a transferred pin releases the slot");
+  busy.store("next", 64, () => {});
+  busy.touch("next");
+  busy.beginFrame(2);
+  assert.equal(busy.makeRoom(1), true, "a new frame makes the previous pins evictable");
+}
 for (const key of ["a", "b", "c"]) lru.store(key, 30, () => released.push(key));
 lru.beginFrame(1); lru.touch("a", false);
 lru.setLimit(60);

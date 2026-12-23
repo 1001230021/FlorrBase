@@ -230,7 +230,7 @@ bool RestorePlayers(CServer& server, const json_t* data, std::uint32_t version, 
                 return false;
             }
 
-            sf::TcpSocket socket;
+            tcp::TcpSocket socket;
             auto player = std::make_unique<CPlayer>(std::move(socket), player_id, reader.String("name", account_name));
             if (reader.Has("session_generation") && !player->RestoreSessionGeneration(reader.UInt64("session_generation")))
             { error = "Invalid player session generation"; return false; }

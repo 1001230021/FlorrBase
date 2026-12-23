@@ -1,5 +1,5 @@
 #pragma once
-#include <SFML/Network/TcpSocket.hpp>
+#include "Server/Transport/tcp.h"
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -17,7 +17,7 @@ class CDevDebugService
     explicit CDevDebugService(CServer& server);
     ~CDevDebugService();
     std::string IssueTicket(const CPlayer& authorizer);
-    void Accept(sf::TcpSocket&& socket, std::string remote, std::vector<std::uint8_t> received);
+    void Accept(tcp::TcpSocket&& socket, std::string remote, std::vector<std::uint8_t> received);
     void Tick(float dt);
     void Reset();
     void BroadcastTerrain(CGameWorld& world, std::uint8_t layer, std::uint16_t row, std::uint16_t col, std::uint32_t gid);

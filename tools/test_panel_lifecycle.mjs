@@ -21,9 +21,9 @@ try {
     let nextFrame = 0;
     window.requestAnimationFrame = callback => { const id = ++nextFrame; frames.set(id, callback); return id; };
     window.cancelAnimationFrame = id => frames.delete(id);
-    window.flushUiFrames = () => {
+    window.flushUiFrames = (now = performance.now()) => {
       const due = [...frames.values()]; frames.clear();
-      for (const callback of due) if (callback.name !== 'tick') callback(performance.now());
+      for (const callback of due) if (callback.name !== 'tick') callback(now);
     };
     window.WebSocket=class extends EventTarget {
       static OPEN=1; constructor(){super();this.readyState=3;} send(){} close(){}
@@ -173,6 +173,30 @@ try {
   assert(lowFpsX < sliding.entering.x, 'low FPS distributes travel over more frames');
   // A console search is a child view. Escape returns to the console first.
   await page.evaluate(() => window.panelLifecycle.ui.consoleUi.toggle(true));
+  await page.locator('#consoleInput').focus();
+  await page.keyboard.type('cl');
+  const choices = [];
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('Tab');
+    choices.push(await page.inputValue('#consoleInput'));
+  }
+  assert.equal(new Set(choices).size, choices.length);
+  for (let i = choices.length - 2; i >= 0; i--) {
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.inputValue('#consoleInput'), choices[i]);
+  }
+  const repaints = await page.evaluate(() => {
+    const ctx = document.querySelector('.console-canvas').getContext('2d');
+    const original = ctx.clearRect;
+    let count = 0;
+    ctx.clearRect = function(...args) { count++; original.apply(this, args); };
+    try {
+      const start = performance.now();
+      for (let i = 0; i < 120; ++i) window.flushUiFrames(start + i * 8);
+      return count;
+    } finally { ctx.clearRect = original; }
+  });
+  assert(repaints > 0 && repaints <= 3, 'idle console only repaints on open and caret blink');
   await page.keyboard.press('Control+f');
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => window.panelLifecycle.state.consoleOpen), true);

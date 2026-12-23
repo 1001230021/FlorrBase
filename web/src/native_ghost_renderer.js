@@ -24,26 +24,33 @@ function centeredNoise(seed,time) {
 }
 const topologies = new Map();
 
-function vertexHierarchy(seed) {
-  if (topologies.has(seed)) return topologies.get(seed);
-  const vertices = Array.from({ length: 7 }, (_, id) => ({ id, angle: id * TAU / 7, parent: -1 }));
-  const order = [...vertices];
-  for (let id = 7; id < 48; id++) {
+function makeVertex(seed, id, angle) {
+  return { id, angle, weight: 1 + .08 * hash(seed + id * 11.7),
+    phase: id * .61803398875 + (hash(seed * .137 + id * 9.2) + 1) * .25 };
+}
+
+function vertexHierarchy(seed, count) {
+  let order = topologies.get(seed);
+  if (!order) {
+    order = Array.from({ length: 7 }, (_, id) => makeVertex(seed, id, id * TAU / 7));
+    topologies.set(seed, order);
+    if (topologies.size > 256) topologies.delete(topologies.keys().next().value);
+  }
+  // New vertices only subdivide existing edges. Keep the angular order and
+  // extend it lazily as the current level requires more detail.
+  for (let id = order.length; id < count; id++) {
     let selected = 0, bestScore = -Infinity;
     for (let i = 0; i < order.length; i++) {
       const gap = (order[(i + 1) % order.length].angle - order[i].angle + TAU) % TAU;
-      const score = gap * (1 + .08 * hash(seed + order[i].id * 11.7));
+      const score = gap * order[i].weight;
       if (score > bestScore) { bestScore = score; selected = i; }
     }
     const parent = order[selected];
     const gap = (order[(selected + 1) % order.length].angle - parent.angle + TAU) % TAU;
-    const vertex = { id, angle: parent.angle + gap * .5, parent: parent.id };
-    vertices.push(vertex);
+    const vertex = makeVertex(seed, id, parent.angle + gap * .5);
     order.splice(selected + 1, 0, vertex);
   }
-  topologies.set(seed, vertices);
-  if (topologies.size > 256) topologies.delete(topologies.keys().next().value);
-  return vertices;
+  return order;
 }
 
 export function detachmentGeometry(worldRadius = 36, time = 0, seed = 0, value = GHOST_DETACHMENT_VALUE) {
@@ -63,21 +70,23 @@ export function detachmentGeometry(worldRadius = 36, time = 0, seed = 0, value =
   const amplitude = Math.pow(approach, 1.5) + 1.25 * collapse;
   const baseRadius = 1 + .018 * smooth(Math.min(1, approach * 8)) * (1 - approach) - .055 * collapse;
   const noiseTime = time * (1 + .6 * collapse);
-  const hierarchy = vertexHierarchy(seed);
-  const points = hierarchy.slice(0, count).map(({ id: i, angle: sourceAngle }) => {
+  const hierarchy = vertexHierarchy(seed, count);
+  const points = [];
+  for (const { id: i, angle: sourceAngle, phase } of hierarchy) {
+    if (i >= count) continue;
     const angle = sourceAngle + time * GHOST_ROTATION_SPEED;
-    const phase = i * .61803398875 + (hash(seed * .137 + i * 9.2) + 1) * .25;
     const deviation = centeredNoise(seed * .17 + i * 7.31, noiseTime * .7 + phase) * .15 +
       centeredNoise(seed * .23 + i * 3.71, noiseTime * 1.6 + phase * 1.37) * .025;
     const radius = baseRadius + amplitude * deviation;
-    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, id: i };
-  });
-  if (count > fullSides) {
-    const child = points[fullSides], parent = points[hierarchy[fullSides].parent];
-    child.x = parent.x + (child.x - parent.x) * split;
-    child.y = parent.y + (child.y - parent.y) * split;
+    const point = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, id: i };
+    if (i === fullSides) {
+      // In the active prefix the newest vertex immediately follows its parent.
+      const parent = points[points.length - 1];
+      point.x = parent.x + (point.x - parent.x) * split;
+      point.y = parent.y + (point.y - parent.y) * split;
+    }
+    points.push(point);
   }
-  points.sort((a, b) => hierarchy[a.id].angle - hierarchy[b.id].angle);
   return { count, points, baseCount: Math.round(baseSides), desiredSides };
 }
 

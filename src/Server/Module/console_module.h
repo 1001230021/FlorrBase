@@ -1,21 +1,20 @@
 #pragma once
 #include "../../Engine/console.h"
 #include "module.h"
-#include <string>
+#include <memory>
 
 class IConsoleModule : public IModule
 {
   public:
-    explicit IConsoleModule(CConsole& console) : m_console(console) {}
-
+    explicit IConsoleModule(CConsole& console);
+    ~IConsoleModule() override;
     bool Init() override;
     void Tick(float dt) override;
     void ShutDown() override;
     CConsole& GetConsole() { return m_console; }
 
   private:
-    bool TryReadLine(std::string& line);
-
+    struct Terminal;
     CConsole& m_console;
-    std::string m_pending_line;
+    std::unique_ptr<Terminal> m_terminal;
 };

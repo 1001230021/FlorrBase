@@ -92,7 +92,7 @@ TEST(CommittedArrivalMayRemoveTheEntityWithoutReturningADanglingPointer)
     CGameWorld source("data/maps/test.tmj", 115), target("data/maps/test.tmj", 116);
     source.SetController(nullptr); target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "enter-hook-transfer");
+    CPlayer player(tcp::TcpSocket{}, 1, "enter-hook-transfer");
     player.Authenticate("enter-hook-transfer");
     auto controller = std::make_unique<SMutatingMembershipController>();
     controller->on_enter = [](CGameWorld& world, CPlayer& entering) {
@@ -134,7 +134,7 @@ TEST(SnapshotBatchesShareAnImmutablePassAndReleaseCachedPointers)
     Session();
     CGameWorld world("data/maps/test.tmj", 117);
     world.SetController(nullptr); world.ClearEntitiesForRestore();
-    CPlayer first(sf::TcpSocket{}, 1, "snapshot-batch-first"), second(sf::TcpSocket{}, 2, "snapshot-batch-second");
+    CPlayer first(tcp::TcpSocket{}, 1, "snapshot-batch-first"), second(tcp::TcpSocket{}, 2, "snapshot-batch-second");
     first.Authenticate("snapshot-batch-first"); second.Authenticate("snapshot-batch-second");
     auto* first_mob = Spawn(world, EMobType::Bee);
     auto* second_mob = Spawn(world, EMobType::Bee);
@@ -202,7 +202,7 @@ TEST(SnapshotsKeepDeadPlayerFlowersVisibleUntilRemoval)
     Session();
     CGameWorld world("data/maps/test.tmj", 118);
     world.SetController(nullptr); world.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "dead-owner-snapshot");
+    CPlayer player(tcp::TcpSocket{}, 1, "dead-owner-snapshot");
     player.Authenticate("dead-owner-snapshot");
     auto* owner = dynamic_cast<CPlayerFlower*>(Spawn(world, EMobType::PlayerFlower));
     auto* other = dynamic_cast<CPlayerFlower*>(Spawn(world, EMobType::PlayerFlower));

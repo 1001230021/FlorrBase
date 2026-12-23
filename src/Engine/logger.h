@@ -49,7 +49,12 @@ class CLogger
 
     void Log(ELogPriority priority, const std::string& msg)
     {
-        std::cout << FormatLine(m_sender, priority, msg) << std::endl;
+        const auto formatted = FormatLine(m_sender, priority, msg);
+        {
+            std::lock_guard lock(OutputMutex());
+            if (!Prompt().empty()) std::cout << "\r\033[2K";
+            std::cout << formatted << '\n' << Prompt() << std::flush;
+        }
         // 锁内复制订阅，锁外调用，允许回调再次记录日志并避免与订阅修改互锁。
         std::vector<sink_entry> sinks;
         {
@@ -60,6 +65,16 @@ class CLogger
         {
             sink(m_sender, priority, msg);
         }
+    }
+
+    // Only the interactive terminal installs a prompt. Worker logs redraw it atomically.
+    static void UpdatePrompt(std::string prompt, bool submit = false)
+    {
+        std::lock_guard lock(OutputMutex());
+        if (submit) std::cout << '\n';
+        else std::cout << "\r\033[2K";
+        Prompt() = std::move(prompt);
+        std::cout << Prompt() << std::flush;
     }
 
     static std::string FormatLine(const std::string& sender, ELogPriority priority, const std::string& msg)
@@ -128,6 +143,16 @@ class CLogger
     int m_fatal_msg = 0;
 
   private:
+    static std::mutex& OutputMutex()
+    {
+        static std::mutex mutex;
+        return mutex;
+    }
+    static std::string& Prompt()
+    {
+        static std::string prompt;
+        return prompt;
+    }
     static std::mutex& SinkMutex()
     {
         static std::mutex mutex;

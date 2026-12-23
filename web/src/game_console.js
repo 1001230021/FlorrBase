@@ -2,9 +2,9 @@ import { clientCommandNames, findClientCommandSpec } from "./client_commands_spe
 
 const FONT_FAMILY = '"Cascadia Mono", "Consolas", monospace';
 const FONT_SIZE = 13;
-const LINE_HEIGHT = FONT_SIZE + 4;
-const STATUS_HEIGHT = 20;
-const PADDING = 10;
+const LINE_HEIGHT = FONT_SIZE + 6;
+const STATUS_HEIGHT = 30;
+const PADDING = 14;
 const INPUT_GAP = 8;
 const MIN_INPUT_HEIGHT = 26;
 const PROMPT_GAP = 6;
@@ -13,17 +13,18 @@ const MAX_WRAP_LINES = 24;
 const MAX_HISTORY = 128;
 
 const CONSOLE_COLORS = Object.freeze({
-  default: "#c9c9c9",
-  command: "#7fb0ff",
-  error: "#ff6b57",
+  default: "#e2ebe7",
+  command: "#88ddff",
+  error: "#ff897d",
+  accent: "#85ebbf",
   warning: "#ffb454",
-  muted: "#8f95a3",
+  muted: "#afc4bf",
 });
 
 const SEARCH_HIGHLIGHT = "rgba(255, 45, 45, 0.35)";
 const SEARCH_SELECTED = "rgba(255, 230, 60, 0.45)";
 const SELECTION_COLOR = "rgba(255, 255, 255, 0.18)";
-const SUGGESTION_SELECTED_BG = "rgba(0, 0, 0, 0.85)";
+const SUGGESTION_SELECTED_BG = "#305d50";
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -117,6 +118,10 @@ export function createGameConsole({
   let open = false;
   let rafId = 0;
   let dirty = true;
+  let lastCaretVisible = false;
+  let lastSelectionStart = -1;
+  let lastSelectionEnd = -1;
+  canvas.addEventListener("contextrestored", () => { dirty = true; });
   let lastFrameTime = performance.now();
 
   const backlog = [];
@@ -311,14 +316,15 @@ export function createGameConsole({
   }
 
 
-  function updateCompletion(resetChosen = true) {
+  function updateCompletion() {
     const value = input.value;
     const cursor = input.selectionStart ?? value.length;
     // 输入未变时复用候选，避免轮换过程中重排。
     if (completion && completionSnapshotValue === value && completionSnapshotCursor === cursor)
       return;
     completion = null;
-    if (resetChosen) completionIndex = -1;
+    completionIndex = -1;
+    completionOffset = completionTarget = 0;
     if (searching) return;
     completionSnapshotValue = value;
     completionSnapshotCursor = cursor;
@@ -359,7 +365,7 @@ export function createGameConsole({
       selectNextSearchMatch(direction);
       return;
     }
-    updateCompletion(false);
+    updateCompletion();
     if (!completion || completion.kind === "help" || completion.candidates.length === 0)
       return;
 
@@ -372,7 +378,10 @@ export function createGameConsole({
     input.value = value.slice(0, start) + candidate + value.slice(end);
     const cursorPos = start + candidate.length;
     input.setSelectionRange(cursorPos, cursorPos);
-    updateCompletion(false);
+    // Keep the original ranking while Tab cycles through different word lengths.
+    completion.range.end = cursorPos;
+    completionSnapshotValue = input.value;
+    completionSnapshotCursor = cursorPos;
     dirty = true;
   }
 
@@ -760,7 +769,7 @@ function backlogCapacity() {
     );
   }
 
-  function render(now) {
+  function render(now, scrolling) {
     const cssWidth = canvas.clientWidth || 1;
     const cssHeight = canvas.clientHeight || 1;
     const scale = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
@@ -771,7 +780,14 @@ function backlogCapacity() {
       canvas.width = Math.round(cssWidth * scale);
       canvas.height = Math.round(cssHeight * scale);
       wrapDirty = true;
+      dirty = true;
     }
+    const caretVisible = document.activeElement === input && Math.floor(now / 530) % 2 === 0;
+    if (!dirty && !wrapDirty && !scrolling && caretVisible === lastCaretVisible &&
+        lastSelectionStart === input.selectionStart && lastSelectionEnd === input.selectionEnd) return;
+    lastCaretVisible = caretVisible;
+    lastSelectionStart = input.selectionStart;
+    lastSelectionEnd = input.selectionEnd;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, cssWidth, cssHeight);
     ctx.textBaseline = "alphabetic";
@@ -785,12 +801,26 @@ function backlogCapacity() {
     const inputTop = cssHeight - PADDING - inputHeight;
     const backlogBottom = inputTop - INPUT_GAP - suggestionReservedHeight();
 
-    setFont(FONT_SIZE - 2);
-    ctx.fillStyle = CONSOLE_COLORS.muted;
-    ctx.fillText(statusText(), PADDING, STATUS_HEIGHT - 6);
-    if (version) {
+    ctx.fillStyle = "#ffffff0a";
+    ctx.fillRect(0, 0, cssWidth, STATUS_HEIGHT);
+    setFont(12);
+    const status = statusText();
+    const available = cssWidth - 2 * PADDING;
+    const branded = available > measure(status) + 122;
+    const left = PADDING + (branded ? 108 : 0);
+    if (branded) {
+      ctx.fillStyle = CONSOLE_COLORS.default;
+      ctx.fillText("FBT CONSOLE", PADDING, 19);
+    }
+    ctx.fillStyle = scrollUp ? CONSOLE_COLORS.warning : CONSOLE_COLORS.accent;
+    ctx.beginPath();
+    ctx.arc(left + 3, 15, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText(status, left + 14, 19, Math.max(1, cssWidth - left - 14 - PADDING));
+    if (version && left + measure(status) + measure(version) + 36 < cssWidth - PADDING) {
+      ctx.fillStyle = CONSOLE_COLORS.muted;
       ctx.textAlign = "right";
-      ctx.fillText(version, cssWidth - PADDING, STATUS_HEIGHT - 6);
+      ctx.fillText(version, cssWidth - PADDING, 19);
       ctx.textAlign = "left";
     }
     setFont();
@@ -831,6 +861,10 @@ function backlogCapacity() {
         }
       }
 
+      if (entry.color === CONSOLE_COLORS.error || entry.color === CONSOLE_COLORS.warning) {
+        ctx.fillStyle = entry.color;
+        ctx.fillRect(4, y - FONT_SIZE, 3, FONT_SIZE + 2);
+      }
       ctx.fillStyle = entry.color;
       ctx.fillText(segment.text, PADDING, y);
     }
@@ -862,7 +896,7 @@ function backlogCapacity() {
       renderSuggestions(suggestionBase, inputTop);
     }
 
-    renderInput(inputTop, now);
+    renderInput(inputTop, caretVisible);
     dirty = false;
   }
 
@@ -901,13 +935,23 @@ function backlogCapacity() {
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, canvas.clientWidth, inputTop);
+    const viewportWidth = canvas.clientWidth;
+    ctx.rect(0, 0, viewportWidth, inputTop);
     ctx.clip();
 
     let x = PADDING - completionOffset;
     for (let i = 0; i < completion.candidates.length; i += 1) {
+      if (x >= viewportWidth && i > completionIndex) break;
       const candidate = completion.candidates[i];
       const width = measure(candidate) + 4;
+      if (i === completionIndex) {
+        const left = x + completionOffset - PADDING;
+        const right = left + width - Math.max(0, viewportWidth - 2 * PADDING);
+        completionTarget = clamp(completionTarget, Math.min(left, Math.max(0, right)), left);
+      } else if (x < 2 || x + width > viewportWidth - 4) {
+        x += width + SUGGESTION_GAP;
+        continue;
+      }
       if (i === completionIndex) {
         ctx.fillStyle = SUGGESTION_SELECTED_BG;
         roundRect(ctx, x - 2, yBase - 2, width, FONT_SIZE + 4, 2);
@@ -937,31 +981,20 @@ function backlogCapacity() {
       x += width + SUGGESTION_GAP;
     }
 
-    if (completionIndex >= 0 && completionIndex < completion.candidates.length) {
-      let selectedX = PADDING - completionTarget;
-      for (let i = 0; i < completionIndex; i += 1) {
-        selectedX += measure(completion.candidates[i]) + 4 + SUGGESTION_GAP;
-      }
-      const selectedWidth = measure(completion.candidates[completionIndex]) + 4;
-      if (selectedX < PADDING) {
-        completionTarget += selectedX - PADDING - canvas.clientWidth * 0.25;
-      } else if (selectedX + selectedWidth > canvas.clientWidth - PADDING) {
-        completionTarget +=
-          selectedX + selectedWidth - (canvas.clientWidth - PADDING) +
-          canvas.clientWidth * 0.25;
-      }
-    }
     ctx.restore();
   }
 
-  function renderInput(inputTop, now) {
+  function renderInput(inputTop, caretVisible) {
     const prompt = promptText();
     const promptWidth = measure(prompt);
     const segments = inputSegments();
     const textY = inputTop + FONT_SIZE + 3;
     const caret = inputCaretPosition();
 
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#0c171bdd";
+    roundRect(ctx, 6, inputTop - 4, Math.max(1, canvas.clientWidth - 12), canvas.clientHeight - inputTop - 2, 5);
+    ctx.fill();
+    ctx.fillStyle = CONSOLE_COLORS.accent;
     ctx.fillText(prompt, PADDING, textY);
 
     const selectionRange = inputSelectionXRange();
@@ -996,8 +1029,7 @@ function backlogCapacity() {
       acc = segmentEnd;
     }
 
-    const blink = Math.floor(now / 530) % 2 === 0;
-    if (blink && document.activeElement === input) {
+    if (caretVisible) {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(
         PADDING + promptWidth + caret.x,
@@ -1024,8 +1056,9 @@ function backlogCapacity() {
     rafId = requestAnimationFrame(loop);
     const dt = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
-    completionOffset += (completionTarget - completionOffset) * Math.min(1, dt * 14);
-    render(now);
+    const delta = completionTarget - completionOffset;
+    completionOffset = Math.abs(delta) < .25 ? completionTarget : completionOffset + delta * Math.min(1, dt * 14);
+    render(now, delta !== 0);
   }
 
   function setOpen(value) {

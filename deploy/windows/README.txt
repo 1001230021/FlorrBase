@@ -7,7 +7,7 @@ Quick start:
 4. Open http://SERVER_IP:8080.
 
 Build a self-contained ZIP:
-powershell -ExecutionPolicy Bypass -File deploy/windows/package_zip.ps1 -Configuration Release -SfmlRoot C:\SDK\SFML -MySqlRoot C:\SDK\mysql -BundleMySqlServer
+powershell -ExecutionPolicy Bypass -File deploy/windows/package_zip.ps1 -Configuration Release -MySqlRoot C:\SDK\mysql -BundleMySqlServer
 Use -BuildDirectory <path> for an isolated build output. Both server and launcher must be built first.
 Node.js is discovered locally; its version-specific license is read from the build directory or downloaded from the Node.js repository.
 

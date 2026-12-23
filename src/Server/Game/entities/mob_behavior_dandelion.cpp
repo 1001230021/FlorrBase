@@ -1,5 +1,6 @@
 #include "mob_behavior_internal.h"
 #include "../gameworld.h"
+#include "../../../Shared/circle_contact.h"
 
 namespace mob_behavior_detail
 {
@@ -91,7 +92,7 @@ void CDandelionMob::OnTickActions(float dt)
 void CDandelionMob::OnTickMotion(float dt)
 {
     CAttackableBasicMob::OnTickMotion(dt);
-    m_vel *= game_config::mob_stop_damping;
+    m_vel *= florrbt::VelocityRetention(game_config::mob_stop_damping, dt);
     if (LengthSq(m_vel) <= game_config::mob_stop_velocity_epsilon) m_vel = { 0.f, 0.f };
 }
 

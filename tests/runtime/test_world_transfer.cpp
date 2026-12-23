@@ -25,7 +25,7 @@ TEST(TransferPreflightFailureHasNoDepartureEffectsOrReservedIds)
     source.SetController(std::make_unique<SDestructiveLeaveController>(&leave_calls));
     target.SetController(std::make_unique<SRejectArrivalController>());
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "leave-hook");
+    CPlayer player(tcp::TcpSocket{}, 1, "leave-hook");
     player.Authenticate("leave-hook");
     auto* original = Spawn(source, EMobType::Bee); player.SetOwnedEntity(original);
     const auto result = source.TransferPlayerEntityToWorld(player, target, florrbt::Vector2f{500.f, 500.f});
@@ -76,7 +76,7 @@ TEST(LeavingPvpRestoresThePlayerFlowerCooperativeTeam)
     source.SetController(CreateWorldController(world_controller_keys::pvp));
     target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "pvp-transfer");
+    CPlayer player(tcp::TcpSocket{}, 1, "pvp-transfer");
     player.Authenticate("pvp-transfer");
     auto* flower = Spawn(source, EMobType::PlayerFlower);
     player.SetOwnedEntity(flower);
@@ -93,7 +93,7 @@ TEST(DandelionTransferPreservesRemainingAmmoAndDoesNotRefillSpentAmmo)
     CGameWorld source("data/maps/test.tmj", 109), target("data/maps/test.tmj", 110);
     source.SetController(nullptr); target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "dandelion-transfer"); player.Authenticate("dandelion-transfer");
+    CPlayer player(tcp::TcpSocket{}, 1, "dandelion-transfer"); player.Authenticate("dandelion-transfer");
     auto* dandelion = Spawn(source, EMobType::Dandelion); player.SetOwnedEntity(dandelion);
     dandelion->Tick(0.f);
     std::vector<CDandelionMissile*> missiles;
@@ -127,7 +127,7 @@ TEST(DandelionTransferredBeforeAmmoSpawnInitializesOnlyInDestination)
     CGameWorld source("data/maps/test.tmj", 111), target("data/maps/test.tmj", 112);
     source.SetController(nullptr); target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "dandelion-unloaded-transfer");
+    CPlayer player(tcp::TcpSocket{}, 1, "dandelion-unloaded-transfer");
     player.Authenticate("dandelion-unloaded-transfer");
     auto* dandelion = Spawn(source, EMobType::Dandelion);
     player.SetOwnedEntity(dandelion);

@@ -7,11 +7,44 @@ import { beginEntityAppearance, beginEntityExit, resumeEntityAppearance, stepEnt
 import { getSpritePhase, getLimbMotionAmount, clearSpriteMotion, resetSpriteMotion } from "../web/src/sprite_motion.js";
 import { getMobFrameLayout } from "../web/src/render_primitives.js";
 import { clientRuntimeConfig } from "../web/src/client_config.js";
+import { MOB_IDS } from "../web/src/generated_ids.js";
+import { syncEntityRenderToSnapshot } from "../web/src/snapshot_pose.js";
 
 const near = (a, b, tolerance = 1e-6) => assert.ok(Math.abs(a - b) <= tolerance, `${a} != ${b}`);
 const snapshot = Object.freeze({ entityId: 10, radius: 20, hpPercent: 1, pos: Object.freeze({ x: 5, y: 6 }) });
 const entity = () => ({ snapshot, renderPos: { ...snapshot.pos }, dying: false, motionBlend: 0,
   snapshotAt: 1, snapshotVelocity: { x: 45, y: 0 } });
+
+// Reference samples from func612 at radius 35. Includes angle wrap, in-place turns and a paused frame.
+const gaitSamples = [
+  [0, 0, 3.13, 16, 0, 0],
+  [3, 4, -3.13, 16, .121129401, 7.752281666],
+  [3, 4, 0, 16, .604966998, 46.470169544],
+  [3, 4, 0, 16, .370473266, 70.180458546],
+  [3, 4, 0, 50, .080022223, 86.184902668],
+  [3, 4, 0, 0, .080022223, 86.184902668],
+  [10, -9, 1, 9, .456215352, 102.608654499],
+  [10, -9, 1, 120, .011530786, 108.143431664],
+];
+for (const sid of ["spider", "hel_spider", "mecha_spider", "scorpion", "mantis", "leafbug", "golden_leafbug", "silverfish"]) {
+  const mob = entity();
+  assert.ok(Number.isInteger(MOB_IDS[sid]));
+  for (const [x, y, angle, ms, speed, phase] of gaitSamples) {
+    mob.renderPos = Object.freeze({ x, y });
+    mob.snapshot = Object.freeze({ ...snapshot, entityType: MOB_IDS[sid], radius: 35, angle });
+    stepEntityGait(mob, ms / 1000, 0);
+    near(mob.gait.speed, speed);
+    near(mob.gait.phase, phase, 2e-5);
+    near(mob.gait.legPhase, phase * .015 + (sid === "mantis" ? 2 : 0));
+    assert.deepEqual(mob.renderPos, { x, y });
+  }
+  for (let i = 0; i < 120; i++) stepEntityGait(mob, .016, 0);
+  assert.equal(mob.gait.speed, 0);
+  mob.renderPos = { x: 10000, y: 4000 };
+  syncEntityRenderToSnapshot(mob, mob.snapshot);
+  stepEntityGait(mob, .016, 0);
+  assert.equal(mob.gait.phase, 0);
+}
 
 for (const fps of [30, 60, 120]) {
   const card = entity();

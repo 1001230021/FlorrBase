@@ -18,20 +18,6 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
-find_package(SFML 3 COMPONENTS Graphics Network System QUIET)
-if(NOT SFML_FOUND)
-    message(STATUS "SFML not found or version < 3.0. Fetching from GitHub...")
-    include(FetchContent)
-    set(SFML_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
-    FetchContent_Declare(
-        SFML
-        GIT_REPOSITORY https://github.com/SFML/SFML.git
-        GIT_TAG        3.1.0
-        GIT_SHALLOW    TRUE
-    )
-    FetchContent_MakeAvailable(SFML)
-endif()
-
 add_subdirectory(externals/libtmj)
 add_subdirectory(externals/argon2)
 
@@ -45,7 +31,10 @@ list(REMOVE_ITEM SERVER_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/Server/main.cpp
 list(REMOVE_ITEM SERVER_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/Server/commands.cpp")
 add_library(${PROJECT_NAME}_ServerCore STATIC ${SERVER_SOURCES} ${SHARED_SOURCES})
 target_include_directories(${PROJECT_NAME}_ServerCore PUBLIC src)
-target_link_libraries(${PROJECT_NAME}_ServerCore PUBLIC SFML::Graphics SFML::Network SFML::System tmj argon2 CURL::libcurl)
+target_link_libraries(${PROJECT_NAME}_ServerCore PUBLIC tmj argon2 CURL::libcurl)
+if(WIN32)
+    target_link_libraries(${PROJECT_NAME}_ServerCore PUBLIC ws2_32 user32 gdi32)
+endif()
 option(FLORRBT_SERVER_PCH "Precompile stable standard headers for ServerCore" OFF)
 if(FLORRBT_SERVER_PCH)
     target_precompile_headers(${PROJECT_NAME}_ServerCore PRIVATE

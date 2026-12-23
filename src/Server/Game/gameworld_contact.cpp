@@ -579,8 +579,13 @@ void ResolveOverlappingEntityPair(CEntity* entity, CEntity* other, float dt, boo
                                   std::vector<std::pair<CMobBase*, CMobBase*>>* mob_contacts,
                                   bool allow_damage)
 {
-    auto* first_aggregate = dynamic_cast<CPallidAggregateMob*>(entity);
-    auto* second_aggregate = dynamic_cast<CPallidAggregateMob*>(other);
+    // Either side can donate detachment even when the other is a normal mob.
+    const auto aggregate = [](CEntity* candidate) {
+        return candidate && candidate->Detachment().phase == EDetachmentPhase::Aggregate
+            ? dynamic_cast<CPallidAggregateMob*>(candidate) : nullptr;
+    };
+    auto* first_aggregate = aggregate(entity);
+    auto* second_aggregate = aggregate(other);
     if (first_aggregate && second_aggregate && entity->GameWorld() &&
         entity->SharesPlane(*other) && entity->IsCollision(*other))
     {

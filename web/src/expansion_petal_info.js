@@ -93,6 +93,11 @@ export function addExpansionPetalInfo(type, rarity, {addRow,addNumber,addSeconds
   if (key === 'blood_stinger') { addNumber('Total damage', stats.damagePerCopy * stats.copies); addNumber('Self damage / copy', selfDamage); }
   if (key === 'lotus') { addRow('Collision', 'None'); addRow('Attack range', 'None'); addNumber('Poison resistance', 14*scale, '/s'); }
   if (key === 'bean') { addRow('Ally radius', '8 tiles'); addNumber('Damage while alone', 30*scale); }
+  if (key === 'champion_crown') {
+    const tiles = { [RARITY_IDS.super]: 3, [RARITY_IDS.eternal]: 4,
+      [RARITY_IDS.unique]: 5, [RARITY_IDS.primordial]: 6 }[rarity] ?? 2;
+    addRow('Ally radius', tiles + ' tiles');
+  }
   if (key === 'pearl') { addRow('Max travel', '1 tile'); addRow('Walls', 'Collides'); }
   if (['dice','clover','poker_chip'].includes(key)) addRow('Luck radius', '2 tiles (RNG only)');
   if (key === 'cutter') addNumber('Contact damage bonus',27*healScale);

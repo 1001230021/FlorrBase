@@ -9,7 +9,7 @@ TEST(CompoundTransferRollbackRestoresObjectsReferencesIndexesAndAllocators)
     source.SetController(nullptr); target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
     auto* root = Spawn(source, EMobType::FireflyLarva);
-    CPlayer player(sf::TcpSocket{}, 1, "rollback-compound"); player.Authenticate("rollback-compound");
+    CPlayer player(tcp::TcpSocket{}, 1, "rollback-compound"); player.Authenticate("rollback-compound");
     player.SetOwnedEntity(root); player.m_cp_stack.push_back({123, 1, 2});
     auto* assembly = dynamic_cast<IMultiSegmentRootMob*>(root);
     const auto refs = assembly->GetSegmentReferences();
@@ -82,7 +82,7 @@ TEST(HornetAttachedAmmoAndStateOwnersSurviveWorldTransfer)
     CGameWorld source("data/maps/test.tmj", 303), target("data/maps/test.tmj", 304);
     source.SetController(nullptr); target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "hornet-ammo"); player.Authenticate("hornet-ammo");
+    CPlayer player(tcp::TcpSocket{}, 1, "hornet-ammo"); player.Authenticate("hornet-ammo");
     auto* hornet = Spawn(source, EMobType::Hornet); player.SetOwnedEntity(hornet); hornet->Tick(0.f);
     CMissile* ammo = nullptr;
     source.ForEachEntity([&](CEntity* entity) { if (auto* missile = dynamic_cast<CMissile*>(entity); missile && missile->GetOwner() == hornet) ammo = missile; });
@@ -162,7 +162,7 @@ TEST(HotReloadCanReplaceMainWorldMapAndIdentityWithoutPinnedReferences)
     CHECK(fixture.server.GameContext()->MainWorld() == main);
     auto* player = fixture.server.GetNetworkModule()->FindPlayerById(1);
     CHECK(player && player->GetEntity() && player->GetEntity()->GameWorld() == main);
-    player->AttachSocket(sf::TcpSocket{});
+    player->AttachSocket(tcp::TcpSocket{});
     CHECK(fixture.server.GetNetworkModule()->QueueWelcome(*player));
 }
 
@@ -172,7 +172,7 @@ TEST(SameWorldCompoundTeleportRollsBackEveryPositionOnStagingFailure)
     CGameWorld world("data/maps/test.tmj", 305);
     world.SetController(nullptr); world.ClearEntitiesForRestore();
     auto* root = Spawn(world, EMobType::FireflyLarva);
-    CPlayer player(sf::TcpSocket{}, 1, "teleport-rollback"); player.Authenticate("teleport-rollback");
+    CPlayer player(tcp::TcpSocket{}, 1, "teleport-rollback"); player.Authenticate("teleport-rollback");
     player.SetOwnedEntity(root);
     const auto generation = world.NextEntityGeneration();
     std::vector<std::pair<CEntity*, florrbt::Vector2f>> positions;
@@ -197,7 +197,7 @@ TEST(WorldTransferCostSeparatesDependencyWorkFromCheckpointCopies)
         source.ClearEntitiesForRestore(); destination.ClearEntitiesForRestore();
         for (size_t i = 0; i < count; ++i)
             Spawn(source, EMobType::Bee, ERarity::Common, {float(i % 100) * 20.f, float(i / 100) * 20.f});
-        CPlayer player(sf::TcpSocket{}, 1, "runtime-player"); player.Authenticate("runtime-player");
+        CPlayer player(tcp::TcpSocket{}, 1, "runtime-player"); player.Authenticate("runtime-player");
         auto* controlled = Spawn(source, EMobType::Bee); player.SetOwnedEntity(controlled);
         const auto same = CWorldTransfer::Move(player, source, source, {500.f, 500.f});
         CHECK(same.committed && !same.recovering);
@@ -271,7 +271,7 @@ TEST(TransferredRelicClearsSourceZoneAndRebindsBannedSlotState)
     CGameWorld source("data/maps/test.tmj", 306), target("data/maps/test.tmj", 307);
     source.SetController(nullptr); target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "relic-transfer"); player.Authenticate("relic-transfer");
+    CPlayer player(tcp::TcpSocket{}, 1, "relic-transfer"); player.Authenticate("relic-transfer");
     auto* flower = dynamic_cast<CPlayerFlower*>(Spawn(source, EMobType::PlayerFlower)); player.SetOwnedEntity(flower);
     SPetalStats stats; stats.health = 10.f; stats.radius = 2.f;
     auto petal = std::make_unique<CRelicPetal>(2.f, flower, 0, stats, EPetalType::Relic);

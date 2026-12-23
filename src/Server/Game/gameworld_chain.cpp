@@ -215,7 +215,8 @@ void CChainEntity::ApplyConstraint(float dt)
         const auto* b = static_cast<const CPallidAggregateMob*>(second);
         const float merge_progress = a->fusion_group && a->fusion_group == b->fusion_group
             ? a->fusion_progress : 0.f;
-        const float target_distance = original_gap * (1.f - merge_progress);
+        const float overlap = (2.f / 3.f) * std::min(first_radius, second_radius);
+        const float target_distance = (original_gap - overlap) * (1.f - merge_progress);
         const float error = std::max(0.f, center_distance - target_distance);
         const float inverse_first = ChainInverseMass(first);
         const float inverse_second = ChainInverseMass(second);

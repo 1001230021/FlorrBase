@@ -260,13 +260,83 @@ export function createDetachmentFieldStore({
     return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
   }
 
+  // A map texture samples a regular grid. Reuse the two interpolated cell
+  // rows across neighboring screen rows, never across field revisions.
+  let upper = new Float64Array(0), lower = new Float64Array(0);
+  function sampleVisualGrid(xs, ys, target, timestamp = now()) {
+    if (target.length !== xs.length * ys.length) throw new RangeError("Invalid field grid size");
+    if (!worldField.ready) { target.fill(0); return; }
+    if (upper.length < xs.length) {
+      upper = new Float64Array(xs.length);
+      lower = new Float64Array(xs.length);
+    }
+    const progress = visualProgress(worldField, timestamp);
+    const size = worldField.cellSize;
+    function sampleRow(row, y) {
+      let lastX = NaN, a, b;
+      for (let i = 0; i < xs.length; ++i) {
+        const x = xs[i] / size - .5;
+        if (!Number.isFinite(x)) { row[i] = 0; continue; }
+        const left = Math.floor(x);
+        if (left !== lastX) {
+          a = left === lastX + 1 ? b : visualCell(worldField, left, y, progress);
+          b = visualCell(worldField, left + 1, y, progress);
+          lastX = left;
+        }
+        const tx = x - left;
+        row[i] = progress === 1 ? a * (1 - tx) + b * tx : a + (b - a) * tx;
+      }
+    }
+    let lastY = NaN;
+    for (let j = 0; j < ys.length; ++j) {
+      const y = ys[j] / size - .5;
+      if (!Number.isFinite(y)) { target.fill(0, j * xs.length, (j + 1) * xs.length); continue; }
+      const top = Math.floor(y);
+      if (top !== lastY) {
+        if (top === lastY + 1) {
+          const swap = upper;
+          upper = lower;
+          lower = swap;
+        } else sampleRow(upper, top);
+        sampleRow(lower, top + 1);
+        lastY = top;
+      }
+      const ty = y - top;
+      for (let i = 0; i < xs.length; ++i)
+        target[j * xs.length + i] = upper[i] * (1 - ty) + lower[i] * ty;
+    }
+  }
+
   return {
     setScope,
     clear,
     accept,
     sample,
     sampleVisual,
-    visualProgress(layer = 0) { return visualProgress(planes[layer] || worldField, now()); },
+    sampleVisualGrid,
+    hasVisualEffect(left, top, right, bottom) {
+      if (!worldField.ready) return false;
+      const previous = visualProgress(worldField, now()) < 1 ? worldField.previousVisual : null;
+      if (worldField.background || previous?.background) return true;
+      if (!worldField.chunks.size && !previous?.chunks.size) return false;
+      if (left === undefined) return true;
+      // Match sampleVisual's four cell centers, including negative coordinates.
+      const size = worldField.cellSize;
+      const x0 = Math.floor((left / size - .5) / chunkSize);
+      const y0 = Math.floor((top / size - .5) / chunkSize);
+      const x1 = Math.floor((right / size + .5) / chunkSize);
+      const y1 = Math.floor((bottom / size + .5) / chunkSize);
+      // At extreme zoom the filter is cheaper than an unbounded chunk search.
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      if (!(area > 0 && area <= 1024) || x0 < -32768 || y0 < -32768 || x1 > 32767 || y1 > 32767)
+        return true;
+      for (let y = y0; y <= y1; ++y) for (let x = x0; x <= x1; ++x) {
+        const key = chunkKey(x, y);
+        if (worldField.chunks.has(key) || previous?.chunks.has(key)) return true;
+      }
+      return false;
+    },
+    visualProgress(layer = 0, timestamp = now()) { return visualProgress(planes[layer] || worldField, timestamp); },
     background(layer = 0) { return planes[layer]?.background / 255 || 0; },
     isReady(layer = 0) { return planes[layer]?.ready === true; },
     baselinePending(layer = 0) { return planes[layer]?.baselinePending === true; },

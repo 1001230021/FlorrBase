@@ -90,7 +90,9 @@ const scope = { ...geometry, buildWaterTiles, drawWater, AbortController, sceneR
 scope.loadMapResource=createMapResourceCache({fetcher:scope.fetch}).load;
 const { createMapRenderer } = vm.runInNewContext(`${source}\n;({createMapRenderer})`, scope);
 const errors = [];
+let filtered = 0;
 const renderer = createMapRenderer({ state, ctx: target.getContext(), worldScale: () => 1,
+  needsSurface: () => false, renderSurface: () => { filtered++; },
   worldToScreen: point => ({ x: point.x - 128, y: point.y }), addConsoleLine: (...args) => errors.push(args) });
 const previousAnimationFrame = globalThis.requestAnimationFrame;
 globalThis.requestAnimationFrame = fn => scheduled.push(fn);
@@ -119,6 +121,7 @@ try {
   owner.snapshot.flags = flagShortcut;
   const before = new Set(canvases);
   renderer.drawGrid(1001); renderer.drawShortcutSurface(1001); renderer.drawShortcutCover(1001);
+  assert.equal(filtered, 0, "empty detachment skips filtering on ground and both shortcut layers");
   const erasures = canvases.flatMap(item => item.getContext().commands).filter(call => call.kind === "fill" && call.composite === "destination-out");
   assert.deepEqual(erasures.map(call => call.alpha), [0.5, 0.95]);
   const circles = canvases.flatMap(item => item.getContext().commands).filter(call => call.kind === "arc");

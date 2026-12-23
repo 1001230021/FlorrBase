@@ -308,9 +308,9 @@ bool INetworkModule::ValidateRconAuthorization(CPlayer& player)
 bool INetworkModule::Init()
 {
     int port = game_config::port;
-    if (m_listener_v6.listen(port, sf::IpAddress::AnyV6) == sf::Socket::Status::Done)
+    if (m_listener_v6.listen(port, tcp::IpAddress::AnyV6) == tcp::Status::Done &&
+        m_listener_v6.setBlocking(false))
     {
-        m_listener_v6.setBlocking(false);
         m_listening_v6 = true;
         LOG_INFO("network", "Listening on IPv6 port " + std::to_string(port));
     } else
@@ -318,9 +318,9 @@ bool INetworkModule::Init()
         LOG_WARN("network", "IPv6 listen failed on port " + std::to_string(port));
     }
 
-    if (m_listener_v4.listen(port, sf::IpAddress::AnyV4) == sf::Socket::Status::Done)
+    if (m_listener_v4.listen(port, tcp::IpAddress::AnyV4) == tcp::Status::Done &&
+        m_listener_v4.setBlocking(false))
     {
-        m_listener_v4.setBlocking(false);
         m_listening_v4 = true;
         LOG_INFO("network", "Listening on IPv4 port " + std::to_string(port));
     } else
@@ -638,9 +638,9 @@ void INetworkModule::ShutDown()
 
 void INetworkModule::AcceptConnections()
 {
-    auto accept_from = [this](sf::TcpListener& listener) {
-        sf::TcpSocket new_socket;
-        if (listener.accept(new_socket) != sf::Socket::Status::Done) return;
+    auto accept_from = [this](tcp::TcpListener& listener) {
+        tcp::TcpSocket new_socket;
+        if (listener.accept(new_socket) != tcp::Status::Done) return;
 
         auto remote = new_socket.getRemoteAddress();
         std::string remote_address = remote ? remote->toString() : "";
@@ -657,7 +657,7 @@ void INetworkModule::AcceptConnections()
             return;
         }
 
-        new_socket.setBlocking(false);
+        if (!new_socket.setBlocking(false)) return;
 
         auto pending = std::make_unique<SPendingConnection>();
         pending->socket = std::move(new_socket);
@@ -680,7 +680,7 @@ void INetworkModule::ClassifyPendingConnections()
         bool reject = std::chrono::steady_clock::now() > pending.deadline;
         std::size_t received = 0;
         const auto status = pending.socket.receive(chunk.data(), chunk.size(), received);
-        reject = reject || status == sf::Socket::Status::Disconnected || status == sf::Socket::Status::Error;
+        reject = reject || status == tcp::Status::Disconnected || status == tcp::Status::Error;
         if (received) pending.received.insert(pending.received.end(), chunk.begin(), chunk.begin() + received);
         reject = reject || pending.received.size() > dev_debug::request_limit + proxy_v1_max_header_size;
         auto& bytes = pending.received;
@@ -764,8 +764,8 @@ void INetworkModule::ProcessMessages()
         size_t received = 0;
         auto status = player->GetSocket().receive(buffer.data(), buffer.size(), received);
 
-        if ((status == sf::Socket::Status::Done && received > 0) ||
-            (status == sf::Socket::Status::NotReady && !player->m_receive_buffer.empty()))
+        if ((status == tcp::Status::Done && received > 0) ||
+            (status == tcp::Status::NotReady && !player->m_receive_buffer.empty()))
         {
             player->m_receive_buffer.insert(player->m_receive_buffer.end(), buffer.begin(), buffer.begin() + received);
             if (player->m_receive_buffer.size() > game_config::network_max_receive_buffer_size)
@@ -787,7 +787,7 @@ void INetworkModule::ProcessMessages()
                 continue;
             }
             ++i;
-        } else if (status == sf::Socket::Status::Disconnected)
+        } else if (status == tcp::Status::Disconnected || status == tcp::Status::Error)
         {
             LOG_INFO("network", "Player " + std::to_string(player->GetId()) + " disconnected");
             if (!player->IsAuthenticated())

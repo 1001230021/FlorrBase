@@ -70,17 +70,20 @@ endforeach()
 target_link_libraries(FlorrBt_DetachmentFieldRuntimeTests PRIVATE FlorrBt_AccountFixture)
 
 florrbt_test_executable(FlorrBt_TransportTests
-    tests/test_remote_transport.cpp src/Server/Transport/remote_transport.cpp
+    tests/test_remote_transport.cpp src/Server/Transport/tcp.cpp src/Server/Transport/remote_transport.cpp
     src/Server/Transport/report_review.cpp src/Server/Auth/email_verification_service.cpp
     src/Engine/json_value.cpp)
-target_link_libraries(FlorrBt_TransportTests PRIVATE FlorrBt_TestShared CURL::libcurl SFML::Network SFML::System)
+target_link_libraries(FlorrBt_TransportTests PRIVATE FlorrBt_TestShared CURL::libcurl)
+if(WIN32)
+    target_link_libraries(FlorrBt_TransportTests PRIVATE ws2_32)
+endif()
 add_test(NAME remote_transport COMMAND FlorrBt_TransportTests)
 
 set_tests_properties(account_transactions runtime_repairs detachment_field_runtime remote_transport
     PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 if(WIN32)
     set_tests_properties(runtime_repairs detachment_field_runtime PROPERTIES ENVIRONMENT_MODIFICATION
-        "PATH=path_list_prepend:$<TARGET_FILE_DIR:SFML::Graphics>;PATH=path_list_prepend:$<TARGET_FILE_DIR:tmj>;PATH=path_list_prepend:$<TARGET_FILE_DIR:CURL::libcurl>")
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:tmj>;PATH=path_list_prepend:$<TARGET_FILE_DIR:CURL::libcurl>")
     set_tests_properties(remote_transport PROPERTIES ENVIRONMENT_MODIFICATION
-        "PATH=path_list_prepend:$<TARGET_FILE_DIR:SFML::System>;PATH=path_list_prepend:$<TARGET_FILE_DIR:CURL::libcurl>")
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:CURL::libcurl>")
 endif()

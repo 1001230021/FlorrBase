@@ -5,6 +5,26 @@
 
 using florrbt::Vector2f;
 
+TEST(ContinuousDragPreservesReferenceStepAndElapsedTime)
+{
+    using florrbt::VelocityRetention;
+    CHECK(VelocityRetention(.9f, .05f) == .9f);
+    CHECK(VelocityRetention(.8f, .05f) == .8f);
+    CHECK_NEAR(VelocityRetention(.9f, .05f, 60.f), .729f, 1e-6f);
+    for (int hz : {10, 20, 30, 60, 120})
+    {
+        float speed = 1.f;
+        for (int i = 0; i < hz; ++i) speed *= VelocityRetention(.9f, 1.f / hz);
+        CHECK_NEAR(speed, std::pow(.9f, 20.f), 1e-6f);
+    }
+    CHECK(VelocityRetention(.9f, 0.f) == 1.f);
+    CHECK(VelocityRetention(.9f, -1.f) == 1.f);
+    CHECK(VelocityRetention(.9f, std::numeric_limits<float>::infinity()) == 1.f);
+    CHECK(VelocityRetention(0.f, .02f) == 0.f);
+    CHECK(VelocityRetention(-1.f, .02f) == 0.f);
+    CHECK(VelocityRetention(1.1f, .02f) == 1.f);
+}
+
 TEST(CircleContactStopsInwardMotionAndPreservesSliding)
 {
     Vector2f a{ 0, 0 }, b{ 9, 0 }, av{ 8, 3 }, bv{};

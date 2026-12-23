@@ -4,6 +4,7 @@ import {
   petalTypeFromEntity,
 } from "./protocol.js";
 import { state } from "./app_context.js";
+import { isChainSnapshot } from "./chain_renderer.js";
 import { MOB_IDS } from './generated_ids.js';
 import {
   bloodSacrificeEffectType,
@@ -40,10 +41,13 @@ export function collectSceneRenderPasses({
   passes.petals.length = passes.overlays.length = passes.bosses.length = 0;
   passes.owner = null;
   const owner = state.entities.get(state.ownerEntityId) || null;
+  let segmentSlots, segmentLayers;
 
   for (const entity of state.entities.values()) {
     const snap = entity.snapshot;
-    if (!snap || !isEntityInRenderView(entity, scale)) continue;
+    // Aggregate connections are topology only. Only ordinary Linker chains draw a segment.
+    if (!snap || (snap.entityType === chainEntityType && !isChainSnapshot(snap.name)) ||
+        !isEntityInRenderView(entity, scale)) continue;
     if (snap.entityId === state.ownerEntityId) {
       if (entityHasState(snap, stateDigging)) passes.ground.push(entity);
       else passes.owner = entity;
@@ -69,12 +73,28 @@ export function collectSceneRenderPasses({
     } else if (isPetalEntity(snap.entityType)) {
       passes.petals.push(entity);
     } else {
+      if (connectedSegmentTypes.has(snap.entityType)) {
+        segmentSlots ??= [];
+        segmentLayers ??= [];
+        const depth = entityVisualVariantFromFlags(snap.flags);
+        (segmentLayers[depth] ??= []).push(entity);
+        segmentSlots.push(passes.world.length);
+      }
       passes.world.push(entity);
       if (isBoss?.(snap)) passes.bosses.push(entity);
     }
   }
 
-  orderConnectedSegmentsBackToFront(passes.world);
+  // Three bits of depth. Preserve input order within each layer and leave
+  // unrelated entities at their original positions.
+  if (segmentSlots?.length > 1) {
+    let slot = 0;
+    for (let depth = segmentLayers.length - 1; depth >= 0; --depth) {
+      const layer = segmentLayers[depth];
+      if (!layer) continue;
+      for (const entity of layer) passes.world[segmentSlots[slot++]] = entity;
+    }
+  }
 
   if (
     owner &&
@@ -89,29 +109,6 @@ export function collectSceneRenderPasses({
 
 const connectedSegmentTypes = new Set([fireflyLarvaType, MOB_IDS.centipede, MOB_IDS.evil_centipede,
   MOB_IDS.desert_centipede, MOB_IDS.hel_centipede, MOB_IDS.leech]);
-function orderConnectedSegmentsBackToFront(entities) {
-  const ordered = [];
-  for (let index = 0; index < entities.length; index += 1) {
-    const entity = entities[index];
-    if (!connectedSegmentTypes.has(entity?.snapshot?.entityType)) continue;
-    ordered.push({
-      entity,
-      originalOrder: ordered.length,
-      depth: entityVisualVariantFromFlags(entity.snapshot.flags),
-    });
-  }
-  if (ordered.length < 2) return;
-
-  ordered.sort(
-    (left, right) =>
-      right.depth - left.depth || left.originalOrder - right.originalOrder,
-  );
-  let orderedIndex = 0;
-  for (let index = 0; index < entities.length; index += 1) {
-    if (!connectedSegmentTypes.has(entities[index]?.snapshot?.entityType)) continue;
-    entities[index] = ordered[orderedIndex++].entity;
-  }
-}
 
 function isMountedPetalLayerEntity(snap) {
   return (

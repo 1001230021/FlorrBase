@@ -6,7 +6,7 @@ FlorrBt 是一款多人动作游戏。玩家在浏览器中控制花朵，配置
 
 ## 在 Windows 上运行开发版
 
-以下命令都从仓库根目录执行。准备支持 v145 工具集和 C++20 的 Visual Studio、Windows SDK、Node.js，以及与 x64 构建匹配的 SFML 和 MySQL 开发库。仓库的路径模板以 SFML 3.1.0 和 MySQL 8.4.6 为例。默认本地账号使用 JSON，无需启动 MySQL 服务。
+以下命令都从仓库根目录执行。准备支持 v145 工具集和 C++20 的 Visual Studio、Windows SDK、Node.js，以及与 x64 构建匹配的 MySQL 开发库。仓库的路径模板以 MySQL 8.4.6 为例。默认本地账号使用 JSON，无需启动 MySQL 服务。
 
 ### 1. 配置本地路径和服务器
 
@@ -21,7 +21,7 @@ if (!(Test-Path .\data\server.cfg)) {
 }
 ```
 
-编辑 `FlorrBt.Dependencies.local.props`，将 `SfmlRoot` 和 `MySqlRoot` 指向本机 SDK 根目录。该文件供 MSBuild 使用。检查 [本地配置模板](data/server.cfg.example) 中的端口和账号后端。模板默认关闭邮件。
+编辑 `FlorrBt.Dependencies.local.props`，将 `MySqlRoot` 指向本机 SDK 根目录。该文件供 MSBuild 使用。检查 [本地配置模板](data/server.cfg.example) 中的端口和账号后端。模板默认关闭邮件。
 
 ### 2. 构建并启动游戏服务端
 
@@ -86,7 +86,7 @@ cmake --build build/tests --config Debug
 ctest --test-dir build/tests -C Debug --output-on-failure --no-tests=error
 ```
 
-完整构建使用 [CMake 预设](CMakePresets.json)。准备好 SFML 3、Jansson 和平台依赖后运行以下命令。
+完整构建使用 [CMake 预设](CMakePresets.json)。准备好 Jansson 和平台依赖后运行以下命令。
 
 ```powershell
 cmake --preset ci
@@ -103,3 +103,19 @@ ctest --preset ci
 客户端握手使用 [version.js](web/src/version.js) 中的三个版本字段。修改不兼容协议时，同步更新 [version.h](src/Shared/version.h)、客户端版本和 [CMake 项目版本](CMakeLists.txt)。一起部署服务端和网页资源，重启服务端并刷新浏览器。
 
 生产环境请参考 [Windows 部署配置](deploy/windows/server.cfg.example) 和 [注册邀请码说明](docs/registration-invitations-20261205.md)。切换账号后端前先备份账号数据。不要提交本地配置、账号存档、邮件密码、RCON 密码或 API 密钥。
+
+
+## 服务端控制台
+
+Windows 使用系统 TCP 和可选的 Win32 图形窗口，Linux 使用 POSIX TCP 与终端。通过 `set gui_console 0` 关闭 Windows 窗口。图形控件采用系统的滚动条、光标和选区样式，旧的手绘样式配置不再生效。
+
+| 快捷键 | 操作 |
+|---|---|
+| ↑ / ↓ | 浏览本次会话的历史，回到末尾恢复草稿 |
+| Ctrl+R | 输入片段后向前搜索，重复按键继续查找 |
+| Tab / Shift+Tab | 正向或反向循环补全命令和参数，保留光标后面的其他参数 |
+| Home / End | 移到行首或行尾 |
+| Ctrl+A / Ctrl+E | 在终端移到行首或行尾 |
+| Ctrl+W / Ctrl+K / Ctrl+U | 在终端删除前一个词、删除到行尾、清空本行 |
+
+历史只在当前进程内保存，最多 128 条。配置写入和含常见敏感关键词的命令不进入历史，过滤不能识别所有秘密。终端接收管道输入时按行执行，不输出编辑控制码。交互参考 [replxx](https://github.com/AmokHuginnsson/replxx) 和 [linenoise](https://github.com/antirez/linenoise)，没有引入这两个库。

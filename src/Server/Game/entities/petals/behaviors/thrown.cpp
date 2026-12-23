@@ -1,5 +1,6 @@
 #include "basic.h"
 #include "../../../gameworld.h"
+#include "../../../../../Shared/circle_contact.h"
 #include "combat.h"
 
 SPetalStats CWebBehavior::GetPetalStats(ERarity rarity) const
@@ -183,7 +184,7 @@ SPetalStats CWaxBehavior::GetPetalStats(ERarity rarity) const
     return stats;
 }
 
-void CWaxBehavior::OnTick(CPetal* owner, ERarity, CFlower*, float)
+void CWaxBehavior::OnTick(CPetal* owner, ERarity, CFlower*, float dt)
 {
     if (!owner) return;
     if (Length(owner->m_vel) <= game_config::default_moon_stop_velocity_epsilon)
@@ -191,7 +192,7 @@ void CWaxBehavior::OnTick(CPetal* owner, ERarity, CFlower*, float)
         owner->m_vel = { 0.f, 0.f };
         return;
     }
-    owner->m_vel *= game_config::mob_stop_damping;
+    owner->m_vel *= florrbt::VelocityRetention(game_config::mob_stop_damping, dt);
 }
 
 void CWaxBehavior::OnPetalSpawned(CPetal* owner, ERarity, CFlower* flower)
@@ -214,7 +215,8 @@ void CWaxBehavior::OnPetalSpawned(CPetal* owner, ERarity, CFlower* flower)
             if (owner->GameWorld() && !owner->GameWorld()->SweptCircleBlockedByWall(owner->Pos(), target_pos, owner->Radius()))
                 owner->Pos() = target_pos;
             owner->m_vel = florrbt::ComputeWaxSpawnVelocity(delta, slide * 0.75f,
-                game_config::mob_stop_damping, game_config::server_fixed_dt);
+                florrbt::VelocityRetention(game_config::mob_stop_damping, game_config::server_fixed_dt),
+                game_config::server_fixed_dt);
         }
     }
 }

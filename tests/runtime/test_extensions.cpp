@@ -28,7 +28,7 @@ struct SExtensionTestHost : IPlayerDirectory, IChatDelivery, IPartyDelivery
     { party_delivered.insert_or_assign(player.GetId(), state); return true; }
     CPlayer& Player(CGameWorld& world, std::uint32_t id, const std::string& name)
     {
-        auto player = std::make_unique<CPlayer>(sf::TcpSocket{}, id, name);
+        auto player = std::make_unique<CPlayer>(tcp::TcpSocket{}, id, name);
         player->Authenticate(name); player->SetOwnedEntity(Spawn(world, EMobType::Bee));
         players.push_back(std::move(player)); return *players.back();
     }
@@ -119,7 +119,7 @@ TEST(PartyPublicationUsesSessionAndEntityIdentityWithoutLeakingOtherWorldEntitie
     two.SetOwnedEntity(old_body); two.DetachSocket();
     CHECK(party->PublishPlayerState(one));
     CHECK(!host.party_delivered.at(one.GetId()).members[1].connected);
-    two.AttachSocket(sf::TcpSocket{});
+    two.AttachSocket(tcp::TcpSocket{});
     CHECK(party->PublishPlayerState(one));
     CHECK(host.party_delivered.at(one.GetId()).members[1].session_generation == two.SessionGeneration());
     auto saved = MakeJsonObject(); CSnapshotWriter writer(saved.get()); party->CaptureSnapshot(writer);
@@ -479,7 +479,7 @@ TEST(ExtensionSnapshotRoundTripAndLegacyControllerWeatherMigration)
         first = fixture.server.GetNetworkModule()->FindPlayerById(1);
         second = fixture.server.GetNetworkModule()->FindPlayerById(2);
         CHECK(first && second); if (!first || !second) return;
-        first->AttachSocket(sf::TcpSocket{}); second->AttachSocket(sf::TcpSocket{});
+        first->AttachSocket(tcp::TcpSocket{}); second->AttachSocket(tcp::TcpSocket{});
     };
     reconnect();
     CHECK(world.Extensions().Find<ISquadView>()->Members(*first).size() == 2);

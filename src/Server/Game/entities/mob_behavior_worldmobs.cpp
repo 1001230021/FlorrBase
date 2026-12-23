@@ -294,7 +294,7 @@ bool RegisterWorldMobs(std::string& error)
             stats.armor *= multiplier;
             stats.damage *= multiplier;
             stats.mass *= multiplier;
-            stats.horizon *= multiplier;
+            // Keep the rarity-scaled horizon from ScaleFlowerStats.
             stats.max_absorb_range *= multiplier;
             stats.max_velocity *= multiplier * std::max(0.f, game_config::titan_speed_multiplier);
             stats.acceleration *= multiplier * std::max(0.f, game_config::titan_speed_multiplier);

@@ -160,6 +160,7 @@ import { radiusForViewZoom, viewZoomForRadius } from "./view_zoom.js";
 import { drawMechaFlowerBody } from "./mecha_flower_renderer.js";
 import { createMobileControls, mobileActionBindings, revealMobileSlot } from "./mobile_controls.js";
 import { bindMobileViewport } from "./mobile_viewport.js";
+import { applyPendingCanvasRecovery } from "./viewport.js";
 import { createEquipmentDragController } from "./equipment_drag.js";
 import { flagOwnedPetal } from "./game_ids.js";
 import { bindPinchGesture } from "./pinch_gestures.js";
@@ -363,7 +364,7 @@ import { installWaitingRoomConfig } from "./controllers/waiting/room_config_feat
 import { createClientInstructions, clientInstructionPrefix } from "./client_instructions.js";
 import { collectSceneRenderPasses, createSceneRenderPasses } from "./scene_passes.js";
 import { prepareLeechChains, isLeechBodySnapshot } from './leech_body.js';
-import { drawChain, drawAggregateNetwork, drawPallidAggregateLink, parseChainSnapshot, parsePallidNetworkSnapshot } from "./chain_renderer.js";
+import { drawChain, drawAggregateBody, parseChainSnapshot } from "./chain_renderer.js";
 import { createTalentTree } from "./ui_talents.js";
 import { placeCraftReturns } from "./craft_slots.js";
 import { drawFlowerDisc, drawFlowerFace, drawFlowerBandage, drawFlowerAntennae, drawTitanBody,
@@ -862,7 +863,14 @@ setRedrawHandler(drawScene);
 const renderDetachmentMap = createDetachmentMapRenderer();
 ui.mapRenderer = createMapRenderer({
   ctx,
-  needsSurface: () => detachmentField.isReady() || detachmentLevel(state.entities.get(state.ownerEntityId)?.snapshot?.pallid?.detachment) > 0,
+  needsSurface: () => {
+    if (displayedEntityDetachment(state.entities.get(state.ownerEntityId)) > 0) return true;
+    const scale = worldScale();
+    const left = state.camera.x - (state.canvasWidth / 2 + (state.screenShake?.x || 0)) / scale;
+    const top = state.camera.y - (state.canvasHeight / 2 + (state.screenShake?.y || 0)) / scale;
+    return detachmentField.hasVisualEffect(left, top,
+      left + state.canvasWidth / scale, top + state.canvasHeight / scale);
+  },
   renderSurface: (target, source) => {
     renderDetachmentMap(target, source, {
       field: detachmentField, observer: displayedEntityDetachment(state.entities.get(state.ownerEntityId)),
@@ -2120,6 +2128,7 @@ function resetNetworkScene({ resetRunCollection = true } = {}) {
   respawnRequest.reset();
   state.deathViewFactor = 1;
   state.snapshotId = -1;
+  state.baseAgeTicks = 0;
   state.serverTick = -1;
   state.serverTickReceivedAt = 0;
   state.serverTickInterval = serverFixedDt;
@@ -2189,18 +2198,21 @@ function resolveSnapshot(msg) {
   } else {
     const base = snapshotHistory.get(msg.baseSnapshotId);
     if (!base) return null;
-    entities = new Map(base);
+    entities = new Map(base.entities);
     for (const entityId of msg.removedEntityIds || []) entities.delete(entityId);
   }
 
   for (const snap of msg.entities || []) entities.set(snap.entityId, snap);
-  snapshotHistory.set(msg.snapshotId, entities);
+  // The age of the acknowledged base includes server scheduling, not just network transit.
+  const baseTick = snapshotHistory.get(msg.baseSnapshotId)?.tick;
+  snapshotHistory.set(msg.snapshotId, { entities, tick: msg.serverTick });
   while (snapshotHistory.size > snapshotHistoryLimit) {
     const oldest = snapshotHistory.keys().next().value;
     snapshotHistory.delete(oldest);
   }
 
-  return { ...msg, entities: Array.from(entities.values()) };
+  return { ...msg, baseAgeTicks: Number.isSafeInteger(baseTick) ? msg.serverTick - baseTick : 0,
+    entities: Array.from(entities.values()) };
 }
 
 function requestFullSnapshot() {
@@ -2664,7 +2676,10 @@ function applySnapshot(msg) {
   }
   const snapshotNowMs = performance.now();
   const snapshotNow = snapshotNowMs / 1000;
+  const elapsedTicks = state.serverTick >= 0 && Number.isSafeInteger(msg.serverTick)
+    ? msg.serverTick - state.serverTick : 0;
   state.snapshotId = msg.snapshotId;
+  state.baseAgeTicks = msg.baseAgeTicks || 0;
   if (Number.isSafeInteger(msg.serverTick)) {
     state.serverTick = msg.serverTick;
     state.serverTickReceivedAt = snapshotNowMs;
@@ -2724,6 +2739,12 @@ function applySnapshot(msg) {
       existing.lastSnapshotAt = existing.snapshotAt || snapshotNow;
       existing.snapshotAt = snapshotNow;
       updateEntitySnapshotVelocity(existing, snap, previousSnapshot);
+      if (snap.entityId === state.ownerEntityId) {
+        // Measure actual travel per simulation second despite bursty packet delivery.
+        const seconds = elapsedTicks * state.serverTickInterval;
+        existing.ownerSpeed = !ownerChanged && seconds > 0 && seconds <= .25
+          ? existing.snapshotMove / seconds : undefined;
+      }
       existing.snapshot = snap;
       if (isDead && !wasDead) {
         beginDeathMotion(existing, snapshotNow, { velocity: deathVelocity });
@@ -5743,7 +5764,8 @@ function drawEntityLayers(entity, options) {
     : options;
   const usesFlowerDisc = flowerDetachmentTypes.has(snap.entityType) &&
     !entityHasState(snap, stateDigging) && snap.presentation?.action !== PresentationAction.Burrow;
-  if (!value || usesFlowerDisc) {
+  const aggregate = snap.pallid?.phase === 2 && isMobHitboxSnap(snap);
+  if (!value || usesFlowerDisc || aggregate) {
     drawEntityVisual(entity, renderOptions);
     drawFlowerOrnaments(entity, renderOptions);
     return;
@@ -5813,7 +5835,8 @@ function drawEntityVisual(entity, options = {}) {
   if (!isPetal && !isDrop && snap.pallid?.phase === 2 && isMobHitboxSnap(snap)) {
     ctx.save();
     ctx.translate(pos.x, pos.y);
-    drawCenteredImage(livePetalIconImage(petalBasicType, snap.rarity, "centered"), radius * deathScale * 2, 1);
+    drawAggregateBody(ctx, radius * deathScale, snap.radius, animationTime, snap.entityId,
+      options.detachmentVisualValue ?? snap.pallid.detachment);
     ctx.restore();
     if (!entity.dying) drawMobFrame(snap, pos, radius);
     ctx.restore();
@@ -5821,18 +5844,6 @@ function drawEntityVisual(entity, options = {}) {
   }
 
   if (snap.entityType === chainEntityType) {
-    const pallidLink = parsePallidNetworkSnapshot(snap.name);
-    if (pallidLink) {
-      const first = state.entities.get(pallidLink.aId), second = state.entities.get(pallidLink.bId);
-      if (first?.snapshot?.entityGeneration === pallidLink.aGenerationKey &&
-          second?.snapshot?.entityGeneration === pallidLink.bGenerationKey)
-        drawPallidAggregateLink(ctx,
-          {pos:worldToScreen(first.renderPos || first.snapshot.pos)},
-          {pos:worldToScreen(second.renderPos || second.snapshot.pos)},
-          worldLengthToScreen(pallidLink.width));
-      ctx.restore();
-      return;
-    }
     const chain = parseChainSnapshot(snap.name);
     const first = chain ? state.entities.get(chain.aId) : null;
     const second = chain ? state.entities.get(chain.bId) : null;
@@ -6136,6 +6147,7 @@ function drawEntityVisual(entity, options = {}) {
       entity.renderAngle ?? snap.angle,
       entity.motionBlend || 0,
       animationTime,
+      entity.gait,
     );
     if (!entity.dying) drawMobFrame(snap, pos, radius);
     ctx.restore();
@@ -8565,41 +8577,7 @@ function isEntityInRenderView(entity, scale) {
   );
 }
 
-const batchedAggregates = new Set();
-
-function drawVisibleAggregates(passes) {
-  batchedAggregates.clear();
-  const nodes = [], links = [];
-  for (const pass of [passes.ground, passes.underlay, passes.world, passes.petals, passes.overlays]) {
-    for (const entity of pass) {
-      const snap = entity.snapshot;
-      if (entity.dying || !snap) continue;
-      if (snap.entityType === chainEntityType) {
-        const edge = parsePallidNetworkSnapshot(snap.name);
-        if (!edge) continue;
-        const a = state.entities.get(edge.aId), b = state.entities.get(edge.bId);
-        if (a?.snapshot?.entityGeneration !== edge.aGenerationKey ||
-            b?.snapshot?.entityGeneration !== edge.bGenerationKey) continue;
-        links.push({ a: worldToScreen(a.renderPos || a.snapshot.pos),
-          b: worldToScreen(b.renderPos || b.snapshot.pos), width: worldLengthToScreen(edge.width) });
-      } else if (snap.pallid?.phase === 2 && isMobHitboxSnap(snap)) {
-        const radius = worldLengthToScreen(Number.isFinite(entity.renderRadius) ? entity.renderRadius : snap.radius);
-        nodes.push({ pos: worldToScreen(entity.renderPos || snap.pos),
-          radius: Math.max(0, radius * frameEntityAppearance(entity).scale) });
-      } else continue;
-      batchedAggregates.add(entity);
-    }
-  }
-  drawAggregateNetwork(ctx, nodes, links, Math.max(1, worldLengthToScreen(2.5)));
-}
-
 function drawEntityWithHallucinationGhosts(entity, hallucinationOwner) {
-  if (batchedAggregates.has(entity)) {
-    const snap = entity.snapshot;
-    if (snap.entityType !== chainEntityType)
-      drawMobFrame(snap, worldToScreen(entity.renderPos || snap.pos), worldLengthToScreen(snap.radius));
-    return;
-  }
   if (hallucinationOwner)
     drawEntityHallucinationGhosts(entity, hallucinationOwner);
   drawEntity(entity);
@@ -9226,6 +9204,7 @@ export function drawScene(now = performance.now()) {
   if (!ctx || ctx.isContextLost?.()) return;
   if (sceneOccluded()) { paintDeathPortrait(now); return; }
   if (lastSceneFrame === now) return;
+  applyPendingCanvasRecovery();
   lastSceneFrame=now;
   noteFrameDrawn(now);
   currentRenderFrameId = (currentRenderFrameId + 1) >>> 0;
@@ -9290,7 +9269,6 @@ export function drawScene(now = performance.now()) {
     if (owner?.renderPos) drawMovementGuide(ctx, worldToScreen(owner.renderPos), state.mouse, worldLengthToScreen(owner.snapshot.radius));
   }
 
-  drawVisibleAggregates(passes);
   drawEntityPass(passes.ground, hallucinationOwner);
   drawTombRemnants(ctx, worldToScreen, worldLengthToScreen, state.entities, presentationScene, currentRenderTimeSeconds);
   drawEntityPass(passes.underlay, hallucinationOwner);
@@ -9602,12 +9580,16 @@ function finishRenderBenchmark() {
   if (phases) addConsoleLine(`phases(ms/frame): ${phases}`);
 }
 
-function updateDebugInfo() {
+let nextDebugUpdate = 0;
+function updateDebugInfo(now) {
   if (!debugInfo) return;
   if (!state.consoleOpen) {
-    debugInfo.textContent = "";
+    if (nextDebugUpdate) debugInfo.textContent = "";
+    nextDebugUpdate = 0;
     return;
   }
+  if (now < nextDebugUpdate) return;
+  nextDebugUpdate = now + 100;
 
   const owner = state.entities.get(state.ownerEntityId);
   const ownerPos = owner?.renderPos || owner?.snapshot?.pos || null;
@@ -9672,6 +9654,10 @@ function tick(now) {
     viewRadius: state.viewRadius,
   });
   if (!state.authenticated || state.devDebugOpen || !state.mapLoadPromise) {
+    // Resizing erases the backing store. Consume the previous frame's cost
+    // only when this tick can repaint before the browser presents the frame.
+    if (!state.devDebugOpen && lastSceneFrame !== now && !sceneOccluded())
+      updateAdaptiveRenderScale(!!benchRun, now);
     const drawStart = performance.now();
     drawScene(now);
     const drawCostMs = performance.now() - drawStart;
@@ -9679,9 +9665,8 @@ function tick(now) {
     if (benchRun) benchRecordFrame(drawCostMs);
   }
   updateChatVisibility(now);
-  updateDebugInfo();
+  updateDebugInfo(now);
   noteRenderFrameCost(performance.now() - frameStart + takeRenderPreparationCost());
-  if (!state.devDebugOpen) updateAdaptiveRenderScale(!!benchRun);
 
   requestAnimationFrame(tick);
 }

@@ -9,11 +9,11 @@ TEST(OrderedTickConsumesInputBeforeWorldAndPublishesCommittedPositions)
     auto& world = fixture.World(); CServerTestAccess::ClearTestWalls(world);
     // An isolated loopback pair exercises the actual receive/send stages;
     // no game server listener, auth service or real account database starts.
-    sf::TcpListener listener;
-    CHECK(listener.listen(0, sf::IpAddress::LocalHost) == sf::Socket::Status::Done);
-    sf::TcpSocket client, accepted;
-    CHECK(client.connect(sf::IpAddress::LocalHost, listener.getLocalPort(), sf::seconds(2.f)) == sf::Socket::Status::Done);
-    CHECK(listener.accept(accepted) == sf::Socket::Status::Done);
+    tcp::TcpListener listener;
+    CHECK(listener.listen(0, tcp::IpAddress::LocalHostV4) == tcp::Status::Done);
+    tcp::TcpSocket client, accepted;
+    CHECK(client.connect(tcp::IpAddress::LocalHostV4, listener.getLocalPort(), std::chrono::seconds(2)) == tcp::Status::Done);
+    CHECK(listener.accept(accepted) == tcp::Status::Done);
     accepted.setBlocking(false);
     auto player = std::make_unique<CPlayer>(std::move(accepted), 1, "runtime-player");
     player->Authenticate("runtime-player");
@@ -29,9 +29,10 @@ TEST(OrderedTickConsumesInputBeforeWorldAndPublishesCommittedPositions)
     std::array<std::uint8_t, 8> request{};
     size_t length = ClientOperate::pack(input, request.data());
     length += ClientOperate::pack(attack, request.data() + length);
-    CHECK(client.send(request.data(), length) == sf::Socket::Status::Done);
+    std::size_t sent = 0;
+    CHECK(client.send(request.data(), length, sent) == tcp::Status::Done && sent == length);
     client.setBlocking(false);
-    sf::SocketSelector ready; ready.add(raw->GetSocket()); CHECK(ready.wait(sf::seconds(2.f)));
+    CHECK(raw->GetSocket().waitReadable(std::chrono::seconds(2)));
     struct SIntervalRestore { float old = game_config::network_snapshot_interval;
         ~SIntervalRestore() { game_config::network_snapshot_interval = old; } } restore;
     game_config::network_snapshot_interval = 0.f;
@@ -40,11 +41,11 @@ TEST(OrderedTickConsumesInputBeforeWorldAndPublishesCommittedPositions)
     fixture.TickModules(0.05f);
     CHECK(world.ResolveEntity(flower_ref) == flower); if (world.ResolveEntity(flower_ref) != flower) return;
     CHECK(flower->IsAttacking() && flower->Pos().x > before);
-    sf::SocketSelector output; output.add(client); CHECK(output.wait(sf::seconds(2.f)));
+    CHECK(client.waitReadable(std::chrono::seconds(2)));
     std::vector<std::uint8_t> received;
     std::array<std::uint8_t, 65536> buffer{};
     size_t count = 0;
-    while (client.receive(buffer.data(), buffer.size(), count) == sf::Socket::Status::Done)
+    while (client.receive(buffer.data(), buffer.size(), count) == tcp::Status::Done)
         received.insert(received.end(), buffer.begin(), buffer.begin() + count);
     bool found = false;
     for (size_t offset = 0; offset + 2 <= received.size();)
@@ -305,7 +306,7 @@ TEST(ArchitectureSquadSurvivesRetainedReconnectAndAvatarReplacement)
     second->GetEntity()->MarkForDestroy(); world.FlushEntityRemovals();
     fixture.server.Extensions().RefreshAllWorlds();
     CHECK(!second->GetEntity() && squads->Members(*first).size() == 2);
-    second->AttachSocket(sf::TcpSocket{});
+    second->AttachSocket(tcp::TcpSocket{});
     CPlayerLifecycleService lifecycle;
     CHECK(lifecycle.SpawnPlayer(*second, world, EPlayerSpawnReason::Respawn));
     fixture.server.Extensions().RefreshAllWorlds();
@@ -435,6 +436,42 @@ TEST(ShortcutQuarterTileGeometryAndCoverAreClassifiedAtLoad)
         CHECK(quarter_count >= 1.f && quarter_count <= 3.f);
     }
     CHECK(expected > 0 && actual == expected);
+}
+
+TEST(WallSweepStopsAtNearestFaceAndRetainsTangentialTravel)
+{
+    Session();
+    CGameWorld world("data/maps/test.tmj", 302);
+    world.ClearEntitiesForRestore();
+    CServerTestAccess::SetShortcutTestTerrain(world);
+    auto* mob = Spawn(world, EMobType::Bee);
+    const float radius = mob->WallCollisionRadius();
+    for (float direction : {1.f, -1.f})
+    {
+        const float start = direction > 0 ? 1800.f : 2700.f;
+        const float face = direction > 0 ? 2000.f : 2500.f;
+        mob->PrevPos() = {start, 980.f};
+        mob->Pos() = {start + direction * 900.f, 1020.f};
+        // A shortened movement step cannot spend an entire tick sliding.
+        mob->m_vel = (mob->Pos() - mob->PrevPos()) * (2.f / game_config::server_fixed_dt);
+        CServerTestAccess::ResolveTestWalls(world, *mob);
+        CHECK(std::abs(mob->Pos().x - (face - direction * (radius + game_config::gameworld_wall_contact_skin))) < .02f);
+        CHECK(std::abs(mob->Pos().y - 1020.f) < .02f);
+        CHECK(std::abs(mob->m_vel.x) < .01f);
+        CHECK(!world.CircleBlockedByWall(mob->Pos(), radius));
+    }
+    mob->PrevPos() = {2000.f - radius, 1000.f};
+    mob->Pos() = {1800.f, 1000.f};
+    CServerTestAccess::ResolveTestWalls(world, *mob);
+    CHECK(mob->Pos().x == 1800.f);
+
+    // Approach the top-left corner along its diagonal and stop on the round cap.
+    mob->PrevPos() = {1800.f, 700.f};
+    mob->Pos() = {2050.f, 950.f};
+    CServerTestAccess::ResolveTestWalls(world, *mob);
+    const auto corner = florrbt::Vector2f{2000.f, 900.f};
+    CHECK(std::abs(Length(mob->Pos() - corner) - radius - game_config::gameworld_wall_contact_skin) < .02f);
+    CHECK(mob->Pos().x < corner.x && mob->Pos().y < corner.y);
 }
 
 TEST(ShortcutOnlyIgnoresItsOwnWallsForPlayerControlledMobs)

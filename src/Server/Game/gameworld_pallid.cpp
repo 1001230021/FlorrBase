@@ -2,28 +2,59 @@
 
 using namespace gameworld_detail;
 
+namespace {
+using AggregateNodes = std::unordered_map<std::uint32_t, CPallidAggregateMob*>;
+
+AggregateNodes CollectAggregates(const std::vector<CEntity*>& entities)
+{
+    AggregateNodes nodes;
+    for (auto* entity : entities)
+    {
+        if (!entity || entity->Detachment().phase != EDetachmentPhase::Aggregate) continue;
+        if (auto* aggregate = dynamic_cast<CPallidAggregateMob*>(entity);
+            aggregate && !aggregate->IsDead() && !aggregate->IsMarkedForDes())
+            nodes.emplace(static_cast<std::uint32_t>(aggregate->Id()), aggregate);
+    }
+    return nodes;
+}
+
+std::uint32_t AggregateRoot(const std::unordered_map<std::uint32_t, std::uint32_t>& parents, std::uint32_t id)
+{
+    // An acyclic path cannot have more edges than the entire forest.
+    for (std::size_t depth = 0; depth <= parents.size(); ++depth)
+    {
+        const auto it = parents.find(id);
+        if (it == parents.end()) return id;
+        id = it->second;
+    }
+    return std::numeric_limits<std::uint32_t>::max();
+}
+}
+
+bool CGameWorld::ArePallidNeighbors(const CPallidAggregateMob& first, const CPallidAggregateMob& second) const
+{
+    if (first.GameWorld() != this || second.GameWorld() != this) return false;
+    const auto a = static_cast<std::uint32_t>(first.Id());
+    const auto b = static_cast<std::uint32_t>(second.Id());
+    const auto parent = m_pallid_parent.find(a);
+    if (parent != m_pallid_parent.end() && parent->second == b) return true;
+    const auto reverse = m_pallid_parent.find(b);
+    return reverse != m_pallid_parent.end() && reverse->second == a;
+}
+
 bool CGameWorld::ArePallidAggregatesConnected(const CEntity& first, const CEntity& second) const
 {
     if (!dynamic_cast<const CPallidAggregateMob*>(&first) || !dynamic_cast<const CPallidAggregateMob*>(&second) ||
         first.GameWorld() != this || second.GameWorld() != this) return false;
-    const auto root_of = [this](std::uint32_t id) {
-        std::unordered_set<std::uint32_t> visited;
-        while (visited.insert(id).second)
-        {
-            const auto parent = m_pallid_parent.find(id);
-            if (parent == m_pallid_parent.end()) return id;
-            id = parent->second;
-        }
-        return std::numeric_limits<std::uint32_t>::max();
-    };
-    return root_of(static_cast<std::uint32_t>(first.Id())) ==
-           root_of(static_cast<std::uint32_t>(second.Id()));
+    return AggregateRoot(m_pallid_parent, static_cast<std::uint32_t>(first.Id())) ==
+           AggregateRoot(m_pallid_parent, static_cast<std::uint32_t>(second.Id()));
 }
 
 bool CGameWorld::RestorePallidNetwork()
 {
     m_pallid_parent.clear();
     m_pallid_edge_ids.clear();
+    if (m_chains.empty()) return true;
     std::unordered_map<std::uint32_t, std::array<unsigned, 2>> child_counts;
     for (CChainEntity* edge : m_chains)
     {
@@ -44,17 +75,8 @@ bool CGameWorld::RestorePallidNetwork()
         }
         const int parent_level = GetLevel(parent->GetRarity());
         const int child_level = GetLevel(child->GetRarity());
-        bool cycle = parent_id == child_id;
-        auto ancestor = parent_id;
-        std::unordered_set<std::uint32_t> visited;
-        while (!cycle && visited.insert(ancestor).second)
-        {
-            if (ancestor == child_id) { cycle = true; break; }
-            const auto it = m_pallid_parent.find(ancestor);
-            if (it == m_pallid_parent.end()) break;
-            ancestor = it->second;
-        }
-        if (cycle)
+        // The child has no parent yet, so it can only be an ancestor at the root.
+        if (AggregateRoot(m_pallid_parent, parent_id) == child_id)
         {
             edge->Break();
             continue;
@@ -129,12 +151,9 @@ static void PlanAggregateFusions(const std::unordered_map<std::uint32_t, CPallid
 void CGameWorld::UpdatePallidAggregateNetworks(float dt)
 {
     RestorePallidNetwork();
-    std::unordered_map<std::uint32_t, CPallidAggregateMob*> nodes;
+    auto nodes = CollectAggregates(m_live_entities);
+    if (nodes.empty()) return;
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> adjacency;
-    for (CEntity* entity : m_live_entities)
-        if (auto* aggregate = dynamic_cast<CPallidAggregateMob*>(entity);
-            aggregate && !aggregate->IsDead() && !aggregate->IsMarkedForDes())
-            nodes.emplace(static_cast<std::uint32_t>(aggregate->Id()), aggregate);
     PlanAggregateFusions(nodes, m_chains);
     for (const auto& [child, parent] : m_pallid_parent)
     {
@@ -142,20 +161,31 @@ void CGameWorld::UpdatePallidAggregateNetworks(float dt)
         adjacency[parent].push_back(child);
     }
 
-    std::unordered_set<std::uint32_t> visited;
+    std::unordered_map<std::uint32_t, std::uint32_t> roots;
+    roots.reserve(nodes.size());
+    std::vector<std::uint32_t> component, pending;
+    std::size_t component_count = 0;
+    const float attraction_step = game_config::WorldUnits(20.f) * std::max(0.f, dt);
+    float maximum_horizon = 0.f;
     for (const auto& [start, aggregate] : nodes)
     {
-        (void)aggregate;
-        if (!visited.insert(start).second) continue;
-        std::vector<std::uint32_t> component;
-        std::vector<std::uint32_t> pending{start};
+        aggregate->attraction_budget = 2.f * attraction_step;
+        maximum_horizon = std::max(maximum_horizon, aggregate->GetFinalStats()->horizon);
+        if (roots.contains(start)) continue;
+        const auto root = AggregateRoot(m_pallid_parent, start);
+        roots.emplace(start, root);
+        ++component_count;
+        component.clear();
+        pending.push_back(start);
         while (!pending.empty())
         {
             const auto id = pending.back();
             pending.pop_back();
             component.push_back(id);
-            for (const auto neighbor : adjacency[id])
-                if (nodes.contains(neighbor) && visited.insert(neighbor).second) pending.push_back(neighbor);
+            const auto neighbors = adjacency.find(id);
+            if (neighbors == adjacency.end()) continue;
+            for (const auto neighbor : neighbors->second)
+                if (nodes.contains(neighbor) && roots.emplace(neighbor, root).second) pending.push_back(neighbor);
         }
 
         auto* highest = nodes.at(component.front());
@@ -210,42 +240,34 @@ void CGameWorld::UpdatePallidAggregateNetworks(float dt)
         for (const auto id : component) nodes.at(id)->SetNetworkTarget(shared_target, has_target);
     }
 
-    std::unordered_map<std::uint32_t, std::uint32_t> roots;
-    float maximum_horizon = 0.f;
-    for (const auto& [aggregate_id, aggregate] : nodes)
-    {
-        auto id = aggregate_id;
-        std::unordered_set<std::uint32_t> path;
-        while (m_pallid_parent.contains(id) && path.insert(id).second) id = m_pallid_parent.at(id);
-        aggregate->attraction_budget = game_config::WorldUnits(40.f) * std::max(0.f, dt);
-        roots[aggregate_id] = id;
-        maximum_horizon = std::max(maximum_horizon, std::max(0.f, aggregate->GetFinalStats()->horizon));
-    }
+    // Attraction only applies across separate networks.
+    if (component_count < 2 || !(maximum_horizon > 0.f) || !(attraction_step > 0.f)) return;
     for (const auto& [id, first] : nodes)
+    {
+        const auto first_root = roots.at(id);
         ForEachEntityInEdgeRange(first->Pos(), maximum_horizon, [&](CEntity* candidate) {
-            auto* second = dynamic_cast<CPallidAggregateMob*>(candidate);
-            if (!second || second->Id() <= first->Id() || second->IsDead() || second->IsMarkedForDes() ||
-                roots[id] == roots[static_cast<std::uint32_t>(second->Id())]) return;
+            if (candidate->Detachment().phase != EDetachmentPhase::Aggregate || candidate->Id() <= first->Id()) return;
+            const auto second_id = static_cast<std::uint32_t>(candidate->Id());
+            const auto found = nodes.find(second_id);
+            if (found == nodes.end() || roots.at(second_id) == first_root) return;
+            auto* second = found->second;
             const auto delta = second->Pos() - first->Pos();
             const float distance = Length(delta);
             const float reach = std::max(first->GetFinalStats()->horizon, second->GetFinalStats()->horizon);
             if (!(distance > game_config::entity_collision_epsilon) || distance >= reach) return;
-            const float impulse = std::min(game_config::WorldUnits(20.f) * std::max(0.f, dt),
-                game_config::WorldUnits(20.f) * std::max(0.f, dt) * (reach - distance) / reach);
+            const float impulse = std::min(attraction_step, attraction_step * (reach - distance) / reach);
             first->Attract(delta, impulse);
             second->Attract(-delta, impulse);
         });
+    }
 }
 
 void CGameWorld::ProcessPallidAggregateFusions(float)
 {
     RestorePallidNetwork();
-    std::unordered_map<std::uint32_t, CPallidAggregateMob*> nodes;
+    auto nodes = CollectAggregates(m_live_entities);
+    if (nodes.empty()) return;
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> adjacency;
-    for (CEntity* entity : m_live_entities)
-        if (auto* aggregate = dynamic_cast<CPallidAggregateMob*>(entity);
-            aggregate && !aggregate->IsDead() && !aggregate->IsMarkedForDes())
-            nodes.emplace(static_cast<std::uint32_t>(aggregate->Id()), aggregate);
     PlanAggregateFusions(nodes, m_chains);
     for (CChainEntity* edge : m_chains)
     {
@@ -401,29 +423,15 @@ bool CGameWorld::TryConnectPallidAggregates(CMobBase& first_mob, CMobBase& secon
         first->Plane() != second->Plane()) return false;
 
     RestorePallidNetwork();
-    auto root_of = [this](std::uint32_t id) {
-        std::unordered_set<std::uint32_t> visited;
-        while (visited.insert(id).second)
-        {
-            const auto parent = m_pallid_parent.find(id);
-            if (parent == m_pallid_parent.end()) return id;
-            id = parent->second;
-        }
-        return std::numeric_limits<std::uint32_t>::max();
-    };
     const auto first_id = static_cast<std::uint32_t>(first->Id());
     const auto second_id = static_cast<std::uint32_t>(second->Id());
-    const auto first_root = root_of(first_id);
-    const auto second_root = root_of(second_id);
+    const auto first_root = AggregateRoot(m_pallid_parent, first_id);
+    const auto second_root = AggregateRoot(m_pallid_parent, second_id);
     if (first_root == second_root || first_root == std::numeric_limits<std::uint32_t>::max() ||
         second_root == std::numeric_limits<std::uint32_t>::max()) return false;
 
-    std::unordered_map<std::uint32_t, CPallidAggregateMob*> nodes;
+    auto nodes = CollectAggregates(m_live_entities);
     std::unordered_map<std::uint32_t, std::vector<std::uint32_t>> children;
-    for (CEntity* entity : m_live_entities)
-        if (auto* aggregate = dynamic_cast<CPallidAggregateMob*>(entity);
-            aggregate && !aggregate->IsDead() && !aggregate->IsMarkedForDes())
-            nodes.emplace(static_cast<std::uint32_t>(aggregate->Id()), aggregate);
     for (const auto& [child, parent] : m_pallid_parent) children[parent].push_back(child);
 
     const auto lower_capacity = [](int level) {
@@ -455,7 +463,7 @@ bool CGameWorld::TryConnectPallidAggregates(CMobBase& first_mob, CMobBase& secon
         for (const auto& [id, aggregate] : nodes)
         {
             (void)aggregate;
-            if (root_of(id) == root) result.push_back(id);
+            if (AggregateRoot(m_pallid_parent, id) == root) result.push_back(id);
         }
         std::sort(result.begin(), result.end());
         return result;

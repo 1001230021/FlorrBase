@@ -490,7 +490,7 @@ export function createMapRenderer({
       ctx.restore();
     } finally { ctx = output; }
     ctx.save(); ctx.globalAlpha *= alpha;
-    if (renderSurface) renderSurface(ctx, overlayCanvas);
+    if (renderSurface && needsSurface()) renderSurface(ctx, overlayCanvas);
     else ctx.drawImage(overlayCanvas, 0, 0, width, height, 0, 0, state.canvasWidth, state.canvasHeight);
     ctx.restore();
   }

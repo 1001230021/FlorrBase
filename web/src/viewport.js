@@ -66,9 +66,16 @@ export function resizeCanvas() {
 
 let recoveryQueued = false;
 onCanvasMemoryPressure(() => {
-  if (recoveryQueued) return;
   recoveryQueued = true;
-  queueMicrotask(() => { recoveryQueued = false; resizeCanvas(); requestRedraw(); });
+  requestRedraw();
 });
+
+// A failure can originate inside a draw. Keep that frame visible until
+// the scene can replace it at the reduced backing resolution.
+export function applyPendingCanvasRecovery() {
+  if (!recoveryQueued) return;
+  recoveryQueued = false;
+  resizeCanvas();
+}
 canvas.addEventListener?.("contextlost", event => { event.preventDefault(); reportCanvasFailure(); });
 canvas.addEventListener?.("contextrestored", () => { appliedDpr = 0; resizeCanvas(); requestRedraw(); });

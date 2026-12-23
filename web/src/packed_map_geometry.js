@@ -30,11 +30,23 @@ export function packMapGeometry(result) {
 export function unpackMapGeometry(data) {
   if(!data?.packed)return data;
   const {bounds,flags,offsets,vertices,cells,difficulty}=data;
-  return {
-    collisionWalls:sequence(flags.length,i=>({minX:bounds[i*4],minY:bounds[i*4+1],maxX:bounds[i*4+2],maxY:bounds[i*4+3],
+  const collisionWalls=sequence(flags.length,i=>({minX:bounds[i*4],minY:bounds[i*4+1],maxX:bounds[i*4+2],maxY:bounds[i*4+3],
       closed:!!(flags[i]&1),shortcut:!!(flags[i]&2),
       get vertices(){return Array.from({length:offsets[i+1]-offsets[i]},(_,p)=>({x:vertices[(offsets[i]+p)*2],y:vertices[(offsets[i]+p)*2+1]}));}
-    })),
+    }));
+  // Only unpack vertex arrays for walls in the local player's vicinity.
+  collisionWalls.nearbySolid = (x,y,range) => {
+    const result=[];
+    for(let i=0;i<flags.length;i++){
+      const j=i*4;
+      if((flags[i]&2) || bounds[j]>x+range || bounds[j+2]<x-range ||
+         bounds[j+1]>y+range || bounds[j+3]<y-range) continue;
+      result.push(collisionWalls.at(i));
+    }
+    return result;
+  };
+  return {
+    collisionWalls,
     minimapCollisionCells:sequence(cells.length/2,i=>({x:cells[i*2],y:cells[i*2+1]})),
     spawnDifficultyCells:sequence(difficulty.length/3,i=>({x:difficulty[i*3],y:difficulty[i*3+1],difficulty:difficulty[i*3+2]})),
   };

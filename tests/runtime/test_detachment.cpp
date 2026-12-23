@@ -206,7 +206,8 @@ TEST(PallidAggregateTransferAndFusionThreshold)
                 edge->RestoreNetworkState(i == 4 ? 6.f : 9.f, edge->NetworkWidth());
         world.UpdatePallidAggregateNetworks(.01f);
         CHECK(donor->fusion_progress == (i == 4 ? .5f : 0.f));
-        CHECK(donor->CanPhysicallyCollideWith(group[1]) == (i < 4));
+        CHECK(donor->CanPhysicallyCollideWith(group[1]) ==
+              (i < 4 && !world.ArePallidNeighbors(*donor, *group[1])));
     }
 }
 
@@ -279,6 +280,35 @@ TEST(PallidAggregateConvergesDuringWorldTicks)
     for (int i = 0; i < 200 && count(ERarity::Unusual) == 0; ++i) world.Tick(.05f);
     CHECK(count(ERarity::Unusual) == 1);
     CHECK(count(ERarity::Common) == 0);
+}
+
+TEST(PallidAggregateContactOverlapsWithoutFusion)
+{
+    (void)Session();
+    CGameWorld world("data/maps/pallid_trial.tmj", 901);
+    world.SetController(nullptr);
+    world.ClearEntitiesForRestore();
+    auto* a = dynamic_cast<CPallidAggregateMob*>(world.InsertEntity(
+        CreatePallidAggregate(world, {1000.f, 1000.f}, ERarity::Common)));
+    auto* b = dynamic_cast<CPallidAggregateMob*>(world.InsertEntity(
+        CreatePallidAggregate(world, {1000.f, 1000.f}, ERarity::Common)));
+    CHECK(a && b);
+    if (!a || !b) return;
+    b->Pos().x += a->Radius() + b->Radius();
+    constexpr float dt = .05f;
+    const float budget = game_config::WorldUnits(40.f) * dt;
+    world.UpdatePallidAggregateNetworks(dt);
+    CHECK(a->attraction_budget < budget && b->attraction_budget < budget);
+    CHECK(world.TryConnectPallidAggregates(*a, *b));
+    world.UpdatePallidAggregateNetworks(dt);
+    CHECK_NEAR(a->attraction_budget, budget, .0001f);
+    CHECK_NEAR(b->attraction_budget, budget, .0001f);
+    CHECK(!a->CanPhysicallyCollideWith(b));
+    CHECK(!b->CanPhysicallyCollideWith(a));
+    for (auto* entity : world.GetAllEntities())
+        if (auto* edge = dynamic_cast<CChainEntity*>(entity); edge && edge->IsPallidNetworkEdge())
+            for (int i = 0; i < 240; ++i) edge->ApplyConstraint(1.f / 60.f);
+    CHECK_NEAR(Length(a->Pos() - b->Pos()), a->Radius() * 4.f / 3.f, .01f);
 }
 
 TEST(PallidAggregateNetworkRejectsCyclesAndFusesFiveWithBoundary)

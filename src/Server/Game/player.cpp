@@ -37,7 +37,7 @@ CPlayerController* GetPlayerController(CPlayer& player)
 
 }
 
-CPlayer::CPlayer(sf::TcpSocket&& socket, uint32_t id, const std::string& name)
+CPlayer::CPlayer(tcp::TcpSocket&& socket, uint32_t id, const std::string& name)
     : m_socket(std::move(socket)), m_player_id(id), m_name(name)
 {
 }
@@ -304,7 +304,7 @@ bool CPlayer::HandleScheduledOperate(const ClientOperate& op, std::uint32_t dela
     return controller && controller->PushOperate(op, delay_ticks, sequence);
 }
 
-void CPlayer::AttachSocket(sf::TcpSocket&& socket)
+void CPlayer::AttachSocket(tcp::TcpSocket&& socket)
 {
     m_rcon_authorized = false;
     if (auto* controller = GetPlayerController(*this)) controller->ResetOperate();

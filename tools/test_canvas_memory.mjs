@@ -60,17 +60,41 @@ try {
     map.getContext('2d').fillRect(0,0,64,64);
     const originalGet=HTMLCanvasElement.prototype.getContext;
     let filterGl;
+    const {createDetachmentMapRenderer}=await import('/src/detachment_map_renderer.js');
+    const softwareMap=createDetachmentMapRenderer();
+    const strip=document.createElement('canvas');
+    strip.width=361; strip.height=151;
+    const stripCtx=strip.getContext('2d',{willReadFrequently:true});
+    stripCtx.scale(1.13,1.13);
+    let runs=0;
+    const drawStrip=stripCtx.drawImage.bind(stripCtx);
+    stripCtx.drawImage=(...args)=>{++runs; drawStrip(...args);};
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      return type==='webgl2'?null:originalGet.call(this,type,...args);
+    };
+    try {
+      softwareMap(stripCtx,map,{
+        field:{isReady:()=>true,sample:x=>x<0?0:1},observer:0,
+        camera:{x:0,y:0},scale:1,width:320,height:134
+      });
+    } finally { HTMLCanvasElement.prototype.getContext=originalGet; }
+    if (runs!==6) throw new Error('expected two uniform spans per row, got '+runs);
+    const stripPixels=stripCtx.getImageData(0,0,361,151).data;
+    for(let y=0;y<151;y++) for(let x=0;x<361;x++) {
+      const alpha=stripPixels[(y*361+x)*4+3];
+      if (Math.abs(alpha-(x<163?255:158))>1)
+        throw new Error('software map seam at '+[x,y,alpha]);
+    }
+    const drawMap=createDetachmentMapRenderer();
+    const filterOptions={field:{isReady:()=>false,sample:()=>0,revision:()=>0},observer:.5,
+      camera:{x:0,y:0},scale:1,width:64,height:64};
     HTMLCanvasElement.prototype.getContext=function(type,...args){
       const context=originalGet.call(this,type,...args);
       if(type==='webgl2')filterGl=context;
       return context;
     };
-    const {createDetachmentMapRenderer}=await import('/src/detachment_map_renderer.js');
-    const drawMap=createDetachmentMapRenderer();
-    const filterOptions={field:{isReady:()=>false,sample:()=>0,revision:()=>0},observer:.5,
-      camera:{x:0,y:0},scale:1,width:64,height:64};
-    drawMap(out,map,filterOptions);
-    HTMLCanvasElement.prototype.getContext=originalGet;
+    try { drawMap(out,map,filterOptions); }
+    finally { HTMLCanvasElement.prototype.getContext=originalGet; }
     const hardware=!!filterGl;
     const extension=filterGl?.getExtension('WEBGL_lose_context');
     if(extension){extension.loseContext();await new Promise(resolve=>setTimeout(resolve,50));}
@@ -90,9 +114,14 @@ try {
       if(this!==game&&this!==sample&&type==='2d')return null;
       return nativeGetContext.call(this,type,...args);
     };
+    const beforeFailure=game.width;
     const refused=memory.createCanvasSurface(64,64)===null;
     HTMLCanvasElement.prototype.getContext=nativeGetContext;
     await Promise.resolve();await Promise.resolve();
+    if (game.width !== beforeFailure) throw new Error('backing store resized before repaint');
+    await new Promise(requestAnimationFrame);
+    if (game.width >= beforeFailure || !game.getContext('2d').getImageData(10,10,1,1).data[3])
+      throw new Error('missing reduced-resolution frame after allocation failure');
     const lower=state.dpr;
     const cooling=memory.createCanvasSurface(64,64)===null;
     // An evicted source remains paintable through vector replay during cooldown.

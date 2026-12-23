@@ -33,7 +33,7 @@ struct RewardFixture
         return "data/maps/test.tmj";
     }
     CGameWorld world{ Map(), 973 };
-    CPlayer player{ sf::TcpSocket{}, 8101, "expansion-rewards" };
+    CPlayer player{ tcp::TcpSocket{}, 8101, "expansion-rewards" };
     CFlower* flower = nullptr;
     const std::string account = "@sandbox:expansion-rewards:" + std::to_string(player.SessionGeneration());
 

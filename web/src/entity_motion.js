@@ -1,5 +1,6 @@
 import { petalCardVanishPose } from "./card_motion.js";
 import { clientRuntimeConfig } from "./client_config.js";
+import { MOB_IDS } from "./generated_ids.js";
 
 const rest = Object.freeze({ alpha: 1, scale: 1, rotation: 0 });
 const clamp01 = value => Math.max(0, Math.min(1, value));
@@ -56,6 +57,7 @@ export function beginEntityExit(entity, now, { card = false, defeated = false, m
 
 export function resumeEntityAppearance(entity) {
   if (!entity.dying) return;
+  if (entity.gait) entity.gait = null;
   const from = getEntityAppearance(entity);
   entity.visualMotion = { kind: "enter", age: 0, duration: 0.12, from: { ...from },
     targetRotation: Math.ceil(from.rotation / (Math.PI * 2)) * Math.PI * 2 };
@@ -87,12 +89,52 @@ export function getDropCardTilt(entityId, time) {
   return Math.sin(entityId * 2.39996 + time * 1.3) * 0.08;
 }
 
-// 由速度折算固定 20Hz 位移强度，避免包频率或身体尺寸改变步行动画。
+// 只给使用位移步态的生物采样。相位归属于实体，渲染多遍也只推进一次。
+const distanceGaitTypes = new Set([
+  MOB_IDS.spider, MOB_IDS.hel_spider, MOB_IDS.mecha_spider, MOB_IDS.scorpion,
+  MOB_IDS.mantis, MOB_IDS.leafbug, MOB_IDS.golden_leafbug, MOB_IDS.silverfish,
+]);
+
+function stepDistanceGait(entity, dt) {
+  const pos = entity.renderPos;
+  if (!(dt > 0) || !Number.isFinite(dt) || !Number.isFinite(pos?.x) || !Number.isFinite(pos.y)) return;
+  const type = entity.snapshot.entityType;
+  const radius = Math.max(0, entity.renderRadius ?? entity.snapshot.radius ?? 0);
+  const angle = Math.fround(entity.snapshot.angle ?? entity.renderAngle ?? 0);
+  if (!Number.isFinite(angle) || !Number.isFinite(radius)) return;
+  const gait = entity.gait;
+  if (!gait || gait.type !== type) {
+    entity.gait = { type, x: pos.x, y: pos.y, angle, speed: 0, phase: 0, legPhase: type === MOB_IDS.mantis ? 2 : 0 };
+    entity.motionBlend = 0;
+    return;
+  }
+  const dx = pos.x - gait.x, dy = pos.y - gait.y;
+  const delta = Math.fround(angle - gait.angle) % (2 * Math.PI);
+  gait.x = pos.x; gait.y = pos.y; gait.angle = angle;
+  if (!dx && !dy && !delta && !gait.speed) return;
+  // func612 的速度为世界单位/ms，只驱动步态，不参与碰撞和位移。
+  const ms = Math.fround(dt * 1000);
+  if (!ms) return;
+  const turn = Math.min(Math.abs(delta), 2 * Math.PI - Math.abs(delta));
+  const travel = Math.fround(Math.hypot(dx, dy));
+  const target = Math.fround(Math.max(travel, Math.fround(turn * radius * Math.fround(.2))) / ms);
+  gait.speed = Math.fround(gait.speed + (target - gait.speed) * -Math.expm1(-.030649537425959442 * ms));
+  if (gait.speed < 1e-8) gait.speed = 0;
+  gait.phase += Math.fround(ms * gait.speed) * 4;
+  gait.legPhase = gait.phase * .015 + (type === MOB_IDS.mantis ? 2 : 0);
+  // 沿用 FBT 原有的肢体振幅标尺，步频独立由位移决定。
+  entity.motionBlend = clamp01((gait.speed * 50 - .16) / 1.25);
+}
+
 export function stepEntityGait(entity, dt, now, snapshotInterval = 0.05) {
+  if (distanceGaitTypes.has(entity.snapshot?.entityType)) return stepDistanceGait(entity, dt);
+  if (entity.gait) entity.gait = null;
+  const vx = entity.snapshotVelocity?.x || 0, vy = entity.snapshotVelocity?.y || 0;
+  if (!vx && !vy && entity.motionBlend === 0) return;
   const age = Math.max(0, now - (entity.snapshotAt ?? now));
   const grace = Math.max(0.12, snapshotInterval * 2.5);
   const freshness = clamp01(1 - Math.max(0, age - grace) / 0.15);
-  const speed = Math.hypot(entity.snapshotVelocity?.x || 0, entity.snapshotVelocity?.y || 0);
+  const speed = Math.hypot(vx, vy);
   const referenceMove = speed * 0.05;
   const target = clamp01((referenceMove - 0.16) / 1.25) * freshness;
   const current = entity.motionBlend || 0;

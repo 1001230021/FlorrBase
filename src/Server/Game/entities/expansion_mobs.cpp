@@ -33,7 +33,8 @@ CPallidAggregateMob::CPallidAggregateMob(CGameWorld* world, florrbt::Vector2f po
 bool CPallidAggregateMob::CanPhysicallyCollideWith(const CEntity* other) const
 {
     const auto* aggregate = dynamic_cast<const CPallidAggregateMob*>(other);
-    return aggregate && (!fusion_group || fusion_group != aggregate->fusion_group);
+    return aggregate && (!fusion_group || fusion_group != aggregate->fusion_group) &&
+        (!GameWorld() || !GameWorld()->ArePallidNeighbors(*this, *aggregate));
 }
 
 void CPallidAggregateMob::RestoreAggregateIntegrity(float integrity)

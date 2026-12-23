@@ -3,7 +3,7 @@
 #include "test_framework.h"
 #include "Engine/map_geometry.h"
 #include "fixture_directory.h"
-#include <SFML/Network/SocketSelector.hpp>
+#include "Server/Transport/tcp.h"
 #include "Server/server.h"
 #include "Server/Game/detachment.h"
 #include "Server/Module/world_module.h"
@@ -196,7 +196,7 @@ class CServerTestAccess
             ~SPolicy() { game_config::account_registration_requires_invite = invitation; game_config::email_enabled = email; }
         } policy;
         auto& network = *server.GetNetworkModule();
-        auto pending = std::make_unique<CPlayer>(sf::TcpSocket{}, 71, "invitation-network-fixture");
+        auto pending = std::make_unique<CPlayer>(tcp::TcpSocket{}, 71, "invitation-network-fixture");
         pending->SetRemoteAddress("192.0.2.77");
         auto* player = pending.get(); CHECK(network.InsertRestoredPlayer(std::move(pending)));
         ClientAuthRequest request; request.mode = ClientAuthRequest::Mode::AccountRegister;
@@ -243,7 +243,7 @@ class CServerTestAccess
     void CheckAccountMenuDoesNotSpawnUntilStart()
     {
         auto& network = *server.GetNetworkModule();
-        auto pending = std::make_unique<CPlayer>(sf::TcpSocket{}, 1, "menu-fixture");
+        auto pending = std::make_unique<CPlayer>(tcp::TcpSocket{}, 1, "menu-fixture");
         auto* player = pending.get(); CHECK(network.InsertRestoredPlayer(std::move(pending)));
         // The shared runtime-player may already have a saved location from earlier tests.
         ClientAuthRequest enter; enter.mode = ClientAuthRequest::Mode::EnterGame; enter.name = "menu-first";
@@ -307,7 +307,7 @@ class CServerTestAccess
         } } restore{policy, user, password};
         std::string error;
         CHECK(CAccountDataStore::CommitRegistration("email-menu-fixture", "offline-fixture-hash", "", "127.0.0.1", &error));
-        auto pending = std::make_unique<CPlayer>(sf::TcpSocket{}, 1, "email-menu-fixture");
+        auto pending = std::make_unique<CPlayer>(tcp::TcpSocket{}, 1, "email-menu-fixture");
         pending->Authenticate("email-menu-fixture"); pending->SetRemoteAddress("127.0.0.1");
         auto* player = pending.get(); CHECK(network.InsertRestoredPlayer(std::move(pending)));
         std::promise<std::string> sent; auto message = sent.get_future();
@@ -537,11 +537,11 @@ class CServerTestAccess
     {
         auto& network = *server.GetNetworkModule();
         const auto high_id = static_cast<std::uint32_t>(std::numeric_limits<int>::max() - 1);
-        auto player = std::make_unique<CPlayer>(sf::TcpSocket{}, high_id, "sparse-id");
+        auto player = std::make_unique<CPlayer>(tcp::TcpSocket{}, high_id, "sparse-id");
         player->Authenticate("sparse-id");
         CHECK(network.InsertRestoredPlayer(std::move(player)));
-        CHECK(!network.InsertRestoredPlayer(std::make_unique<CPlayer>(sf::TcpSocket{}, high_id + 1, "overflow-id")));
-        CHECK(!network.InsertRestoredPlayer(std::make_unique<CPlayer>(sf::TcpSocket{}, UINT32_MAX, "unsigned-id")));
+        CHECK(!network.InsertRestoredPlayer(std::make_unique<CPlayer>(tcp::TcpSocket{}, high_id + 1, "overflow-id")));
+        CHECK(!network.InsertRestoredPlayer(std::make_unique<CPlayer>(tcp::TcpSocket{}, UINT32_MAX, "unsigned-id")));
         network.FinalizePlayerRestore();
         CHECK(network.GetNewPlayerId() == 1);
         CHECK(network.GetNewPlayerId() == 2);
@@ -606,7 +606,7 @@ class CServerTestAccess
     }
     CPlayer* Player(CGameWorld& world, std::uint32_t id = 1, const std::string& account = "runtime-player")
     {
-        auto player = std::make_unique<CPlayer>(sf::TcpSocket{}, id, account);
+        auto player = std::make_unique<CPlayer>(tcp::TcpSocket{}, id, account);
         player->Authenticate(account);
         player->SetOwnedEntity(runtime_test::Spawn(world, EMobType::PlayerFlower));
         CPlayer* raw = player.get();

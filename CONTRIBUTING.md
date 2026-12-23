@@ -17,7 +17,7 @@ python -m unittest discover -s tests -p "test_*.py"
 
 ## C++ 构建
 
-使用 CMake 3.24 以上版本和 C++20。保留 Visual Studio 原生工程入口。MSBuild 的本机路径写入 `FlorrBt.Dependencies.local.props`，CMake 的本机配置写入 `CMakeUserPresets.json` 或通过命令行传入 `SFML_DIR` 和 `jansson_DIR`。
+使用 CMake 3.24 以上版本和 C++20。保留 Visual Studio 原生工程入口。MSBuild 的本机路径写入 `FlorrBt.Dependencies.local.props`，CMake 的本机配置写入 `CMakeUserPresets.json` 或通过命令行传入 `jansson_DIR`。
 
 | 预设 | 用途 | 构建目录 |
 | --- | --- | --- |
@@ -45,14 +45,14 @@ ctest --preset test
 
 ### 低内存 Linux 构建
 
-在 Debian 或 Ubuntu 用户空间中准备支持 C++20 的编译器、Git、CMake 3.24 及以上版本，以及 [CI 的 Linux 依赖](.github/workflows/build-server.yml)。首次配置需要联网获取 curl，缺少 SFML 3 时还会下载 SFML。建议在 Linux 文件系统内构建。
+在 Debian 或 Ubuntu 用户空间中准备支持 C++20 的编译器、Git、CMake 3.24 及以上版本，以及 [CI 的 Linux 依赖](.github/workflows/build-server.yml)。首次配置需要联网获取 curl。建议在 Linux 文件系统内构建。
 
 ```sh
 cmake --preset phone
 cmake --build --preset phone
 ```
 
-上述命令适合先验证服务端能否编译，关闭了 MySQL 后端。需要连接 MySQL 时安装开发库并重新配置为 `-DFLORRBT_WITH_MYSQL=ON`。只验证标准库测试时可以独立构建，省去 SFML、TMJ 和网络传输依赖。
+上述命令适合先验证服务端能否编译，关闭了 MySQL 后端。需要连接 MySQL 时安装开发库并重新配置为 `-DFLORRBT_WITH_MYSQL=ON`。只验证标准库测试时可以独立构建，省去 TMJ 和网络传输依赖。
 
 ```sh
 cmake -S tests -B build/phone-tests

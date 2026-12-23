@@ -148,20 +148,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
-            libegl1-mesa-dev \
-            libfreetype6-dev \
-            libgl1-mesa-dev \
-            libharfbuzz-dev \
             libjansson-dev \
             libmariadb-dev \
             libmbedtls-dev \
             libssh2-1-dev \
-            libssl-dev \
-            libudev-dev \
-            libxcursor-dev \
-            libxi-dev \
-            libxrandr-dev \
-            xorg-dev
+            libssl-dev
 
       - name: Install Windows dependencies
         if: runner.os == 'Windows'

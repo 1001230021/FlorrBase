@@ -6,9 +6,9 @@ namespace network_module_detail
 {
 bool IsLoopbackAddress(std::string_view address)
 {
-    const auto parsed = sf::IpAddress::fromString(address);
+    const auto parsed = tcp::IpAddress::fromString(address);
     if (!parsed) return false;
-    if (*parsed == sf::IpAddress::LocalHostV4 || *parsed == sf::IpAddress::LocalHostV6) return true;
+    if (*parsed == tcp::IpAddress::LocalHostV4 || *parsed == tcp::IpAddress::LocalHostV6) return true;
 
     if (!parsed->isV6()) return false;
     const auto bytes = parsed->toBytes();
@@ -39,13 +39,13 @@ bool ParseProxyV1Header(std::string_view line, std::string& source_address)
         !IsProxyPort(source_port) || !IsProxyPort(destination_port))
         return false;
 
-    const auto parsed_source = sf::IpAddress::fromString(source);
-    const auto parsed_destination = sf::IpAddress::fromString(destination);
+    const auto parsed_source = tcp::IpAddress::fromString(source);
+    const auto parsed_destination = tcp::IpAddress::fromString(destination);
     if (!parsed_source || !parsed_destination) return false;
 
     const bool ipv4 = family == "TCP4";
     if (parsed_source->isV4() != ipv4 || parsed_destination->isV4() != ipv4 ||
-        *parsed_source == sf::IpAddress::AnyV4 || *parsed_source == sf::IpAddress::AnyV6)
+        *parsed_source == tcp::IpAddress::AnyV4 || *parsed_source == tcp::IpAddress::AnyV6)
         return false;
 
     source_address = parsed_source->toString();
@@ -152,13 +152,13 @@ bool INetworkModule::FlushSendBuffer(CPlayer& player)
             CompactSentPackets(player);
         }
 
-        if (status == sf::Socket::Status::Done)
+        if (status == tcp::Status::Done)
         {
             if (sent == 0 && !player.m_send_buffer.empty()) return true;
             continue;
         }
-        if (status == sf::Socket::Status::Partial || status == sf::Socket::Status::NotReady) return true;
-        if (status == sf::Socket::Status::Disconnected) return false;
+        if (status == tcp::Status::Partial || status == tcp::Status::NotReady) return true;
+        if (status == tcp::Status::Disconnected) return false;
         LOG_WARN("network", "Send failed for player " + std::to_string(player.GetId()));
         return false;
     }

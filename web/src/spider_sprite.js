@@ -16,7 +16,7 @@ const SPIDER_CACHE = {
   legs: [],
 };
 
-export function drawSpider(ctx, pos, radius, entityId, angle, motion, time) {
+export function drawSpider(ctx, pos, radius, entityId, angle, motion, time, gait) {
   const cache = spiderAsset();
   const move = getLimbMotionAmount(motion);
   const spriteSize = Math.max(1, radius * SPIDER_SPRITE_SCALE);
@@ -26,7 +26,7 @@ export function drawSpider(ctx, pos, radius, entityId, angle, motion, time) {
   ctx.translate(pos.x, pos.y);
   if (Number.isFinite(angle)) ctx.rotate(angle - SPIDER_BASE_FACE_ANGLE);
 
-  drawSpiderLegs(ctx, cache.legs, spriteSize, entityId || 0, move, time || 0);
+  drawSpiderLegs(ctx, cache.legs, spriteSize, entityId || 0, move, time || 0, gait);
   if (isImageReady(cache.body)) {
     drawSpriteImage(ctx, cache.body, -spriteHalf, -spriteHalf, spriteSize, spriteSize);
   } else {
@@ -82,12 +82,12 @@ export function drawSpiderWeb(ctx, pos, radius, entityId, time, options = {}) {
   ctx.restore();
 }
 
-function drawSpiderLegs(ctx, legs, spriteSize, entityId, motion, time) {
+function drawSpiderLegs(ctx, legs, spriteSize, entityId, motion, time, gait) {
   if (!legs || legs.length === 0) return;
 
   const scale = spriteSize / SPIDER_VIEWBOX;
   const stepRate = 4.8 + motion * 22;
-  const phase = getSpritePhase(entityId, "spider-legs", time, stepRate, entityId * 0.43);
+  const phase = gait?.legPhase ?? getSpritePhase(entityId, "spider-legs", time, stepRate, entityId * 0.43);
   const step = Math.sin(phase);
   const lift = Math.max(0, Math.sin(phase * 2));
   const swingAmp = 0.18 * motion;

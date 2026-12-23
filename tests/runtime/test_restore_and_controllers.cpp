@@ -426,7 +426,7 @@ TEST(CompoundWorldTransferMovesTheWholeAssemblyFromRootOrBody)
     CGameWorld source("data/maps/test.tmj", 100), target("data/maps/test.tmj", 101);
     source.SetController(nullptr); target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "compound-transfer");
+    CPlayer player(tcp::TcpSocket{}, 1, "compound-transfer");
     player.Authenticate("compound-transfer");
     auto* root = Spawn(source, EMobType::FireflyLarva);
     auto* assembly = dynamic_cast<IMultiSegmentRootMob*>(root);
@@ -460,7 +460,7 @@ TEST(WorldTransferCancelsSpatialSkillsAndQueuedInputWithoutResettingCooldowns)
     CGameWorld source("data/maps/test.tmj", 102), target("data/maps/test.tmj", 103);
     source.SetController(nullptr); target.SetController(nullptr);
     source.ClearEntitiesForRestore(); target.ClearEntitiesForRestore();
-    CPlayer player(sf::TcpSocket{}, 1, "skill-transfer");
+    CPlayer player(tcp::TcpSocket{}, 1, "skill-transfer");
     player.Authenticate("skill-transfer");
     auto* hornet = Spawn(source, EMobType::Hornet, ERarity::Eternal);
     hornet->SetController(std::make_unique<CPlayerController>());

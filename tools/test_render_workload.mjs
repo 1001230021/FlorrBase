@@ -1,8 +1,10 @@
 import { stepSnapshotPose, stepSnapshotRadius } from "../web/src/snapshot_pose.js";
+import { stepOwnerPrediction, displayWithOffset, restorePose } from "../web/src/owner_prediction.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { RasterBudget } from "../web/src/raster_budget.js";
+import { isChainSnapshot } from "../web/src/chain_renderer.js";
 import { getRenderFrameTiming } from "../web/src/render_timing.js";
 import { radiusForViewZoom } from "../web/src/view_zoom.js";
 import { isDebugEntityInView } from "../web/src/dev_debug_model.js";
@@ -54,7 +56,7 @@ const entities = new Map(Array.from({ length: 8000 }, (_, i) => [i + 1,
   { snapshot: { entityId: i + 1, entityType: ids.beeType, radius: 0.01, states: [] } }]));
 const sceneState = { entities, ownerEntityId: -1 };
 const scene = vm.runInNewContext(`${stripImports(code("scene_passes.js"))};({collectSceneRenderPasses,createSceneRenderPasses})`, {
-  ...ids, MOB_IDS, state: sceneState, isDropEntity, isPetalEntity, petalTypeFromEntity,
+  ...ids, MOB_IDS, state: sceneState, isDropEntity, isPetalEntity, petalTypeFromEntity, isChainSnapshot,
 });
 const passes = scene.createSceneRenderPasses(), worldPass = passes.world;
 scene.collectSceneRenderPasses({ scale: 0.001, isEntityInRenderView: () => true, passes });
@@ -63,6 +65,20 @@ sceneState.entities.delete(1);
 scene.collectSceneRenderPasses({ scale: 0.001, isEntityInRenderView: () => true, passes });
 assert.equal(passes.world, worldPass); assert.equal(passes.world.length, 7999);
 assert.ok(!passes.world.some(entity => entity.snapshot.entityId === 1));
+for (const [entityId, name] of [[8001, "chain:1:1:2:2:100:1:0"], [8002, "pallidchain:1:1:2:2:10:0"]])
+  entities.set(entityId, { snapshot: { entityId, entityType: ids.chainEntityType, name, states: [] } });
+scene.collectSceneRenderPasses({ scale: 1, isEntityInRenderView: () => true, passes });
+assert.equal(passes.underlay.length, 1);
+assert.equal(passes.underlay[0].snapshot.entityId, 8001);
+entities.delete(8001);
+entities.delete(8002);
+sceneState.entities = new Map([1, null, 7, 1, null, 7, 0].map((depth, i) => [i, {snapshot:{
+  entityId: i, entityType: depth === null ? ids.beeType : MOB_IDS.centipede,
+  states: [], flags: depth << ids.flagVisualVariantShift,
+}}]));
+scene.collectSceneRenderPasses({scale:1, isEntityInRenderView:()=>true, passes});
+assert.deepEqual(Array.from(passes.world, e => e.snapshot.entityId), [2, 1, 5, 0, 4, 3, 6]);
+sceneState.entities = entities;
 assert.equal(isDebugEntityInView({ radius: 0.001 }, { x: 0, y: 0 }, { x: 0, y: 0, scale: 0.001 }, { width: 800, height: 600 }), true);
 assert.equal(isDebugEntityInView({ radius: 1000 }, { x: 4500, y: 0 }, { x: 0, y: 0, scale: 0.1 }, { width: 800, height: 600 }), true);
 assert.equal(isDebugEntityInView({ radius: 10 }, { x: 500000, y: 0 }, { x: 0, y: 0, scale: 1 }, { width: 800, height: 600 }), false);
@@ -75,6 +91,7 @@ const simSource = code("sim_entities.js");
 const simUpdate = simSource.slice(simSource.indexOf("export function updateRenderPositions("), simSource.indexOf("export function hasPlayerSnapPetal("));
 const update = vm.runInNewContext(`${simUpdate.replace(/^export /, "")};updateRenderPositions`, {
   ...ids, state: simState, performance: { now: () => 1000 }, flowerFaceTypes: new Set(),
+  stepOwnerPrediction, displayWithOffset, restorePose,
   stepDeathViewFactor: value => value,
   stepSnapshotRadius,
   stepEntityAppearance: () => false, stepEntityGait() {}, hurtFlashDuration: 0.1, serverFixedDt: 0.05,

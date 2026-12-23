@@ -297,7 +297,7 @@ struct CDevDebugService::Impl
     struct LogHub { std::mutex mutex; std::deque<LogLine> lines; std::uint64_t sequence = 0; };
     struct Session
     {
-        sf::TcpSocket socket;
+        tcp::TcpSocket socket;
         std::string remote;
         std::vector<std::uint8_t> receive, send;
         std::size_t send_offset = 0;
@@ -371,7 +371,7 @@ struct CDevDebugService::Impl
         const auto status = session.socket.send(session.send.data() + session.send_offset,
                                                session.send.size() - session.send_offset, sent);
         session.send_offset += sent;
-        return status != sf::Socket::Status::Disconnected && status != sf::Socket::Status::Error;
+        return status != tcp::Status::Disconnected && status != tcp::Status::Error;
     }
     CGameWorld* World(const Session& session) const
     {
@@ -891,7 +891,7 @@ std::string CDevDebugService::IssueTicket(const CPlayer& authorizer)
     return ticket;
 }
 
-void CDevDebugService::Accept(sf::TcpSocket&& socket, std::string remote, std::vector<std::uint8_t> received)
+void CDevDebugService::Accept(tcp::TcpSocket&& socket, std::string remote, std::vector<std::uint8_t> received)
 {
     if (m_impl->sessions.size() >= dev_debug::session_limit || game_config::rcon_password.empty())
     { socket.disconnect(); return; }
@@ -926,7 +926,7 @@ void CDevDebugService::Tick(float)
         { session.closed = true; continue; }
         std::size_t received = 0;
         const auto status = session.socket.receive(buffer.data(), buffer.size(), received);
-        if (status == sf::Socket::Status::Disconnected || status == sf::Socket::Status::Error)
+        if (status == tcp::Status::Disconnected || status == tcp::Status::Error)
         { session.closed = true; continue; }
         if (received) session.receive.insert(session.receive.end(), buffer.begin(), buffer.begin() + received);
         if (session.receive.size() > dev_debug::request_limit * 2) { session.closed = true; continue; }

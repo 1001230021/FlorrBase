@@ -59,7 +59,7 @@ struct CCharacterFixture final : IPlayerDirectory, IPlayerUpdates, IWorldEffects
     }
     CPlayer& Login()
     {
-        auto player = std::make_unique<CPlayer>(sf::TcpSocket{}, 1, "character-fixture");
+        auto player = std::make_unique<CPlayer>(tcp::TcpSocket{}, 1, "character-fixture");
         player->Authenticate("character-fixture");
         players.push_back(std::move(player));
         return *players.back();
