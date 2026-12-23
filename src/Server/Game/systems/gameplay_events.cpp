@@ -34,6 +34,7 @@ std::uint64_t CGameplayEventStream::Publish(TGameplayFact fact)
         else
         {
             CheckSubject(payload.actor);
+            if constexpr (std::is_same_v<T, SPlayerDefeated>) CheckSubject(payload.victim);
             if constexpr (std::is_same_v<T, SInteractionCompleted>)
             { CheckText(payload.action_id); CheckText(payload.request_id); }
         }

@@ -131,6 +131,7 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
                                params.GetInt("round_seconds", 0) > 0;
             if (!room.mode && !timed) continue;
             if (!room.mode || !timed || params.GetInt("round_seconds", 0) != room.mode->seconds ||
+                params.GetInt("score_limit", 0) != room.mode->score_limit ||
                 waiting.String("type") != world_controller_keys::waiting ||
                 config.Int("room_code") != room.code ||
                 config.UInt32("destination_world_id", IWorldModule::SWorldRef::invalid_id) != room.active_world ||

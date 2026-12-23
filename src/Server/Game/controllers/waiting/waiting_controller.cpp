@@ -179,6 +179,7 @@ std::string RarityOptionsJson()
 
 std::string ControllerParamLabel(std::string_view key)
 {
+    if (key == "score_limit") return "目标击杀数";
     if (key == "round_seconds") return "回合时长（秒）";
     if (key == "max_mobs") return "生物总数";
     if (key == "start_team") return "首个参赛阵营";
@@ -653,6 +654,14 @@ SConfigApplyResult CWaitingController::ApplyConfigChanges(const CPlayer& player,
     }
 
     result = {};
+    if (candidate.game_controller_key == world_controller_keys::deathmatch &&
+        candidate.game_controller_params.GetInt("score_limit", 0) > 0 &&
+        !candidate.game_controller_params.GetInt("round_seconds", 0))
+    {
+        result.errors.push_back({"controller.score_limit", SConfigErrorCode::InvalidCombination,
+                                 "设置目标击杀数前，请先设置回合时长。"});
+        return result;
+    }
     if (candidate.game_map_path.empty() || candidate.game_controller_key.empty())
     {
         result.errors.push_back({"room", SConfigErrorCode::InvalidValue, "room has no map or controller"});

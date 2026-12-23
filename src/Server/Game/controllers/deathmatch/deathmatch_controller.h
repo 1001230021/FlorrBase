@@ -12,6 +12,7 @@ class CDeathmatchController : public IGameController
   public:
     CDeathmatchController(CControllerParams params);
     static constexpr int max_round_seconds = 86400;
+    static constexpr int max_score_limit = 1000000;
     static bool ValidRoundSeconds(const std::string& value);
     void OnTick(CGameWorld&, float) override {}
     void OnPlayerArrivalCommitted(CGameWorld&, CPlayer&) override;

@@ -139,7 +139,8 @@ IWorldModule::STopologySnapshot IWorldModule::CaptureTopology() const
             const auto& pack = session.Mode().Pack();
             room.mode = SModeProgress{pack.id, pack.revision, it->second.arena.generation,
                 static_cast<int>(session.Phase().duration.count() / 1000),
-                static_cast<int>(session.Mode().Step().count()), static_cast<int>(session.CompletedSteps())};
+                static_cast<int>(session.Mode().Step().count()), static_cast<int>(session.CompletedSteps()),
+                static_cast<int>(session.Phase().score_limit), session.Scores()};
         }
         result.rooms.push_back(room);
     }
@@ -224,7 +225,7 @@ bool IWorldModule::RestoreTopology(const STopologySnapshot& snapshot, std::strin
         auto definition = CompileTimer(*room.mode, error);
         if (!definition) return false;
         modes.try_emplace(room.active_world, SWorldHandle{room.active_world, room.mode->generation},
-                          std::move(definition), room.mode->completed);
+                          std::move(definition), room.mode->completed, room.mode->scores);
     }
     CGameContext* context = GetMainWorld() ? GetMainWorld()->GameContext() : nullptr;
     // 先加载全部缺失地图，再移除旧世界；消费者解析当前主世界句柄，不固定对象地址。
@@ -262,6 +263,13 @@ bool IWorldModule::RestoreTopology(const STopologySnapshot& snapshot, std::strin
     for (const auto& world : m_worlds) world->SetGameContext(context);
     m_main_world_ref = MakeWorldRef(FindWorldById(snapshot.main_world));
     m_modes.swap(modes);
+    for (const auto& world : m_worlds)
+    {
+        auto& events = world->GameplayEvents();
+        auto it = m_modes.find(world->GetId());
+        events.TrackPlayerDefeats(it != m_modes.end() && it->second.session.Phase().score_limit);
+        if (it != m_modes.end()) it->second.cursor = events.LastSequence();
+    }
     m_rooms.clear();
     m_finished_games.clear();
     m_room_waiting_worlds.clear();
@@ -553,7 +561,9 @@ CGameWorld* IWorldModule::CreateRoomGameWorld(int room_code)
         if (seconds)
         {
             std::string error;
-            definition = CompileTimer({std::string(timed_deathmatch), 1, 0, seconds, TimerStepMs(), 0}, error);
+            const int limit = config.game_controller_params.GetInt("score_limit", 0);
+            definition = CompileTimer({std::string(timed_deathmatch), limit ? 2u : 1u, 0, seconds,
+                                       TimerStepMs(), 0, limit}, error);
             if (!definition) { LOG_ERROR("world", error); return nullptr; }
         }
     }
@@ -569,7 +579,10 @@ CGameWorld* IWorldModule::CreateRoomGameWorld(int room_code)
     if (definition)
     {
         const SWorldHandle handle{game_world->GetId(), game_world->GetInstanceGeneration()};
-        m_modes.try_emplace(handle.id, handle, std::move(definition), 0);
+        auto& mode = m_modes.try_emplace(handle.id, handle, std::move(definition), 0).first->second;
+        auto& events = game_world->GameplayEvents();
+        events.TrackPlayerDefeats(mode.session.Phase().score_limit != 0);
+        mode.cursor = events.LastSequence();
     }
     m_rooms[room_code] = MakeWorldRef(game_world);
     LOG_INFO("world", "Room " + std::to_string(room_code) + " started: game world " +

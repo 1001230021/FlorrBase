@@ -88,6 +88,12 @@ TEST(TimedDeathmatchRestoresRemainingStepsAndRejectsCorruptProgress)
         rooms->Tick(.05f);
         for (int i = 0; i < 13; ++i) rooms->Tick(.05f);
         CHECK(CHotReloadSnapshotService::Capture(fixture.server, path, error));
+        // A timer-only v3 snapshot has precisely the same room fields.
+        auto legacy = LoadJsonFile(path, error);
+        CHECK(legacy); if (!legacy) return;
+        auto* topology = json_object_get(json_object_get(legacy.get(), "sections"), "world_topology");
+        json_object_set_new(topology, "version", json_integer(3));
+        CHECK(WriteJsonAtomically(path, legacy.get(), error));
         auto* game = rooms->FindRoomWorld(7818);
         for (const auto* field : {"revision", "seconds", "step_ms", "completed", "generation", "missing"})
         {
@@ -143,5 +149,86 @@ TEST(TimedDeathmatchChatStartAndCancelledEntry)
     CHECK(rooms->CreateRoomGameWorld(7819));
     rooms->Tick(.05f);
     CHECK(rooms->FindRoomWorld(7819) == waiting);
+    CHECK(!rooms->CaptureTopology().rooms.at(0).mode);
+}
+
+TEST(ScoredDeathmatchCreditsFatalDamageAndResumes)
+{
+    const auto path = Session().directory / "scored-dm.json";
+    const auto bad = Session().directory / "bad-scored-dm.json";
+    std::string error, scorer, victim;
+    std::uint32_t waiting_id = 0;
+    {
+        CServerTestAccess fixture;
+        CHECK(CAccountDataStore::CommitRegistration("score-guest", "offline-fixture-hash", "", "127.0.0.1", &error));
+        auto* rooms = fixture.server.GetWorldModule();
+        auto* waiting = rooms->CreateRoomWorld("data/maps/test.tmj", world_controller_keys::deathmatch, 7831);
+        CHECK(waiting); if (!waiting) return;
+        waiting_id = waiting->GetId();
+        auto* host = fixture.Player(*waiting, 45);
+        auto* other = fixture.Player(*waiting, 46, "score-guest");
+        auto* config = dynamic_cast<CWaitingController*>(waiting->GetController());
+        CHECK(config); if (!config) return;
+        CHECK(!config->ApplyConfigChanges(*host, {{"controller.score_limit", "2", false}}).ok);
+        CHECK(config->ApplyConfigChanges(*host, {{"controller.round_seconds", "60", false},
+                                                {"controller.score_limit", "2", false}}).ok);
+        CHECK(!config->ApplyConfigChanges(*host, {{"controller.round_seconds", "0", false}}).ok);
+        config->RequestStart();
+        rooms->Tick(.05f);
+        rooms->Tick(.05f);
+        auto* game = rooms->FindRoomWorld(7831);
+        CHECK(game && game != waiting && game->GameplayEvents().TracksPlayerDefeats());
+        scorer = host->CharacterId();
+        victim = other->CharacterId();
+        CHECK(!scorer.empty() && !victim.empty() && scorer != victim);
+        CHECK(host->GetEntity() && other->GetEntity());
+        if (!game || !host->GetEntity() || !other->GetEntity()) return;
+        other->GetEntity()->TakeDamage(1.e9f, host->GetEntity(), EDamageType::Normal);
+        // Spawn protection must suppress both death and credit.
+        CHECK(!rooms->HasPendingEliminations());
+        auto* flower = dynamic_cast<CPlayerFlower*>(other->GetEntity());
+        CHECK(flower); if (!flower) return;
+        for (auto* state : flower->FindStates<CInvincibleState>()) flower->RemoveState(state);
+        other->GetEntity()->TakeDamage(1.e9f, host->GetEntity(), EDamageType::Normal);
+        CHECK(rooms->HasPendingEliminations());
+        CHECK(!CHotReloadSnapshotService::Capture(fixture.server, bad, error));
+        rooms->Tick(.05f);
+        CHECK(!rooms->HasPendingEliminations());
+        auto progress = rooms->CaptureTopology().rooms.at(0).mode;
+        CHECK(progress && progress->scores == (fbs::mode::TScores{{scorer, 1}}));
+        if (!progress || progress->scores.empty()) return;
+        error.clear();
+        CHECK(CHotReloadSnapshotService::Capture(fixture.server, path, error));
+        for (const auto* field : {"limit", "missing", "duplicate", "finished"})
+        {
+            auto root = LoadJsonFile(path, error);
+            CHECK(root); if (!root) return;
+            auto* section = json_object_get(json_object_get(root.get(), "sections"), "world_topology");
+            auto* room = json_array_get(json_object_get(json_object_get(section, "data"), "rooms"), 0);
+            auto* mode = json_object_get(room, "mode");
+            auto* scores = json_object_get(mode, "scores");
+            if (std::string_view(field) == "limit") json_object_set_new(mode, "score_limit", json_integer(3));
+            else if (std::string_view(field) == "missing") json_object_del(mode, "scores");
+            else if (std::string_view(field) == "duplicate") json_array_append(scores, json_array_get(scores, 0));
+            else json_object_set_new(json_array_get(scores, 0), "points", json_integer(2));
+            CHECK(WriteJsonAtomically(bad, root.get(), error));
+            CHECK(!CHotReloadSnapshotService::Restore(fixture.server, bad, error));
+            CHECK(rooms->FindRoomWorld(7831) == game);
+        }
+    }
+    CServerTestAccess restored;
+    auto* rooms = restored.server.GetWorldModule();
+    error.clear();
+    const bool ok = CHotReloadSnapshotService::Restore(restored.server, path, error);
+    if (!ok) std::printf("scored deathmatch restore: %s\n", error.c_str());
+    CHECK(ok); if (!ok) return;
+    auto* game = rooms->FindRoomWorld(7831);
+    CHECK(game && game->GameplayEvents().TracksPlayerDefeats());
+    if (!game) return;
+    const auto saved = rooms->CaptureTopology().rooms.at(0).mode;
+    CHECK(saved && saved->scores == (fbs::mode::TScores{{scorer, 1}}));
+    game->GameplayEvents().Publish(SPlayerDefeated{{{}, scorer, {}}, {{}, victim, {}}});
+    rooms->Tick(.05f);
+    CHECK(rooms->FindRoomWorld(7831) == rooms->FindWorldById(waiting_id));
     CHECK(!rooms->CaptureTopology().rooms.at(0).mode);
 }

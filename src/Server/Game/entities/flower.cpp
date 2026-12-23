@@ -1422,7 +1422,20 @@ void CPlayerFlower::OnTakeDamage(float dmg, CEntity* attacker, EDamageType damag
         Health() = std::max(1.f, Health());
         return;
     }
-    if (IsMarkedForDes()) EnterDeathState();
+    if (!IsMarkedForDes()) return;
+    // Resolve attribution before death cleanup removes owned entities.
+    auto* world = GameWorld();
+    if (world && world->GameplayEvents().TracksPlayerDefeats() && attacker &&
+        attacker->GameWorld() == world && GameContext())
+    {
+        auto* killer = GameContext()->FindPlayerFromEntity(attacker);
+        auto* victim = GameContext()->FindPlayerFromEntity(this);
+        if (killer && victim && killer != victim && killer->GetWorld() == world &&
+            victim->GetWorld() == world && !killer->CharacterId().empty() && !victim->CharacterId().empty())
+            world->GameplayEvents().Publish(SPlayerDefeated{
+                {attacker->GetHandle(), killer->CharacterId(), {}}, {GetHandle(), victim->CharacterId(), {}}});
+    }
+    EnterDeathState();
 }
 
 void CPlayerFlower::EnterDeathState(bool detached)

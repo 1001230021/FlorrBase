@@ -4,7 +4,7 @@
 
 ## 一个控制器，多个模式
 
-接入数据包加载器后，作者可以写两个包，分别定义 60 秒和 180 秒的混战。它们都挂载已有的死亡竞赛控制器，地图沿用等待房的选择。房主选的是模式，世界控制器执行出生位置、装备限制和局部实体行为。比赛阶段、倒计时、胜负和结束条件由模式裁决。队伍关系、积分、复活资格和奖励策略也归模式，后四项尚未实现。后续数据包验收目标是只改包就能新增第二种时长，无需修改 C++、客户端枚举或控制器工厂。
+接入数据包加载器后，作者可以写两个包，分别定义 60 秒和 180 秒的混战。它们都挂载已有的死亡竞赛控制器，地图沿用等待房的选择。房主选的是模式，世界控制器执行出生位置、装备限制和局部实体行为。比赛阶段、倒计时、胜负和结束条件由模式裁决。队伍关系、积分、复活资格和奖励策略也归模式，个人击杀积分已实现，队伍、复活资格和奖励策略待开发。后续数据包验收目标是只改包就能新增第二种时长，无需修改 C++、客户端枚举或控制器工厂。
 
 [限时混战样例](examples/timed_ffa.json) 中的名称属于 FBT 适配层。FBS 核心不预装该控制器，也不硬编码这个模式。格式版本 format 与包修订 revision 独立。包以带命名空间的 id 标识，同一目录清单中重复 id 直接报错。示例不计算胜者，超时即回房。
 
@@ -49,7 +49,7 @@ CGameSession session(catalog.front(), SWorldHandle{7, 1});
 2. 阶段按数组顺序执行。非末阶段只允许 NextPhase，末阶段只允许 FinishRound。没有任意跳转字段，因此无法表达回边。正整数毫秒按固定模拟步长向上取整，编译时检查累计步数溢出。不要把分数毫秒截断后接入。每一步最多切换一次，新阶段从下一步开始消耗。
 3. 每局新建一个不可复制的 CGameSession。空定义、零代际或保留的最大世界 ID 会抛出 std::invalid_argument。构造时只验证句柄形状，宿主仍需核对活跃世界实例和房间绑定。所有调用在模拟线程串行执行。
 
-构造器第三个参数可传入已完成的模拟步数。非零进度仅支持尚未结束的单阶段 TimerOnly，拒绝已完成、多阶段或有目标状态的局。宿主负责先校验定义版本、时长、步长与世界代际，不能通过回放历史 Tick 恢复进度。
+构造器第三个参数为已完成步数，第四个为 TScores。非零进度支持未结束的单阶段 TimerOnly 和 ScoreRace。宿主负责先校验定义版本、时长、步长与世界代际，不能通过回放历史 Tick 恢复进度。
 
 ### 模拟步与裁决
 
@@ -64,6 +64,22 @@ CGameSession session(catalog.front(), SWorldHandle{7, 1});
 | TwoObjectives | 没有目标失守 | 按超时动作推进 |
 
 最后一步先检查目标事实，再处理超时。终局超时产生 TimeExpired，不推定胜者或平局。准备阶段的事实不带入后续阶段。世界控制器只报告 ObjectiveALost 或 ObjectiveBLost，保留必要的实体清理。A、B 是局内阵营，映射真实队伍由适配器负责。首版没有任意条件组合、多人排名或多世界同步。
+
+### 击杀积分与限时胜负
+
+最后一个阶段可以指定 ScoreRace，目标分为 1 到 1000000。达到目标或时间耗尽都会结算。只在有击杀时更新积分，只在终局遍历积分表。计分使用宿主提供的稳定角色标识，显示名、角色实体地址和连接编号都不能作为积分键。
+
+```cpp
+SPhase play{"play", 60s, ETimeout::FinishRound, EVictory::ScoreRace, 10};
+// 每步提交一次。下例中 alice 与 bob 互相击败。
+const SElimination batch[]{{"alice", "bob"}, {"bob", "alice"}};
+const auto result = session.CompleteStep(arena, step, {}, batch);
+```
+
+- SElimination 的两个字符串视图只借用到 CompleteStep 返回。宿主负责确认归属、世界代际和真正死亡。一次最多 4096 条。自杀和无归属击败不计分。
+- 同一步同一受害者最多给一分。同源重复去重，来源冲突返回 InvalidFact，时间与积分保持原值。新步再次击败同一角色可以再得分。
+- 先合计整步再决定胜负。唯一最高分产生 Winner，决定中的 winner 是获胜角色标识。最高分相同或全场无人得分产生 Draw。即使多人同一步达到目标也按最终总分比较。最后一步的击杀参与比较。
+- 规则测试见 [GameModeScoreRaceTimeoutAndResume 等用例](../tests/test_game_mode.cpp)。宿主应在队列接受后公布一次结果，不公开内部角色标识。核心不负责聊天、奖励或文件读写。
 
 ### 提交与重试
 
@@ -86,22 +102,34 @@ CompleteStep 返回 Decided 后，Decision() 固定记录世界句柄、结果�
 /start
 ```
 
-参数路径为 `controller.round_seconds`，接受 0 到 86400 的整数。省略、重置或设为 0 沿用不限时死斗。限时局从玩家进入玩法世界后的第一次完整模拟开始计时。默认步长 50 ms 下 60 秒共 1200 步，开局创建世界的那一帧不扣步。超时只返回等待房，不排名、不发奖、不添加客户端倒计时。等待房保留时长，房主可修改或再次开局。
+参数路径为 `controller.round_seconds`，接受 0 到 86400 的整数。省略、重置或设为 0 沿用不限时死斗。限时局从玩家进入玩法世界后的第一次完整模拟开始计时。默认步长 50 ms 下 60 秒共 1200 步，开局创建世界的那一帧不扣步。未启用计分时，超时只返回等待房，不排名、不发奖、不添加客户端倒计时。等待房保留时长，房主可修改或再次开局。
+
+### 开启计分
+
+```text
+/setting round_seconds 60
+/setting score_limit 10
+/start
+```
+
+目标范围为 1 至 1000000，0 关闭。先关闭计分才能取消时限。击杀按稳定角色 ID 累计，离场保留积分，获胜者已离场时显示“已离场玩家”。结算消息通过系统聊天发送，暂不发放奖励。
+
+[玩家花朵](../src/Server/Game/entities/flower.cpp) 在致死保护与绷带判定后，按本次攻击者及归属链确认同世界玩家。只有已开启击杀追踪的世界发布 SPlayerDefeated。无归属死亡、自杀、普通生物死亡不加分。事件仅携带值，模式按步读取，游标不跨重载。事件流丢失历史或同一步出现冲突时，宿主记录错误并取消对局，不判胜。
 
 ### 调用顺序
 
 1. 死斗控制器 [ParamSchema](../src/Server/Game/controllers/deathmatch/deathmatch_controller.cpp) 仅负责参数入口和本地玩法。等待房的文本命令与面板共享校验、权限和开局锁定。单独调用 CreateWorld 不会创建会话。
-2. [IWorldModule::CreateRoomGameWorld](../src/Server/Module/world_module.cpp) 在创建玩法世界前编译 `fbt:timed_deathmatch` 修订 1。只有正时长绑定单阶段 TimerOnly。固定步长必须能用整数毫秒表示，否则拒绝开局。世界创建成功后才绑定会话并发布活动世界。
-3. 世界模块在完整 World Tick 返回后调用 [CompleteModeStep](../src/Server/Module/world_module_modes.cpp)。恢复中、零步、无效帧和被动更新不计时。首步等到延迟迁移提交后仍没有玩家到达才取消空局，不发胜负结果。此路径只处理单世界、无输入事实的计时器。未来跨世界裁决需要在所有参与世界完成后汇总。
+2. [IWorldModule::CreateRoomGameWorld](../src/Server/Module/world_module.cpp) 在创建玩法世界前编译 `fbt:timed_deathmatch` 定义。正时长使用修订 1 的 TimerOnly，额外设置正目标时使用修订 2 的 ScoreRace。固定步长必须能用整数毫秒表示，否则拒绝开局。世界创建成功后才绑定会话并发布活动世界。
+3. 世界模块在完整 World Tick 返回后调用 [CompleteModeStep](../src/Server/Module/world_module_modes.cpp)。恢复中、零步、无效帧和被动更新不计时。首步等到延迟迁移提交后仍没有玩家到达才取消空局，不发胜负结果。该路径仅处理单世界。未来跨世界裁决需要在所有参与世界完成后汇总。
 4. 只有会话提交期间可以为该局调用 FinishRoomGame。宿主查验世界代际与房间归属，统一调用 ProcessFinishedGames 处理等待房、玩家迁移和回收。禁止单独销毁仍被会话使用的等待房。其余模式继续走原流程。
 
 ### 续局与版本
 
-`world_topology` 分节升级到 v3。仅限时局写入 `rooms[].mode`，包含 id、revision、generation、seconds、step_ms、completed。控制器快照键仍是 `world_controller.deathmatch`，控制器版本不变。等待房的 controller_params 保存原始时长。
+`world_topology` 分节升级到 v4。仅限时局写入 `rooms[].mode`，包含 id、revision、generation、seconds、step_ms、completed。控制器快照键仍是 `world_controller.deathmatch`，控制器版本不变。等待房的 controller_params 保存原始时长和目标。修订 2 必须包含 score_limit 和 scores 数组，每行是 character 和 points。重复角色、空键、非法分值、达到目标的未结束局均拒绝恢复。未消费的击杀阻止快照，请在下一完整模拟步后重试。
 
 - 恢复前交叉核对活动世界、等待房、控制器键、配置、代际、模式修订、步长和已完成步数。单阶段时钟直接从进度恢复，不重放 Tick。已交给迁移队列的未完成结算由现有快照屏障阻止保存。
-- 无模式的 v1、v2 旧房间仍按旧规则恢复。v1 缺失 mounts 时补空数组，v2 保留挂载信息。旧程序不认识 v3，回退程序时须使用旧快照。
-- [运行时测试](../tests/runtime/test_timed_deathmatch.cpp) 覆盖二次开局、拒绝越权结束、旧版不限时房间、损坏进度与新服务端续局。运行 FlorrBt_RuntimeTests 时传入筛选词 `TimedDeathmatch`。改动共用会话核心后另跑 `GameMode` 与完整套件。
+- 无模式的 v1、v2 旧房间仍按旧规则恢复。v1 缺失 mounts 时补空数组，v2 保留挂载信息。v3 的计时局继续以修订 1 恢复。旧程序不认识 v4，回退程序时须使用旧快照。
+- [运行时测试](../tests/runtime/test_timed_deathmatch.cpp) 覆盖二次开局、拒绝越权结束、旧版不限时房间、损坏进度与新服务端续局。运行 FlorrBt_RuntimeTests 时传入筛选词 `Deathmatch`。改动共用会话核心后另跑 `GameMode` 与完整套件。
 
 ## 验收与回归
 

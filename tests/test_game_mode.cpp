@@ -223,3 +223,123 @@ TEST(GameModeResumeOnlyUnfinishedSinglePhaseTimer)
     pack.phases.insert(pack.phases.begin(), {"warmup", 1s, ETimeout::NextPhase});
     CHECK(rejects(Compile(pack), 1));
 }
+
+namespace
+{
+SModePack Race()
+{
+    auto pack = Timed();
+    pack.id = "example:race";
+    pack.phases = {{"play", 100ms, ETimeout::FinishRound, EVictory::ScoreRace, 2}};
+    return pack;
+}
+}
+
+TEST(GameModeScoresCommitOncePerVictimAndStep)
+{
+    CGameSession game(Compile(Race()), arena);
+    const SElimination facts[]{{"a","b"}, {"a","b"}, {"a","a"}, {"","b"}};
+    CHECK(game.CompleteStep(arena, 1, {}, facts) == EAdvance::Advanced);
+    CHECK(game.Scores().size() == 1 && game.Scores().at("a") == 1);
+    CHECK(game.CompleteStep(arena, 1, {}, facts) == EAdvance::WrongStep);
+    CHECK(game.CompleteStep(arena, 2, {}, facts) == EAdvance::Decided);
+    CHECK(game.Scores().at("a") == 2);
+    Queue queue;
+    CHECK(game.SubmitFinish(2, queue) == EStatus::Accepted);
+    CHECK(queue.accepted && queue.accepted->winner == "a" && queue.accepted->outcome == EOutcome::Winner);
+}
+
+TEST(GameModeScoreLimitUsesAllFactsBeforeChoosingWinner)
+{
+    auto pack = Race();
+    pack.phases[0].score_limit = 1;
+    const SElimination ab{"a","b"}, ba{"b","a"}, ac{"a","c"};
+    const auto decide = [&](std::initializer_list<SElimination> hits) {
+        CGameSession game(Compile(pack), arena);
+        CHECK(game.CompleteStep(arena, 1, {}, {hits.begin(), hits.size()}) == EAdvance::Decided);
+        return game.Decision().value();
+    };
+    CHECK(decide({ab,ba}).outcome == EOutcome::Draw);
+    CHECK(decide({ba,ab}).winner.empty());
+    CHECK(decide({ba,ab,ac}).winner == "a");
+    CHECK(decide({ac,ab,ba}).winner == "a");
+}
+
+TEST(GameModeScoreRaceTimeoutAndResume)
+{
+    const auto mode = Compile(Race());
+    CGameSession original(mode, arena);
+    const SElimination hits[]{{"a","b"}};
+    CHECK(original.CompleteStep(arena, 1, {}, hits) == EAdvance::Advanced);
+    CGameSession resumed(mode, arena, 1, original.Scores());
+    CHECK(resumed.CompleteStep(arena, 2) == EAdvance::Decided);
+    CHECK(resumed.Decision() && resumed.Decision()->winner == "a");
+    const SElimination counter[]{{"b","a"}};
+    CHECK(original.CompleteStep(arena, 2, {}, counter) == EAdvance::Decided);
+    CHECK(original.Decision() && original.Decision()->outcome == EOutcome::Draw);
+    CGameSession empty(mode, arena, 1);
+    CHECK(empty.CompleteStep(arena, 2) == EAdvance::Decided);
+    CHECK(empty.Decision() && empty.Decision()->outcome == EOutcome::Draw);
+}
+
+TEST(GameModeScoreRaceRejectsConflictsAndInvalidState)
+{
+    auto pack = Race();
+    CGameSession game(Compile(pack), arena);
+    const SElimination bad[]{{"a","c"}, {"b","c"}};
+    CHECK(game.CompleteStep(arena, 1, {}, bad) == EAdvance::InvalidFact);
+    CHECK(!game.CompletedSteps() && game.Scores().empty());
+    for (const auto& scores : {TScores{{"a",2}}, TScores{{"a",0}}, TScores{{"",1}}})
+    {
+        bool rejected = false;
+        try { CGameSession invalid(Compile(pack), arena, 1, scores); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        CHECK(rejected);
+    }
+    CGameMode::Catalog catalog;
+    std::string error;
+    pack.phases[0].score_limit = 0;
+    CHECK(!CGameMode::Compile({&pack,1}, controllers, 50ms, catalog, error));
+    pack = Timed();
+    pack.phases[0].score_limit = 1;
+    CHECK(!CGameMode::Compile({&pack,1}, controllers, 50ms, catalog, error));
+}
+
+TEST(GameModeScoreRaceWarmupAndDeliveryAreIsolated)
+{
+    auto pack = Race();
+    pack.phases[0].score_limit = 1;
+    pack.phases.insert(pack.phases.begin(), SPhase{"warmup", 50ms, ETimeout::NextPhase});
+    CGameSession game(Compile(pack), arena);
+    std::string scorer = "alice";
+    const SElimination hit[]{{scorer, "bob"}};
+    CHECK(game.CompleteStep(arena, 1, {}, hit) == EAdvance::InvalidFact);
+    CHECK(game.CompleteStep(arena, 1) == EAdvance::PhaseChanged);
+    CHECK(game.CompleteStep({arena.id, arena.generation + 1}, 2, {}, hit) == EAdvance::WrongWorld);
+    CHECK(game.Scores().empty() && game.RemainingSteps() == 2);
+    CHECK(game.CompleteStep(arena, 2, {}, hit) == EAdvance::Decided);
+    scorer.front() = 'x';
+    Queue queue;
+    queue.busy = true;
+    CHECK(game.SubmitFinish(2, queue) == EStatus::Pending);
+    CHECK(game.CompleteStep(arena, 3, {}, hit) == EAdvance::Closed);
+    queue.busy = false;
+    CHECK(game.SubmitFinish(2, queue) == EStatus::Pending);
+    CHECK(game.SubmitFinish(3, queue) == EStatus::Accepted);
+    CHECK(queue.attempts == 2 && queue.accepted && queue.accepted->winner == "alice");
+    CHECK(game.Scores().contains("alice"));
+}
+
+TEST(GameModeScoreRaceBatchLimitsAreAtomic)
+{
+    CGameSession game(Compile(Race()), arena);
+    const std::string long_id(257, 'x');
+    const SElimination invalid[]{{"a", "b"}, {long_id, "c"}};
+    CHECK(game.CompleteStep(arena, 1, {}, invalid) == EAdvance::InvalidFact);
+    std::vector<SElimination> batch(4097, {"a", "b"});
+    CHECK(game.CompleteStep(arena, 1, {}, batch) == EAdvance::InvalidFact);
+    CHECK(game.Scores().empty() && !game.CompletedSteps());
+    batch.pop_back();
+    CHECK(game.CompleteStep(arena, 1, {}, batch) == EAdvance::Advanced);
+    CHECK(game.Scores() == (TScores{{"a", 1}}));
+}

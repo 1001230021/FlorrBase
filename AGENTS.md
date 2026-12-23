@@ -2,7 +2,7 @@
 
 ## GameMode 接入
 
-修改模式先阅读 [模式与控制器指南](src/Server/Game/modes/README.md) 和 [裁决契约](docs/GAME_MODE.md)。已绑定会话的世界控制器只报告事实，胜负由 GameSession 统一裁决，世界模块负责结算与回房。保持旧房间无计时器的默认行为。
+修改模式先阅读 [模式与控制器指南](src/Server/Game/modes/README.md) 和 [裁决契约](docs/GAME_MODE.md)。已绑定会话的世界控制器只报告事实，胜负由 GameSession 统一裁决，世界模块负责结算与回房。保持旧房间无计时器的默认行为。计分局只消费确认死亡后的 SPlayerDefeated，禁止按伤害推测击杀。修改时运行 Deathmatch 续局和 GameMode 规则测试。
 
 ## 0. 核心原则
 

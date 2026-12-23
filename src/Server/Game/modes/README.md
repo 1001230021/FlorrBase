@@ -108,3 +108,7 @@ class CExampleController final : public IGameController
 长期角色位置走 `CCharacterService`，不要在 controller 私有字段中保存唯一的正式角色进度。正式奖励优先使用服务端 `GrantReward` 序列与提交确认；NPC 交互 Provider 自己负责业务事务和请求去重，`GameplayEvents` 的内存历史不替代持久回执。
 
 目录检查：`node tools/test_controller_layout.mjs`。构建与验证请使用当前 CMake/MSBuild 配置，并运行对应玩法的 `FlorrBt_RuntimeTests` 筛选用例。
+
+## 死亡竞赛的计分接入
+
+等待房通过 round_seconds 和 score_limit 组合限时与积分规则。控制器校验参数，世界模块按完整模拟步消费 SPlayerDefeated。积分和胜者属于 GameSession。禁止在控制器重复计分或直接判胜。接入示例、快照版本和测试命令见[裁决契约](../../../../docs/GAME_MODE.md#开启计分)。

@@ -58,7 +58,14 @@ struct SInteractionCompleted
     std::string reason;
 };
 
-using TGameplayFact = std::variant<SEnemyDefeated, SItemGranted, SAreaEntered, SInteractionCompleted>;
+struct SPlayerDefeated
+{
+    SGameplaySubject actor;
+    SGameplaySubject victim;
+    std::string reason = "fatal_damage";
+};
+
+using TGameplayFact = std::variant<SEnemyDefeated, SItemGranted, SAreaEntered, SInteractionCompleted, SPlayerDefeated>;
 
 struct SGameplayFact
 {
@@ -89,7 +96,11 @@ class CGameplayEventStream
     SGameplayFactBatch ReadAfter(std::uint64_t sequence, std::size_t max_count = 128) const;
     // Clears volatile history without reusing event sequence numbers.
     void Reset();
+    std::uint64_t LastSequence() const { return m_sequence; }
+    void TrackPlayerDefeats(bool enabled) { m_track_defeats = enabled; }
+    bool TracksPlayerDefeats() const { return m_track_defeats; }
   private:
+    bool m_track_defeats = false;
     CGameWorld& m_world;
     const std::size_t m_capacity;
     std::uint64_t m_sequence = 0;

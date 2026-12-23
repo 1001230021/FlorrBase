@@ -9,6 +9,13 @@ comes from successful spawn and cross-world transition completion. Reward code
 publishes `SItemGranted` after persistence confirms the grant. The interaction
 service publishes `SInteractionCompleted` only when its provider commits.
 
+Scored deathmatch opts into `SPlayerDefeated` at room creation and restore.
+Only fatal hits surviving death protection with two distinct, bound players
+in the same world qualify. The mode consumes the complete step before
+settlement. Keep the cursor local to the active world generation. A gap
+cancels the round without declaring a winner. See the
+[mode contract](../../../../docs/GAME_MODE.md#开启计分).
+
 ```cpp
 auto batch = world.GameplayEvents().ReadAfter(last_sequence, 128);
 // Keep the world {id, generation} with the subscriber cursor. A new world

@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -13,7 +15,7 @@
 namespace fbs::mode
 {
 enum class ETimeout { Unspecified, NextPhase, FinishRound };
-enum class EVictory { TimerOnly, TwoObjectives };
+enum class EVictory { TimerOnly, TwoObjectives, ScoreRace };
 
 struct SPhase
 {
@@ -21,6 +23,7 @@ struct SPhase
     std::chrono::milliseconds duration{};
     ETimeout on_timeout = ETimeout::Unspecified;
     EVictory victory = EVictory::TimerOnly;
+    std::uint32_t score_limit = 0;
 };
 
 struct SModePack
@@ -55,12 +58,20 @@ class CGameMode final
 
 // Facts describe objective losses, never a winner. A and B are mode-local sides.
 enum class EFact { ObjectiveALost, ObjectiveBLost };
-enum class EOutcome { TimeExpired, SideA, SideB, Draw };
+// Stable opaque participant IDs. One victim can concede at most one point per step.
+struct SElimination
+{
+    std::string_view scorer;
+    std::string_view victim;
+};
+using TScores = std::map<std::string, std::uint32_t, std::less<>>;
+enum class EOutcome { TimeExpired, SideA, SideB, Draw, Winner };
 struct SFinishRequest
 {
     SWorldHandle arena;
     EOutcome outcome;
     std::uint64_t step;
+    std::string winner{};
 };
 
 enum class EDelivery { Accepted, Retry, Invalidated };
@@ -78,15 +89,18 @@ enum class EStatus { Running, Pending, Submitting, Accepted, Invalidated };
 class CGameSession final
 {
   public:
-    // Resume only a running single-phase timer. Other rules need their own state schema.
-    CGameSession(CGameMode::Definition mode, SWorldHandle arena, std::uint64_t completed_timer_steps = 0);
+    // Resume only an unfinished single-phase timer or score race.
+    CGameSession(CGameMode::Definition mode, SWorldHandle arena, std::uint64_t completed_timer_steps = 0,
+                 TScores scores = {});
+    const TScores& Scores() const { return m_scores; }
     std::uint64_t CompletedSteps() const { return m_completed; }
     CGameSession(const CGameSession&) = delete;
     CGameSession& operator=(const CGameSession&) = delete;
 
     // One complete batch per simulated step, numbered from 1 within this session.
     [[nodiscard]] EAdvance CompleteStep(SWorldHandle source, std::uint64_t step,
-                                         std::span<const EFact> facts = {}) noexcept;
+                                         std::span<const EFact> facts = {},
+                                         std::span<const SElimination> eliminations = {});
     // Independent monotonic host boundary, starting at 1. Never retries in the same boundary.
     [[nodiscard]] EStatus SubmitFinish(std::uint64_t boundary, IFinishQueue& queue) noexcept;
 
@@ -97,6 +111,7 @@ class CGameSession final
     const std::optional<SFinishRequest>& Decision() const { return m_decision; }
 
   private:
+    TScores m_scores;
     CGameMode::Definition m_mode;
     SWorldHandle m_arena;
     std::size_t m_phase = 0;

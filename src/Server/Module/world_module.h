@@ -73,6 +73,7 @@ class IWorldModule : public IModule
         std::string map_path;
         bool persistent_public = false;
     };
+    bool HasPendingEliminations() const;
     struct SModeProgress
     {
         std::string id;
@@ -81,6 +82,8 @@ class IWorldModule : public IModule
         int seconds = 0;
         int step_ms = 0;
         int completed = 0;
+        int score_limit = 0;
+        fbs::mode::TScores scores{};
     };
     struct SRoomBlueprint
     {
@@ -118,8 +121,10 @@ class IWorldModule : public IModule
     {
         SWorldHandle arena;
         fbs::mode::CGameSession session;
-        SActiveMode(SWorldHandle handle, fbs::mode::CGameMode::Definition mode, int completed)
-            : arena(handle), session(std::move(mode), handle, completed) {}
+        std::uint64_t cursor = 0;
+        SActiveMode(SWorldHandle handle, fbs::mode::CGameMode::Definition mode, int completed,
+                    fbs::mode::TScores scores = {})
+            : arena(handle), session(std::move(mode), handle, completed, std::move(scores)) {}
     };
     static int TimerStepMs();
     static constexpr std::string_view timed_deathmatch = "fbt:timed_deathmatch";
