@@ -13,6 +13,8 @@ cd FlorrBase-fbt
 
 [原 FlorrBt 仓库](https://github.com/1001230021/FlorrBt) 保留。两个版本的关系见[分支与移植约定](docs/FBS_PROPOSAL.md)。
 
+模式开发请先读[模式与控制器指南](src/Server/Game/modes/README.md)和[对局契约](docs/GAME_MODE.md)。
+
 ## 在 Windows 上运行开发版
 
 以下命令都从仓库根目录执行。准备支持 v145 工具集和 C++20 的 Visual Studio、Windows SDK、Node.js，以及与 x64 构建匹配的 MySQL 开发库。仓库的路径模板以 MySQL 8.4.6 为例。默认本地账号使用 JSON，无需启动 MySQL 服务。

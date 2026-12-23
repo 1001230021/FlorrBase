@@ -116,7 +116,7 @@ Do not conflate these systems:
 
 World-mode implementations belong under `src/Server/Game/controllers/<name>/`, except the Open-world implementation and its Open-only rules/services, which remain under `gamecontrollers/`. Shared mode rules belong under `controllers/shared/` when genuinely used by multiple modes.
 
-The authoritative local guide is `src/Server/Game/controllers/README.md`.
+The authoritative local guide is `src/Server/Game/modes/README.md`.
 
 ## 5. World simulation and tick phases
 

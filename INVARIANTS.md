@@ -153,7 +153,7 @@ Gameplay code should depend on the established game service interfaces (`IPlayer
 - Open-world controller and Open-only rules/services: `src/Server/Game/gamecontrollers/`.
 - Entity AI/input controllers remain in the entity-controller area and use `IController`.
 
-Follow `src/Server/Game/controllers/README.md` for registration, map declarations, parameter schemas, project-file updates, and tests.
+Follow `src/Server/Game/modes/README.md` for registration, map declarations, parameter schemas, project-file updates, and tests.
 
 ### INV-023 — Avoid accidental public contract changes (**Policy**)
 

@@ -49,6 +49,9 @@
     <Filter Include="src\Server\Game\controllers\waiting" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\Server\Game\modes\game_mode.h">
+      <Filter>src\Server\Game</Filter>
+    </ClInclude>
     <ClInclude Include="src\Server\Game\controllers\sandbox\sandbox_controller.h">
       <Filter>src\Server\Game\controllers\sandbox</Filter>
     </ClInclude>
@@ -217,6 +220,9 @@
     <ClInclude Include="src\Server\Game\extensions\weather_snapshot.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\Server\Game\modes\game_mode.cpp">
+      <Filter>src\Server\Game</Filter>
+    </ClCompile>
     <ClCompile Include="src\Server\Auth\email_verification_service.cpp">
       <Filter>src\Server\Auth</Filter>
     </ClCompile>

@@ -16,7 +16,7 @@ function* files(base) {
     else yield path;
   }
 }
-assert(existsSync(resolve(server, 'README.md')));
+assert(existsSync(resolve(server, '../modes/README.md')));
 assert(existsSync(resolve(root, 'web/src/controllers/README.md')));
 for (const name of modes) {
   for (const extension of ['h', 'cpp']) {

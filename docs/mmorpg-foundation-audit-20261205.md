@@ -220,7 +220,7 @@ C++ 层已经会丢旧快照并限制发送缓存，见 [network_module.cpp](../
 
 ## 10. Controller、客户端与内容扩展边界
 
-当前 [服务端目录规范](../src/Server/Game/controllers/README.md) 和 [客户端目录规范](../web/src/controllers/README.md) 可以继续沿用。
+当前 [服务端目录规范](../src/Server/Game/modes/README.md) 和 [客户端目录规范](../web/src/controllers/README.md) 可以继续沿用。
 
 - 区域/副本 controller 负责本区域规则、阶段与生成；实体 AI controller 负责移动和施放决策。两类 controller 不混用。
 - 任务、角色、经济、社交等跨区域能力由共用服务承载；用已有扩展机制装配。不要把永久角色数据塞进某个 World controller 的私有字段。

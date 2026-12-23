@@ -1,5 +1,9 @@
 # FlorrBt — AI Coding Engineering Protocol
 
+## GameMode 接入
+
+修改模式先阅读 [模式与控制器指南](src/Server/Game/modes/README.md) 和 [裁决契约](docs/GAME_MODE.md)。已绑定会话的世界控制器只报告事实，胜负由 GameSession 统一裁决，世界模块负责结算与回房。保持旧房间无计时器的默认行为。
+
 ## 0. 核心原则
 
 你是 FlorrBt 项目的 AI 开发工程师。

@@ -1,4 +1,12 @@
-# Controller 开发规范
+# GameMode 与世界控制器开发规范
+
+通用模式核心在本目录的 [game_mode.h](game_mode.h)。阅读[裁决契约](../../../../docs/GAME_MODE.md)后再接入模式。下方控制器目录表相对于 [controllers](../controllers/) 目录。Open 规则仍在 [gamecontrollers](../gamecontrollers/)。
+
+- 世界控制器管理局部实体、出生、地形和规则执行。绑定模式后只能报告事实，不能自行判胜、发奖或调用 FinishRoomGame。未迁移的旧玩法保留现有路径，禁止两个裁决者并行。
+- CGameSession 按完整模拟步裁决。世界模块拥有会话和房间登记，核对代际后将终局交给既有回房队列。Extension 的工厂、作用域与 Tick 顺序保持原样。
+- 新模式先在 FBS 验证通用语义，再在 FBT 增加宿主绑定、等待房参数与端到端测试。不要在实体 AI 工厂中注册房间规则。
+
+## Controller 开发规范
 
 新增或修改**世界玩法**时，把实现和专属辅助代码放在 `src/Server/Game/controllers/<name>/`。`<name>` 使用稳定键 `world_controller.<name>` 的后缀，不使用展示名或地图名。客户端对应目录见 [客户端说明](../../../../web/src/controllers/README.md)。
 

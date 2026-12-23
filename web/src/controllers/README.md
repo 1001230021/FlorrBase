@@ -69,4 +69,4 @@ node tools/test_room_config_ui.mjs
 node tools/test_panel_lifecycle.mjs
 ```
 
-后两项运行隔离浏览器，验证桌面/移动端布局、只读模式、切换 controller 后字段更新、断线清理和 Esc/移动输入隔离。服务端约定见 [服务端 controller 规范](../../../src/Server/Game/controllers/README.md)。
+后两项运行隔离浏览器，验证桌面/移动端布局、只读模式、切换 controller 后字段更新、断线清理和 Esc/移动输入隔离。服务端约定见 [服务端 controller 规范](../../../src/Server/Game/modes/README.md)。
