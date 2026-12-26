@@ -11,3 +11,15 @@
 *.pdb
 .env
 .env.*
+
+# Local development assistants
+AGENTS.md
+AGENTS.override.md
+CLAUDE.md
+GEMINI.md
+.codex/
+.claude/
+.cursor/
+.agents/
+.cursorrules
+.github/copilot-instructions.md

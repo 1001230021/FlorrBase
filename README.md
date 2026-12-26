@@ -1,15 +1,21 @@
-# FlorrBase (FBS)
+# FlorrBase
 
-FlorrBase 是从 FlorrBt 提取的 C++20 多人游戏开发模板。当前可以独立运行空间查询和移动示例，并测试物理、捷径、Extension 生命周期与 GameMode 裁决。联机服务端、完整 World 和浏览器客户端仍在分离中。
+FlorrBase（FBS）是一个基于 C++20 的多人游戏模拟核心，提供空间查询、碰撞计算、扩展管理与对局规则。核心以静态库形式构建，可嵌入自有游戏服务端。
 
-| 分支 | 当前内容 | 从哪里开始 |
-| --- | --- | --- |
-| `main` | FBS 通用核心、示例与测试 | [example.cpp](example.cpp) |
-| [`fbt`](https://github.com/1001230021/FlorrBase/tree/fbt) | FlorrBt 完整游戏和原有提交历史 | [构建与启动说明](https://github.com/1001230021/FlorrBase/blob/fbt/README.md) |
+本分支包含公共库、命令行示例和测试。完整的游戏服务端、浏览器客户端与部署资源位于 [FlorrBt 分支](https://github.com/1001230021/FlorrBase/tree/fbt)。
 
-## 运行示例和测试
+## 功能
 
-准备 CMake 3.20 或更高版本，以及支持 C++20 的编译器和标准库。核心无需外部游戏资源、数据库或 SFML。
+| 模块 | 功能 |
+| --- | --- |
+| 空间与运动 | 空间哈希、扫掠包围盒、圆形接触、阻尼与静态墙体几何查询 |
+| 地形 | 捷径出入规则、图层识别与墙体掩码 |
+| Extension | 工厂注册、依赖排序、服务端与世界作用域、扩展生命周期 |
+| GameMode | 规则编译、顺序阶段、模拟步计时、目标判定、击杀积分与限时加分 |
+
+## 构建与测试
+
+需要 CMake 3.20 或更高版本，以及支持 C++20 的编译器和标准库。示例和测试无需数据库、网络服务或游戏资源。
 
 ```sh
 git clone --branch main --single-branch https://github.com/1001230021/FlorrBase.git
@@ -19,7 +25,9 @@ cmake --build out --config Release --parallel 2
 ctest --test-dir out -C Release --output-on-failure --no-tests=error
 ```
 
-Linux 上只装了 g++ 时，可以从仓库根目录直接编译。
+运行 `out/fbs_example`。使用 Visual Studio 生成器时，运行 `out/Release/fbs_example.exe`。示例在空间网格中查找最近目标，并模拟 20 个时间步。
+
+### Linux 直接编译
 
 ```sh
 g++ -std=c++20 -O1 -Isrc example.cpp -o fbs_example
@@ -28,23 +36,24 @@ g++ -std=c++20 -O1 -Isrc tests/*.cpp src/Server/Game/extensions/extension_runtim
 ./fbs_tests
 ```
 
-示例会注册 Scout 和 Guard，在空间网格中寻找最近的守卫，并推进 20 个固定时间步。预期输出为 `Scout after 20 ticks: (6.20, 0.00)`。测试程序和示例各自对应一个 CTest 项目。
+## 集成
 
-## GameMode
+将仓库放在宿主项目的 `vendor/FlorrBase` 目录中，在已定义可执行目标 `my_server` 的 CMake 文件中加入以下配置。
 
-[模式核心](src/Server/Game/modes/game_mode.h) 接受 C++ 模式定义。世界按步报告事实，由对局统一决定胜负，再向宿主提交一次结束请求。已支持顺序阶段、限时结束、双方目标失守判胜及个人击杀计分。ScoreRace 在达标或超时时比较本步结束后的总分，最高分并列判平。JSON 加载、联机房间和存档接入仍在计划中。
+```cmake
+add_subdirectory(vendor/FlorrBase EXCLUDE_FROM_ALL)
+target_link_libraries(my_server PRIVATE fbs_core)
+```
 
-开发者与 AI 助手请从 [AGENTS.md](AGENTS.md) 和 [GameMode 接入说明](docs/GAME_MODE.md) 开始。可运行 `./fbs_tests GameMode` 单独验证模式测试。Visual Studio 的 Release 构建对应 `out/Release/fbs_tests.exe GameMode`。
+宿主负责世界生命周期、模拟步调度和对局结果的执行。多个房间可共享编译后的只读规则，每场对局独立维护进度。
 
-## 核心模块
+## 参考资料
 
-- [原型注册与空间查询](tests/test_core.cpp) 覆盖注册失败、跨网格移动、移除和运动包围盒。示例用数组索引标识角色，索引仅在该数组的生命周期内有效。
-- [圆形接触](src/Shared/circle_contact.h) 包含限加速度、阻尼和接触计算。[墙体几何](src/Engine/map_geometry.h) 提供静态包围盒和查询半径，动态扫掠响应仍在游戏分支。
-- [捷径规则](src/Shared/terrain_rules.h) 处理进出捷径时的能力限制。[相关测试](tests/test_extensions_and_shortcuts.cpp) 同时覆盖图层识别与墙体掩码。完整地图、联机同步与客户端遮盖还未接入。
-- [Extension 运行时](src/Server/Game/extensions/extension_runtime.cpp) 保留工厂注册、依赖排序、服务端和世界作用域、Tick、Refresh 与卸载。世界挂载使用 `SWorldHandle`，测试用工厂演示生命周期。完整游戏的业务工厂留在 `fbt`。
+- [空间查询与移动示例](example.cpp)
+- [对局规则与宿主接入](docs/GAME_MODE.md)
+- [扩展与地形测试](tests/test_extensions_and_shortcuts.cpp)
+- [对局测试](tests/test_game_mode.cpp)
 
-## 开发约定
+## 许可
 
-通用改动先在 `main` 添加测试，再合入 `fbt`。两个分支保留相同的通用源码路径，合并时需检查 World 接口、构建文件和游戏特有的实现。专属玩法只在 `fbt` 开发。向 `main` 移植修复时，挑选独立改动并复测，避免将整个游戏分支合回模板。
-
-项目尚未指定开源许可证。
+本仓库尚未指定项目许可证。
