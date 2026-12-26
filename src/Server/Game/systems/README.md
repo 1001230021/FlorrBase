@@ -12,8 +12,10 @@ service publishes `SInteractionCompleted` only when its provider commits.
 Scored deathmatch opts into `SPlayerDefeated` at room creation and restore.
 Only fatal hits surviving death protection with two distinct, bound players
 in the same world qualify. The mode consumes the complete step before
-settlement. Keep the cursor local to the active world generation. A gap
-cancels the round without declaring a winner. See the
+settlement. The world keeps up to 4096 immutable defeat references per
+step independently of diagnostic history. Only the bound session acknowledges
+them. Unconsumed facts block snapshots. A defeat overflow or conflicting
+facts cancel the round without declaring a winner. See the
 [mode contract](../../../../docs/GAME_MODE.md#开启计分).
 
 ```cpp

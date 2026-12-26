@@ -159,6 +159,10 @@ class CPetal : public CProjectile
     // 短暂屏蔽刚命中的目标，同时保留其身份供 Heavy 等行为读取最后接触。
     SEntityHandle m_target_release_ref;
     float m_target_release_timer = 0.f;
+    float m_orbit_hold = 0.f;
+    // Scratch for collision-free slot prediction, consumed within the same slot tick.
+    florrbt::Vector2f m_spring_goal{};
+    float m_spring_gain = -1.f;
     float m_lifetime = 0.f;
     float m_timer = 0.f;
     float m_reload_override = -1.f;

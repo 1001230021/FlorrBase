@@ -1,5 +1,6 @@
 #pragma once
 #include "hot_reload_snapshot.h"
+#include "../Game/world_rng.h"
 #include "mob_stats_snapshot.h"
 #include "../Persistence/account_store.h"
 #include "../../Engine/logger.h"
@@ -111,6 +112,7 @@ void RestorePetalRuntime(CPetal& petal, const CSnapshotReader& data, EPetalType 
 bool CreateDependentEntity(CGameWorld& world, const json_t* record, std::string& error);
 CJsonOwner CaptureWorldController(const IGameController* controller);
 bool RestoreWorldController(CGameWorld& world, const json_t* value, std::string& error);
+bool ReadWorldRng(const CSnapshotReader&, SWorldRng* output, std::string& error);
 CJsonOwner CaptureWorlds(CServer& server, std::string& error);
 bool RestoreMobState(CServer& server, CGameWorld& world, const json_t* record, std::string& error);
 bool MigrateWorlds(std::uint32_t version, json_t* data, std::string& error);

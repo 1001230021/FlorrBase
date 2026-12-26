@@ -35,6 +35,7 @@ CMobBase* ExpansionSpawn(CGameWorld& world, EMobType type, ERarity rarity = ERar
 class CTestMeleeController final : public CMeleeController
 {
   public:
+    using CMeleeController::IsTargetUnavailable;
     using CMeleeController::ResolveTarget;
     using CMeleeController::SetTarget;
 };
@@ -1368,4 +1369,49 @@ TEST(NativeFireflyLarvaControllerLegacySnapshotAndWorldChangeStartWithAFullCheck
     CHECK(!FireflyControllerIsSpinning(upgraded));
     upgraded.OnActions(larva, 4.9f); CHECK(!FireflyControllerIsSpinning(upgraded));
     upgraded.OnActions(larva, .1f); CHECK(FireflyControllerIsSpinning(upgraded));
+}
+
+TEST(MeleeMemoryResumesWithoutExtendingLeashOrIgnoringTeams)
+{
+    RegisterExpansionFixtures();
+    CGameWorld world("data/maps/test.tmj", 781);
+    world.SetController(nullptr);
+    world.ClearEntitiesForRestore();
+    auto* hunter = ExpansionSpawn(world, EMobType::Beetle);
+    auto* target = ExpansionSpawn(world, EMobType::Beetle);
+    hunter->SetTeam(1);
+    target->SetTeam(2);
+    auto place = [&](float edge) {
+        target->Pos() = hunter->Pos() + florrbt::Vector2f{hunter->Radius() + target->Radius() + edge, 0};
+    };
+    CTestMeleeController ai;
+    ai.SetTarget(target);
+    auto lost = [&](CTestMeleeController& controller, float dt) {
+        float timer = -10.f; // isolate the distance policy from map geometry
+        return controller.IsTargetUnavailable(hunter, target, 100.f, dt, timer);
+    };
+    place(110.f);
+    CHECK(!lost(ai, 1.f));
+    CJsonOwner data = MakeJsonObject();
+    CSnapshotWriter writer(data.get());
+    ai.CaptureSnapshot(writer);
+    CTestMeleeController restored;
+    std::string error;
+    CHECK(restored.RestoreSnapshot(CSnapshotReader(data.get()), ai.SnapshotVersion(), error));
+    CHECK(!lost(restored, .45f));
+    CHECK(lost(restored, .05f));
+    json_object_del(data.get(), "chase_elapsed");
+    CHECK(restored.RestoreSnapshot(CSnapshotReader(data.get()), ai.SnapshotVersion(), error));
+    CHECK(!lost(restored, .5f));
+    place(90.f);
+    CHECK(!lost(restored, .1f));
+    place(110.f);
+    CHECK(!lost(restored, 1.1f));
+    place(126.f);
+    CHECK(lost(restored, .05f));
+    place(110.f);
+    target->SetTeam(1);
+    CHECK(lost(restored, .05f));
+    json_object_set_new(data.get(), "chase_elapsed", json_integer(-1));
+    CHECK(!restored.RestoreSnapshot(CSnapshotReader(data.get()), ai.SnapshotVersion(), error));
 }

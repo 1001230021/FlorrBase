@@ -3,6 +3,11 @@
 See [the build presets](CMakePresets.json), [test registration](tests/RuntimeTests.cmake),
 [tooling guide](tools/README.md) and [CI workflow](.github/workflows/build-server.yml) for executable checks.
 
+See [static content, RNG ownership and orbit replays](docs/REPLAY_AND_RANDOM.md),
+[mode adjudication](docs/GAME_MODE.md), [mode packs](docs/MODE_PACK.md),
+[combat motion](docs/COMBAT_MOTION.md) and [the simulation architecture comparison](docs/SIMULATION_COMPARISON.md)
+for the current gameplay boundaries and proposed improvements.
+
 ## Repository boundaries
 
 * Production C++ lives in `src/`. CI checks the Release codemodel against the Visual Studio project files. The launcher builds its own copy of the shared JSON codec.

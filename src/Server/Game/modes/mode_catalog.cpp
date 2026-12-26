@@ -135,24 +135,19 @@ bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds ste
         if (files.empty()) throw std::invalid_argument("no .json packs");
         std::sort(files.begin(), files.end());
         decltype(m_entries) next;
-        constexpr std::string_view keys[]{world_controller_keys::deathmatch};
         for (const auto& file : files)
         {
             current = file;
             const auto pack = Read(file);
-            CGameMode::Catalog compiled;
             std::string reason;
-            if (!CGameMode::Compile({&pack, 1}, keys, step, compiled, reason))
-                throw std::invalid_argument(reason);
-            if (!next.emplace(pack.id, compiled.front()).second)
+            auto definition = Compile(pack, step, reason);
+            if (!definition) throw std::invalid_argument(reason);
+            if (!next.emplace(pack.id, std::move(definition)).second)
                 throw std::invalid_argument("duplicate id " + pack.id);
             if (auto old = Find(pack.id))
             {
                 const auto& before = old->Pack();
-                const auto& a = before.phases.front();
-                const auto& b = pack.phases.front();
-                if (pack.revision < before.revision || (pack.revision == before.revision &&
-                    (a.duration != b.duration || a.score_limit != b.score_limit || a.bonus != b.bonus)))
+                if (pack.revision < before.revision || (pack.revision == before.revision && pack != before))
                     throw std::invalid_argument(pack.id + ": increase revision for changed rules");
                 if (pack.revision == before.revision && old->Step() == step) next.at(pack.id) = old;
             }
@@ -163,6 +158,15 @@ bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds ste
     catch (const std::filesystem::filesystem_error& e) { error = e.what(); }
     catch (const std::invalid_argument& e) { error = current.string() + ": " + e.what(); }
     return false;
+}
+
+CModeCatalog::Definition CModeCatalog::Compile(const SModePack& pack, std::chrono::milliseconds step,
+                                                std::string& error)
+{
+    constexpr std::string_view keys[]{world_controller_keys::deathmatch};
+    CGameMode::Catalog catalog;
+    if (!CGameMode::Compile({&pack, 1}, keys, step, catalog, error)) return {};
+    return catalog.front();
 }
 
 int CModeCatalog::StepMs()
@@ -217,12 +221,11 @@ bool CModeCatalog::ReadSelection(const CSnapshotReader& data, std::uint32_t vers
     try
     {
         const auto pack = Parse(const_cast<json_t*>(data.Node("mode_pack")));
-        constexpr std::string_view keys[]{world_controller_keys::deathmatch};
-        CGameMode::Catalog compiled;
-        if (!CGameMode::Compile({&pack, 1}, keys, std::chrono::milliseconds(StepMs()), compiled, error)) return false;
-        if (!Matches(*compiled.front(), data.String("game_controller_key"), params))
+        auto compiled = Compile(pack, std::chrono::milliseconds(StepMs()), error);
+        if (!compiled) return false;
+        if (!Matches(*compiled, data.String("game_controller_key"), params))
         { error = "Selected mode and waiting parameters disagree"; return false; }
-        result = compiled.front();
+        result = compiled;
         return true;
     }
     catch (const std::invalid_argument& e) { error = std::string("Invalid waiting mode: ") + e.what(); return false; }

@@ -1,4 +1,5 @@
 #include "hot_reload_snapshot_internal.h"
+#include <cmath>
 
 namespace hot_reload_snapshot_detail
 {
@@ -42,6 +43,7 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
                 return false;
             }
 
+            if (!ReadWorldRng(world_reader, nullptr, error)) return false;
             const std::uint32_t world_id = world_reader.UInt32("world_id");
             if (!seen_world_ids.insert(world_id).second)
             {
@@ -112,6 +114,27 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
                     error = "Entity snapshot data is not an object";
                     return false;
                 }
+                const auto valid_timer = [](const json_t* node, double maximum) {
+                    return !node || (json_is_number(node) && json_number_value(node) >= 0. &&
+                                     json_number_value(node) <= maximum);
+                };
+                if (!valid_timer(data.Node("orbit_hold"), static_cast<double>(.2f)))
+                { error = "Invalid orbit hold"; return false; }
+                for (auto key : {"controller", "suspended_controller"})
+                {
+                    const auto* state = json_object_get(data.Node(key), "data");
+                    if (!valid_timer(json_object_get(state, "chase_elapsed"), 60.))
+                    { error = "Invalid melee chase timer"; return false; }
+                }
+                if (const auto* impulse = data.Node("external_impulse"))
+                {
+                    const auto valid = [](const json_t* v) {
+                        return json_is_number(v) && std::isfinite(static_cast<float>(json_number_value(v)));
+                    };
+                    if (json_array_size(impulse) != 2 || !valid(json_array_get(impulse, 0)) ||
+                        !valid(json_array_get(impulse, 1)))
+                    { error = "Invalid external impulse"; return false; }
+                }
                 CSnapshotReader common(record_reader.Node("common"));
                 if (!common.IsValid() || !ValidateDeferredDetachment(common, error))
                 {
@@ -143,9 +166,7 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
                                params.GetInt("round_seconds", 0) > 0;
             const auto selected = selections.find(room.waiting_world);
             if ((selected != selections.end()) != (room.mode && room.mode->pack_format != 0) ||
-                (selected != selections.end() && (selected->second->Pack().id != room.mode->id ||
-                 selected->second->Pack().revision != room.mode->revision ||
-                 selected->second->Pack().phases.front().bonus != room.mode->bonus)))
+                (selected != selections.end() && selected->second->Pack() != room.mode->Pack()))
             { error = "Active mode identity does not match frozen selection"; return false; }
             if (!room.mode && !timed) continue;
             if (!room.mode || !timed || params.GetInt("round_seconds", 0) != room.mode->seconds ||

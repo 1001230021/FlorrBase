@@ -44,7 +44,17 @@ std::uint64_t CGameplayEventStream::Publish(TGameplayFact fact)
     const auto sequence = m_sequence + 1;
     auto event = std::make_shared<const SGameplayFact>(SGameplayFact{
         sequence, {m_world.GetId(), m_world.GetInstanceGeneration()}, m_world.GetMapName(), std::move(fact)});
-    m_events.push_back(std::move(event));
+    m_events.push_back(event);
+    if (m_track_defeats && std::holds_alternative<SPlayerDefeated>(event->payload))
+    {
+        // Keep diagnostic churn independent of the scoring budget.
+        if (m_defeats.size() == 4096) m_overflow = true;
+        else
+        {
+            try { m_defeats.push_back(event); }
+            catch (...) { m_events.pop_back(); throw; }
+        }
+    }
     m_sequence = sequence;
     if (m_events.size() > m_capacity) m_events.pop_front();
     return sequence;

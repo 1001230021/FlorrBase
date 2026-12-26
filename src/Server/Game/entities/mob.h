@@ -249,6 +249,7 @@ class CMobBase : public CEntity
                                    std::unique_ptr<SControlEquipment> equipment = {});
 
     florrbt::Vector2f m_vel = { 0.f, 0.f };
+    florrbt::Vector2f m_external_impulse{};
 
   private:
     friend class CCombatEventSystem;

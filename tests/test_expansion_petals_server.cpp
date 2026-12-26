@@ -1,4 +1,7 @@
 #include "test_framework.h"
+#include "Shared/orbit_motion.h"
+#include <array>
+#include <cstdlib>
 #include "Server/Game/entities/petals/expansion_petals.h"
 #include "Server/Game/entities/petals/petals_behavior.h"
 #include "Server/Game/entities/expansion_mobs.h"
@@ -651,4 +654,185 @@ TEST(ExpansionSpongeDebtStateSnapshotRemapsWorldIdentityAndKeepsNonlethalDamage)
     restored.Tick(3.f);
     CHECK_NEAR(destination.flower->Health(),1.f,.001);
     CHECK(restored.Debts().empty()); CHECK_NEAR(restored.m_timer,0.f,.001);
+}
+
+TEST(OrbitMotionNumericalRegression)
+{
+    using namespace florrbt;
+    Vector2f x{}, v{};
+    for (int i = 1; i <= 10; ++i)
+    {
+        v = OrbitStepVelocity(Vector2f{30.f, 0.f} - x, v, .05f);
+        x += v * .05f;
+        CHECK_NEAR(x.y, 0.f, .0001);
+        if (i == 1) CHECK_NEAR(x.x, 14.47063f, .001);
+        if (i == 3) CHECK_NEAR(x.x, 37.25340f, .001);
+        if (i == 5) CHECK_NEAR(x.x, 43.59836f, .001);
+    }
+    CHECK_NEAR(x.x, 29.95109f, .001);
+    CHECK_NEAR(OrbitStepVelocity({0, -30}, {}, .03f).y * .03f, -5.62094f, .001);
+    CHECK_NEAR(OrbitStepVelocity({}, {100, 0}, .05f).x, 66.92426f, .001);
+    CHECK_NEAR(OrbitStepVelocity({1000, 0}, {}, .05f).x, 1447.0634f, .01);
+    CHECK_NEAR(OrbitCaptureRange(40, 0), 27.f, .001);
+    CHECK_NEAR(OrbitCaptureRange(160, 16), 70.f, .001);
+}
+
+TEST(OrbitMotionCapturesAtSlotAndReleasesAfterHold)
+{
+    ExpansionFixture fixture;
+    auto* flower = fixture.flower;
+    flower->LoadPetalSlot(0, FindPetalPrototype(EPetalType::Basic), ERarity::Common);
+    auto& slot = flower->GetSlots()[0];
+    slot.SpawnCopy(0, flower);
+    flower->Tick(.05f);
+    auto* petal = slot.m_p_petals[0];
+    CHECK(petal); if (!petal) return;
+    const auto orbit = GetGlobalOrbitPosition(petal, flower, GetOrbitDistance(petal, flower), true);
+    CHECK(orbit); if (!orbit) return;
+    petal->Pos() = *orbit + florrbt::Vector2f{500, 0};
+    auto mob = CreateMob(EMobType::Beetle, &fixture.world, *orbit, ERarity::Common, false, false);
+    mob->SetTeam(2);
+    auto* target = fixture.world.InsertEntity(std::move(mob));
+    auto tick = [&] { fixture.Behavior(EPetalType::Basic).OnTick(petal, ERarity::Common, flower, .05f); };
+    tick();
+    CHECK(petal->m_target_ref.RefersTo(target->GetHandle()));
+    target->Pos() = *orbit + florrbt::Vector2f{800, 0};
+    for (int i = 0; i < 3; ++i) tick();
+    CHECK(petal->m_target_ref.RefersTo(target->GetHandle()));
+    tick();
+    CHECK(!petal->m_target_ref.IsValid());
+    // The target is again eligible at its indexed original position.
+    target->Pos() = *orbit;
+    tick();
+    CHECK(petal->m_target_ref.RefersTo(target->GetHandle()));
+    target->SetTeam(flower->Team());
+    tick();
+    CHECK(!petal->m_target_ref.IsValid());
+}
+
+TEST(JellyImpulseUsesFlowerDirectionAndSurvivesSteering)
+{
+    ExpansionFixture fixture;
+    auto* jelly = fixture.Equip(EPetalType::Jelly);
+    if (!jelly) return;
+    const auto origin = fixture.flower->Pos();
+    jelly->Pos() = origin + florrbt::Vector2f{100, -50};
+    auto mob = CreateMob(EMobType::Beetle, &fixture.world, origin + florrbt::Vector2f{100, 0},
+                         ERarity::Common, false, false);
+    auto* target = static_cast<CMobBase*>(fixture.world.InsertEntity(std::move(mob)));
+    target->Radius() = 50.f;
+    target->SetTeam(2);
+    float damage = 1.f;
+    for (int i = 0; i < 2; ++i)
+        fixture.Behavior(EPetalType::Jelly).OnPetalHit(jelly, ERarity::Common, target, damage);
+    CHECK_NEAR(target->m_external_impulse.x, 60.f, .001);
+    CHECK_NEAR(target->m_external_impulse.y, 0.f, .001);
+    target->m_vel = {0.f, 20.f};
+    const auto before = target->Pos();
+    target->OnTickMotion(.05f);
+    CHECK_NEAR(target->Pos().x - before.x, 2.48068f, .001);
+    CHECK_NEAR(target->Pos().y - before.y, 1.f, .001);
+    CHECK_NEAR(target->m_external_impulse.x, 40.15456f, .001);
+}
+
+TEST(OrbitMotionGlassDoesNotReacquireDuringHitCooldown)
+{
+    ExpansionFixture fixture;
+    auto* flower = fixture.flower;
+    flower->LoadPetalSlot(0, FindPetalPrototype(EPetalType::Glass), ERarity::Common);
+    auto& slot = flower->GetSlots()[0];
+    slot.SpawnCopy(0, flower);
+    flower->Tick(.05f);
+    auto* glass = dynamic_cast<CGlassPetal*>(slot.m_p_petals[0]);
+    CHECK(glass); if (!glass) return;
+    const auto orbit = GetGlobalOrbitPosition(glass, flower, GetOrbitDistance(glass, flower), true);
+    CHECK(orbit); if (!orbit) return;
+    auto mob = CreateMob(EMobType::Beetle, &fixture.world, *orbit, ERarity::Common, false, false);
+    mob->SetTeam(2);
+    auto* target = fixture.world.InsertEntity(std::move(mob));
+    auto& behavior = fixture.Behavior(EPetalType::Glass);
+    behavior.OnTick(glass, ERarity::Common, flower, .05f);
+    CHECK(glass->m_target_ref.RefersTo(target->GetHandle()));
+    float damage = 1.f;
+    behavior.OnPetalHit(glass, ERarity::Common, target, damage);
+    behavior.OnTick(glass, ERarity::Common, flower, .001f);
+    CHECK(!glass->m_target_ref.IsValid());
+    CHECK_NEAR(glass->m_orbit_hold, 0.f, .0001);
+    for (int i = 0; i < 100 && !glass->m_hit_cooldowns.empty(); ++i)
+        behavior.OnTick(glass, ERarity::Common, flower, .05f);
+    CHECK(glass->m_target_ref.RefersTo(target->GetHandle()));
+}
+
+namespace
+{
+// A fixed input tape drives the production slot callback without network,
+// AI, wall resolution or contact damage. Coordinates are relative to the owner.
+using TOrbitSample = std::array<float, 14>;
+std::vector<TOrbitSample> RunOrbitTape(unsigned seed)
+{
+    ExpansionFixture fixture;
+    auto& world = fixture.world;
+    world.SimulationRng() = SWorldRng(seed);
+    auto* flower = fixture.flower;
+    flower->LoadPetalSlot(0, FindPetalPrototype(EPetalType::Basic), ERarity::Common);
+    auto& slot = flower->GetSlots()[0];
+    slot.SpawnCopy(0, flower);
+    const auto origin = flower->Pos();
+    const float offset = static_cast<float>(world.SimulationRng().zone() % 61) - 30.f;
+    auto body = CreateMob(EMobType::Beetle, &world, origin + florrbt::Vector2f{106.f, offset},
+                          ERarity::Common, false, false);
+    body->SetController(nullptr);
+    body->SetTeam(2);
+    auto* enemy = world.InsertEntity(std::move(body));
+    std::vector<TOrbitSample> frames;
+    for (int step = 0; step < 200; ++step)
+    {
+        const int stance = step < 30 ? 0 : step < 95 ? 1 : step < 130 ? -1 : step < 175 ? 1 : 0;
+        const bool hostile = step < 75 || step >= 120;
+        enemy->SetTeam(hostile ? 2 : flower->Team());
+        flower->SetAttacking(stance == 1);
+        flower->SetDefending(stance == -1);
+        flower->Tick(.05f);
+        auto* petal = slot.m_p_petals[0];
+        CHECK(petal); if (!petal) break;
+        const auto ideal = GetGlobalOrbitPosition(petal, flower, GetOrbitDistance(petal, flower), true);
+        CHECK(ideal); if (!ideal) break;
+        const auto point = petal->Pos() - origin;
+        const auto orbit = *ideal - origin;
+        const auto target = enemy->Pos() - origin;
+        const bool locked = petal->m_target_ref.RefersTo(enemy->GetHandle());
+        CHECK(!locked || hostile);
+        frames.push_back({float(step), float(stance), float(hostile), point.x, point.y,
+            petal->m_vel.x, petal->m_vel.y, orbit.x, orbit.y, target.x, target.y,
+            enemy->Radius(), float(locked), petal->m_orbit_hold});
+    }
+    return frames;
+}
+}
+
+TEST(CombatDemoOrbitTape)
+{
+    const auto first = RunOrbitTape(20261226);
+    const auto second = RunOrbitTape(20261226);
+    CHECK(first.size() == 200);
+    CHECK(first == second);
+    CHECK(std::any_of(first.begin(), first.end(), [](const auto& row) { return row[12] == 1.f; }));
+    CHECK(std::any_of(first.begin(), first.end(), [](const auto& row) { return row[12] == 0.f; }));
+#ifdef _MSC_VER
+    size_t length = 0;
+    getenv_s(&length, nullptr, 0, "FBT_ORBIT_TRACE");
+    const bool trace = length > 1;
+#else
+    const bool trace = std::getenv("FBT_ORBIT_TRACE") != nullptr;
+#endif
+    for (const auto& frame : first)
+    {
+        if (trace) std::printf("FBT_ORBIT");
+        for (const float value : frame)
+        {
+            CHECK(std::isfinite(value));
+            if (trace) std::printf(" %.9g", static_cast<double>(value));
+        }
+        if (trace) std::puts("");
+    }
 }

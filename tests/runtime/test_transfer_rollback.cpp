@@ -291,3 +291,80 @@ TEST(TransferredRelicClearsSourceZoneAndRebindsBannedSlotState)
     CHECK(source.ResolveEntity(zone_ref) == nullptr && source.GetEntityCount() == 0);
     CHECK(player.GetEntity() == flower);
 }
+
+TEST(WorldRngRollbackKeepsTransferDestinationSequence)
+{
+    CServerTestAccess fixture;
+    auto& source = fixture.World();
+    auto* player = fixture.Player(source, 1);
+    auto* target = fixture.server.GetWorldModule()->CreateWorld("data/maps/test.tmj", world_controller_keys::open);
+    CHECK(target); if (!target) return;
+    target->SetController(nullptr);
+    target->ClearEntitiesForRestore();
+    CServerTestAccess::SetTransferArea(*target);
+    target->SimulationRng() = SWorldRng(42);
+    const auto before = target->SimulationRng();
+    CServerTestAccess::FailTransferAfter(source, 1);
+    CHECK(!source.TransferPlayerEntityToWorld(*player, *target, std::nullopt));
+    CHECK(target->SimulationRng().transfer == before.transfer);
+    CServerTestAccess::FailTransferAfter(source, 0);
+    CHECK(source.TransferPlayerEntityToWorld(*player, *target, std::nullopt));
+    CHECK(target->SimulationRng().transfer != before.transfer);
+    CHECK(target->SimulationRng().zone == before.zone);
+    CHECK(target->SimulationRng().respawn == before.respawn);
+}
+
+TEST(WorldRngSnapshotRestoresEachStreamAndRejectsCorruptionBeforeMutation)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    auto* other = fixture.server.GetWorldModule()->CreateWorld("data/maps/test.tmj", world_controller_keys::open);
+    CHECK(other); if (!other) return;
+    const auto first_id = world.GetId(), second_id = other->GetId();
+    world.SimulationRng() = SWorldRng(123);
+    other->SimulationRng() = SWorldRng(123);
+    auto& a = world.SimulationRng();
+    a.zone.discard(127);
+    a.respawn.discard(2);
+    CHECK(other->SimulationRng().zone == SWorldRng(123).zone);
+    CHECK(a.zone != other->SimulationRng().zone);
+    CHECK(a.transfer == other->SimulationRng().transfer);
+    other->SimulationRng().transfer.discard(1000);
+    const auto expected = a, second = other->SimulationRng();
+    const auto path = Session().directory / "world-streams.json";
+    std::string error;
+    CHECK(CHotReloadSnapshotService::Capture(fixture.server, path, error));
+    auto saved = LoadJsonFile(path, error);
+    CHECK(saved); if (!saved) return;
+    auto* worlds = SavedWorlds(saved.get());
+    auto* state = json_object_get(json_array_get(worlds, 0), "simulation_rng");
+    CHECK(state); if (!state) return;
+    a.transfer.discard(5);
+    auto live = a.transfer;
+    CJsonOwner valid(json_deep_copy(state));
+    for (const char* key : {"zone", "transfer", "respawn", "version"})
+    {
+        json_object_set_new(state, key, json_string("malformed"));
+        CHECK(WriteJsonAtomically(path, saved.get(), error));
+        CHECK(!CHotReloadSnapshotService::Restore(fixture.server, path, error));
+        CHECK(fixture.server.FindWorldById(first_id) == &world);
+        CHECK(fixture.World().SimulationRng().transfer == live);
+        json_object_set(state, key, json_object_get(valid.get(), key));
+    }
+    CHECK(WriteJsonAtomically(path, saved.get(), error));
+    CHECK(CHotReloadSnapshotService::Restore(fixture.server, path, error));
+    const auto check = [&](std::uint32_t id, const SWorldRng& original) {
+        auto* restored = fixture.server.FindWorldById(id);
+        CHECK(restored); if (!restored) return;
+        const auto& rng = restored->SimulationRng();
+        CHECK(rng.respawn == original.respawn);
+        CHECK(rng.zone == original.zone);
+        CHECK(rng.transfer == original.transfer);
+    };
+    check(first_id, expected);
+    check(second_id, second);
+    for (size_t i = 0; i < json_array_size(worlds); ++i)
+        json_object_del(json_array_get(worlds, i), "simulation_rng");
+    CHECK(WriteJsonAtomically(path, saved.get(), error));
+    CHECK(CHotReloadSnapshotService::Restore(fixture.server, path, error));
+}

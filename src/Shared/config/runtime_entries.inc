@@ -55,6 +55,8 @@
         REGISTER_CONFIG("honey_target_scan_interval_ticks", honey_target_scan_interval_ticks),
         REGISTER_CONFIG("melee_target_los_candidate_limit", melee_target_los_candidate_limit),
         REGISTER_CONFIG("melee_target_los_recheck_interval", melee_target_los_recheck_interval),
+        REGISTER_CONFIG("melee_chase_memory_seconds", melee_chase_memory_seconds),
+        REGISTER_CONFIG("melee_chase_range_scale", melee_chase_range_scale),
         REGISTER_CONFIG("mob_ant_hole_rarity_low_one_base_weight", mob_ant_hole_rarity_low_one_base_weight),
         REGISTER_CONFIG("mob_ant_hole_rarity_low_one_level_decay", mob_ant_hole_rarity_low_one_level_decay),
         REGISTER_CONFIG("mob_ant_hole_rarity_low_one_min_weight", mob_ant_hole_rarity_low_one_min_weight),

@@ -1,4 +1,5 @@
 #include "../petal_helpers.h"
+#include "../../../../../Shared/orbit_motion.h"
 #include "../../../gameworld.h"
 
 SFlowerStats EmptyFlowerStats()
@@ -400,7 +401,12 @@ void CPetalBehavior::StepSlotMotionPrediction(CPetal* owner, CFlower* flower, fl
         !seek_target->IsDead() && !seek_target->IsMarkedForDes() && seek_target->CanCollide() &&
         seek_target != flower && dynamic_cast<CMobBase*>(seek_target) &&
         !CheckTeam(seek_target->Team(), flower->Team());
-    if (valid_target)
+    if (owner->m_spring_gain >= 0.f)
+    {
+        next_velocity = florrbt::OrbitStepVelocity(owner->m_spring_goal - owner->m_slot_motion_prediction_position,
+            owner->m_slot_motion_prediction_velocity, dt, owner->m_spring_gain);
+    }
+    else if (valid_target)
     {
         const auto orbit_target = GetSlotMotionTarget(owner, flower, 0.f);
         const florrbt::Vector2f orbit_delta = orbit_target ? *orbit_target - owner->m_slot_motion_prediction_position

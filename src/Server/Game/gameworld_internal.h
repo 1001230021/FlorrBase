@@ -128,9 +128,9 @@ bool SweptProjectileTouches(const CEntity& lhs, const CEntity& rhs);
 bool TryMergeActiveTickViews(active_tick_view& base, const active_tick_view& incoming);
 void AddActiveTickView(std::vector<active_tick_view>& views, active_tick_view view);
 std::string WarpKey(std::string text);
-bool RandomPointInTransferCheckpoint(const CGameWorld& world, const FlorrBtMap::Checkpoint& checkpoint,
+bool RandomPointInTransferCheckpoint(CGameWorld& world, const FlorrBtMap::Checkpoint& checkpoint,
                                      florrbt::Vector2f& out_pos);
-florrbt::Vector2f PickDefaultTransferSpawnPosition(const CGameWorld& world);
+florrbt::Vector2f PickDefaultTransferSpawnPosition(CGameWorld& world);
 summon_owner_link GetSummonOwnerLink(const collision_entity_view& entity);
 bool HasSummonOwnerLink(const summon_owner_link& link);
 bool IsPetalOwnedBy(const collision_entity_view& entity, const SEntityHandle& owner_ref);

@@ -752,6 +752,7 @@ void CPetalSlot::Tick(float dt, CFlower* flower, bool state_refreshed)
         }
 
         petal->Tick(dt);
+        petal->m_spring_gain = -1.f;
         if (IsActiveSlotPetal(petal, flower)) active_behavior->OnTick(petal, m_stored_rarity, flower, dt);
         if (!petal->m_detach_from_slot && !petal->m_hidden)
             active_behavior->StepSlotMotionPrediction(petal, flower, dt);

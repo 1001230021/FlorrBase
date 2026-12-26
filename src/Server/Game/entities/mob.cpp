@@ -1,4 +1,5 @@
 #include "mob.h"
+#include "../../../Shared/orbit_motion.h"
 #include "expansion_mobs.h"
 #include "../../HotReload/snapshot_archive.h"
 #include "../../../Engine/logger.h"
@@ -568,7 +569,7 @@ void CMobBase::OnTickIntent(float dt)
 void CMobBase::OnTickMotion(float dt)
 {
     if (IsDead() || IsMarkedForDes()) return;
-    if (IsCollisionPositionLocked()) { m_vel = {}; return; }
+    if (IsCollisionPositionLocked()) { m_vel = {}; m_external_impulse = {}; return; }
     IntegrateMovement(dt);
 }
 
@@ -1026,6 +1027,8 @@ void CMobBase::IntegrateMovement(float dt)
 {
     const auto start = Pos();
     Pos() += m_vel * dt;
+    if (m_external_impulse.x != 0.f || m_external_impulse.y != 0.f)
+        Pos() += florrbt::ConsumeImpulse(m_external_impulse, dt);
     if (IsPlayerControlled() && GameWorld() && GameWorld()->GetMap())
     {
         const auto flow = GameWorld()->GetMap()->SurfaceAt(start.x, start.y).current;

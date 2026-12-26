@@ -33,6 +33,7 @@ struct SPhase
     EVictory victory = EVictory::TimerOnly;
     std::uint32_t score_limit = 0;
     std::optional<SEliminationBonus> bonus{};
+    bool operator==(const SPhase&) const = default;
 };
 
 struct SModePack
@@ -42,6 +43,7 @@ struct SModePack
     std::string controller;
     std::vector<SPhase> phases;
     std::uint32_t format = 1;
+    bool operator==(const SModePack&) const = default;
 };
 
 class CGameMode final

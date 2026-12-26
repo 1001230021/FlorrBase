@@ -153,7 +153,7 @@ std::string WarpKey(std::string text)
     return text;
 }
 
-bool RandomPointInTransferCheckpoint(const CGameWorld& world, const FlorrBtMap::Checkpoint& checkpoint,
+bool RandomPointInTransferCheckpoint(CGameWorld& world, const FlorrBtMap::Checkpoint& checkpoint,
                                      florrbt::Vector2f& out_pos)
 {
     if (checkpoint.w <= 0.f || checkpoint.h <= 0.f) return false;
@@ -162,7 +162,8 @@ bool RandomPointInTransferCheckpoint(const CGameWorld& world, const FlorrBtMap::
     std::uniform_real_distribution<float> random_y(0.f, checkpoint.h);
     for (int attempt = 0; attempt < std::max(1, game_config::gameworld_transfer_spawn_position_attempts); ++attempt)
     {
-        const FlorrBtMap::Point point = CheckpointLocalToWorldPoint(checkpoint, random_x(GetRng()), random_y(GetRng()));
+        const float x = random_x(world.SimulationRng().transfer);
+        const auto point = CheckpointLocalToWorldPoint(checkpoint, x, random_y(world.SimulationRng().transfer));
         florrbt::Vector2f candidate = { point.x, point.y };
         if (world.CircleBlockedByWall(candidate, game_config::mob_player_flower_radius)) continue;
         out_pos = candidate;
@@ -171,7 +172,7 @@ bool RandomPointInTransferCheckpoint(const CGameWorld& world, const FlorrBtMap::
     return false;
 }
 
-florrbt::Vector2f PickDefaultTransferSpawnPosition(const CGameWorld& world)
+florrbt::Vector2f PickDefaultTransferSpawnPosition(CGameWorld& world)
 {
     const FlorrBtMap* map = world.GetMap();
     if (map)
@@ -187,7 +188,7 @@ florrbt::Vector2f PickDefaultTransferSpawnPosition(const CGameWorld& world)
         {
             std::uniform_int_distribution<size_t> dist(0, checkpoints.size() - 1);
             florrbt::Vector2f pos;
-            if (RandomPointInTransferCheckpoint(world, *checkpoints[dist(GetRng())], pos)) return pos;
+            if (RandomPointInTransferCheckpoint(world, *checkpoints[dist(world.SimulationRng().transfer)], pos)) return pos;
         }
     }
 

@@ -193,11 +193,16 @@ SPlayerTransitionResult CGameWorld::TransferPlayerEntityToWorld(CPlayer& player,
     std::optional<florrbt::Vector2f> target_pos, std::optional<std::string> from)
 {
     const auto rng_before = GetRng();
+    const auto transfer_before = target_world.SimulationRng().transfer;
     if (from && !from->empty())
         if (auto point = target_world.FindWarpPoint(*from)) target_pos = point;
     if (!target_pos) target_pos = PickDefaultTransferSpawnPosition(target_world);
     auto result = CWorldTransfer::Move(player, *this, target_world, *target_pos);
-    if (!result && !result.deferred) GetRng() = rng_before;
+    if (!result && !result.deferred)
+    {
+        GetRng() = rng_before;
+        target_world.SimulationRng().transfer = transfer_before;
+    }
     return result;
 }
 

@@ -37,6 +37,16 @@ try {
   check(["."], 1, /duplicate object key/i);
   writeFileSync(file, sample.replace('"duration_ms":90000', '"duration_ms":9e4'));
   check(["."], 1, /duration_ms/);
+  // Run the same sub-step window through the deployed CLI, including its default.
+  pack.phases[0].rules = [{
+    when: "player_defeated", if: { remaining_ms_lte: 20 },
+    then: { action: "add_score", target: "attacker", value: 1 }
+  }];
+  writeFileSync(file, JSON.stringify(pack));
+  check(["."], 1, /bonus/);
+  check([".", "50"], 1, /bonus/);
+  check([".", "20"], 0, /ci:sprint/);
+  for (const step of ["0", "-1", "20ms", "86400001"]) check([".", step], 2, /Usage/);
   assert.deepEqual(readdirSync(scratch), ["sample.json"], "unexpected runtime files");
   console.log("PASS packaged modes, custom directory, bad input, size limits and exit codes");
 } finally {

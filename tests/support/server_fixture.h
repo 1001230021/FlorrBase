@@ -285,6 +285,11 @@ class CServerTestAccess
         CHECK(player->GetEntity() == body);
     }
     static void ClearTestWalls(CGameWorld& world) { world.m_map->walls.clear(); world.BuildWallGrid(); }
+    static void SetTransferArea(CGameWorld& world)
+    {
+        SetMenuCheckpoints(world);
+        world.m_map->checkpoints.front().is_respawn_area = true;
+    }
     static FlorrBtMap::Checkpoint SetMenuCheckpoints(CGameWorld& world)
     {
         ClearTestWalls(world);

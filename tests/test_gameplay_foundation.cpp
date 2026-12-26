@@ -274,3 +274,24 @@ TEST(GameplayFoundationReadAfterWindowsAndCost)
                     std::chrono::duration<double, std::milli>(elapsed).count());
     }
 }
+
+TEST(ModePackDefeatBudgetIsIndependentOfObservationHistory)
+{
+    CGameWorld world{"data/maps/test.tmj", 457};
+    CGameplayEventStream events(world, 1);
+    events.Publish(SPlayerDefeated{});
+    CHECK(events.PendingDefeats().empty());
+    events.TrackPlayerDefeats(true);
+    for (int i = 0; i < 4096; ++i) events.Publish(SPlayerDefeated{});
+    events.Reset();
+    CHECK(events.PendingDefeats().size() == 4096);
+    CHECK(!events.DefeatsOverflowed());
+    events.Publish(SPlayerDefeated{});
+    CHECK(events.DefeatsOverflowed());
+    CHECK(events.PendingDefeats().size() == 4096);
+    events.AcknowledgeDefeats();
+    CHECK(events.PendingDefeats().empty() && !events.DefeatsOverflowed());
+    events.Publish(SPlayerDefeated{});
+    events.TrackPlayerDefeats(false);
+    CHECK(events.PendingDefeats().empty() && !events.TracksPlayerDefeats());
+}

@@ -18,12 +18,6 @@
 
 namespace
 {
-std::mt19937& RespawnRng()
-{
-    static std::mt19937 rng{ std::random_device{}() };
-    return rng;
-}
-
 bool RespawnPointBlockedByMob(const CGameWorld& world, florrbt::Vector2f pos, float radius)
 {
     bool blocked = false;
@@ -74,7 +68,7 @@ bool MoveRespawnPointToSafeSpot(const CGameWorld& world, const FlorrBtMap::Check
     return false;
 }
 
-bool RandomPointInCheckpoint(const CGameWorld& world, const FlorrBtMap::Checkpoint& checkpoint, florrbt::Vector2f& out_pos)
+bool RandomPointInCheckpoint(CGameWorld& world, const FlorrBtMap::Checkpoint& checkpoint, florrbt::Vector2f& out_pos)
 {
     if (checkpoint.w <= 0.f || checkpoint.h <= 0.f) return false;
 
@@ -82,8 +76,8 @@ bool RandomPointInCheckpoint(const CGameWorld& world, const FlorrBtMap::Checkpoi
     std::uniform_real_distribution<float> random_y(0.f, checkpoint.h);
     for (int attempt = 0; attempt < std::max(1, game_config::checkpoint_spawn_attempts); ++attempt)
     {
-        const FlorrBtMap::Point point =
-            CheckpointLocalToWorldPoint(checkpoint, random_x(RespawnRng()), random_y(RespawnRng()));
+        const float x = random_x(world.SimulationRng().respawn);
+        const auto point = CheckpointLocalToWorldPoint(checkpoint, x, random_y(world.SimulationRng().respawn));
         florrbt::Vector2f candidate = { point.x, point.y };
         if (!MoveRespawnPointToSafeSpot(world, checkpoint, candidate, game_config::mob_player_flower_radius)) continue;
         out_pos = candidate;
@@ -200,7 +194,7 @@ bool ShouldUpdatePlayerCheckpoint(CPlayer& player)
     return player.m_cp_check_phase == 0;
 }
 
-bool PickCheckpointRespawnPosition(const CPlayer& player, const CGameWorld& world, const FlorrBtMap& map,
+bool PickCheckpointRespawnPosition(const CPlayer& player, CGameWorld& world, const FlorrBtMap& map,
                                    const SPlayerCheckpointEntry& entry, florrbt::Vector2f& out_pos)
 {
     if (entry.checkpoint_id == 0)
@@ -233,7 +227,7 @@ bool PickCheckpointRespawnPosition(const CPlayer& player, const CGameWorld& worl
     return false;
 }
 
-bool PickStackCheckpointRespawnPosition(CPlayer& player, const CGameWorld& world, const FlorrBtMap& map,
+bool PickStackCheckpointRespawnPosition(CPlayer& player, CGameWorld& world, const FlorrBtMap& map,
                                         florrbt::Vector2f& out_pos)
 {
     if (player.m_cp_stack.empty())
@@ -291,7 +285,7 @@ florrbt::Vector2f PickRespawnAreaPosition(const CPlayer& player, CGameWorld& wor
         {
             std::uniform_int_distribution<size_t> dist(0, checkpoints.size() - 1);
             florrbt::Vector2f pos;
-            const FlorrBtMap::Checkpoint& checkpoint = map->checkpoints[checkpoints[dist(RespawnRng())]];
+            const FlorrBtMap::Checkpoint& checkpoint = map->checkpoints[checkpoints[dist(world.SimulationRng().respawn)]];
             if (RandomPointInCheckpoint(world, checkpoint, pos))
             {
                 LogCheckpoint(player, "respawn selected respawn_area " + CheckpointLabel(checkpoint) +
@@ -350,6 +344,7 @@ CEntity* CPlayerLifecycleService::SpawnPlayer(CPlayer& player, CGameWorld& world
     std::vector<SPlayerCheckpointEntry> checkpoint_stack_before;
     if (reason == EPlayerSpawnReason::Respawn) checkpoint_stack_before = player.m_cp_stack;
 
+    const auto respawn_before = world.SimulationRng().respawn;
     std::optional<florrbt::Vector2f> spawn_pos;
     if (resume && resume->alive && resume->has_position)
         spawn_pos = florrbt::Vector2f{static_cast<float>(resume->x), static_cast<float>(resume->y)};
@@ -363,6 +358,7 @@ CEntity* CPlayerLifecycleService::SpawnPlayer(CPlayer& player, CGameWorld& world
     }
 
     auto restore_checkpoint_stack = [&]() {
+        world.SimulationRng().respawn = respawn_before;
         if (reason == EPlayerSpawnReason::Respawn) player.m_cp_stack = checkpoint_stack_before;
     };
     if (resume)

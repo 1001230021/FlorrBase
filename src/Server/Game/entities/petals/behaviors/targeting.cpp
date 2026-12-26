@@ -1,4 +1,5 @@
 #include "../petal_helpers.h"
+#include "../../../../../Shared/orbit_motion.h"
 #include "../../../gameworld.h"
 
 void MovePetalToOrbit(CPetal* owner, CFlower* flower, float orbit_distance, float k, bool is_open)
@@ -57,6 +58,7 @@ void SetPetalTarget(CPetal* owner, const CEntity* target)
 
 void ClearPetalTarget(CPetal* owner)
 {
+    if (owner) owner->m_orbit_hold = 0.f;
     SetPetalTarget(owner, nullptr);
     if (owner && owner->m_target_release_timer <= game_config::entity_collision_epsilon)
     {
@@ -347,27 +349,52 @@ florrbt::Vector2f ConstrainTargetVelocity(const CPetal* owner, const CFlower* fl
 void MovePetalToOrbitAndAttract(CPetal* owner, CFlower* flower, float orbit_distance, float k, bool is_open,
                                      float dt, float acceleration_multiplier)
 {
-    CEntity* target = FindTarget(owner, flower);
-    if (!owner || !target)
-    {
-        if (!owner || owner->m_target_release_timer <= game_config::entity_collision_epsilon)
-            ClearPetalTarget(owner);
-        MovePetalToOrbit(owner, flower, orbit_distance, k, is_open);
-        return;
-    }
+    if (!owner || !flower || !flower->GameWorld() || !flower->GetFinalStats() || !(dt > 0.f)) return;
+    const auto orbit = GetGlobalOrbitPosition(owner, flower, orbit_distance, is_open);
+    if (!orbit) { ClearPetalTarget(owner); owner->m_vel = {}; return; }
 
-    SetPetalTarget(owner, target);
-    if (ReleasePetalTargetIfClose(owner, target))
+    const auto type = owner->GetPetalType();
+    const bool eligible = type != EPetalType::Pearl && type != EPetalType::Grapes;
+    const auto* glass = type == EPetalType::Glass ? dynamic_cast<const CGlassPetal*>(owner) : nullptr;
+    const auto available = [&](const CEntity* target) {
+        return IsValidPetalEnemyTarget(owner, flower, target) &&
+               (!glass || !glass->m_hit_cooldowns.contains(target->GetHandle()));
+    };
+    auto& world = *flower->GameWorld();
+    CEntity* best = nullptr;
+    float nearest = std::numeric_limits<float>::max();
+    owner->m_orbit_hold = std::max(0.f, owner->m_orbit_hold - dt);
+    if (eligible)
     {
-        owner->m_vel = GetTargetReturnVelocity(owner, flower, orbit_distance, k, is_open);
-        return;
+        const float bonus = flower->GetFinalStats()->petal_attraction_range -
+                            game_config::stats_default_flower_petal_attraction_range;
+        const float range = florrbt::OrbitCaptureRange(orbit_distance, bonus);
+        world.ForEachEntityInEdgeRange(*orbit, range, [&](CEntity* candidate) {
+            if (!available(candidate)) return;
+            const float distance = GetEdgeDistance(owner->Pos(), candidate);
+            if (distance < nearest || (best && distance == nearest && candidate->GetHandle().id < best->GetHandle().id))
+            {
+                best = candidate;
+                nearest = distance;
+            }
+        });
+        if (best && (!owner->m_target_ref.RefersTo(best->GetHandle()) || owner->m_orbit_hold <= 1.e-5f))
+            owner->m_orbit_hold = .2f;
+        if (!best && owner->m_orbit_hold > 1.e-5f)
+        {
+            auto* held = world.ResolveEntity(owner->m_target_ref);
+            if (available(held)) best = held;
+        }
     }
-    const florrbt::Vector2f target_velocity =
-        GetSeekVelocity(owner, target, GetLockedTargetAcceleration(flower, acceleration_multiplier, true));
-    const florrbt::Vector2f global_pull_velocity =
-        GetTargetReturnVelocity(owner, flower, orbit_distance, k, is_open);
-    owner->m_vel = ConstrainTargetVelocity(owner, flower, target, acceleration_multiplier, target_velocity,
-                                                 global_pull_velocity, dt);
+    if (best) SetPetalTarget(owner, best);
+    else ClearPetalTarget(owner);
+    owner->m_spring_goal = best ? best->Pos() : *orbit;
+    const float gain = k * game_config::default_petal_follow_k_multiplier *
+                       game_config::default_petal_follow_multiplier / 16.f;
+    owner->m_spring_gain = std::max(0.f, gain * (best ? acceleration_multiplier : 1.f));
+    owner->m_vel = florrbt::OrbitStepVelocity(owner->m_spring_goal - owner->Pos(), owner->m_vel, dt,
+                                              owner->m_spring_gain);
+    if (LengthSq(*orbit - owner->Pos()) <= owner->Radius() * owner->Radius()) owner->m_spawn_flight_boost = false;
 }
 
 void MovePetalToOrbitPointAndAttract(CPetal* owner, CFlower* flower,

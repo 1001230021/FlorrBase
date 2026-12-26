@@ -3,6 +3,8 @@
 #include "../Shared/version.h"
 #include "Persistence/account_migration.h"
 #include "Game/modes/mode_catalog.h"
+#include "DevTools/content_manifest.h"
+#include <charconv>
 #include "server.h"
 #include <chrono>
 #include <cstdint>
@@ -196,21 +198,29 @@ int main(int argc, char** argv)
         }
     }
 
+    if (argc >= 2 && std::string_view(argv[1]) == "--content-manifest")
+        return argc == 2 ? PrintContentManifest() : 2;
+
     if (argc >= 2 && std::string_view(argv[1]) == "--check-modes")
     {
-        if (argc > 3)
+        int step = CModeCatalog::StepMs();
+        if (argc == 4)
         {
-            std::cerr << "Usage: FlorrBt_Server --check-modes [directory]\n";
+            const std::string_view value(argv[3]);
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, step);
+            if (parsed.ec != std::errc{} || parsed.ptr != end) step = 0;
+        }
+        if (argc > 4 || step <= 0 || step > 86400000)
+        {
+            std::cerr << "Usage: FlorrBt_Server --check-modes [directory [step_ms]]\n";
             return 2;
         }
-        // Explicit paths are relative to the caller, even outside the game tree.
         if (argc == 2) NormalizeServerWorkingDirectory();
-        const std::filesystem::path directory = argc == 3 ? argv[2] : "data/modes";
+        const std::filesystem::path directory = argc >= 3 ? argv[2] : "data/modes";
         CModeCatalog catalog;
         std::string error;
-        // Check file semantics without opening a server or loading operator settings.
-        // The live host recompiles at the configured step.
-        if (!catalog.Load(directory, std::chrono::milliseconds(1), error))
+        if (!catalog.Load(directory, std::chrono::milliseconds(step), error))
         {
             std::cerr << error << '\n';
             return 1;

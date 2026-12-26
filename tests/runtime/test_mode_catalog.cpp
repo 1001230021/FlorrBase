@@ -36,6 +36,20 @@ void Save(const std::filesystem::path& path, const std::string& data)
 }
 }
 
+TEST(ModePackWindowRequiresActualStep)
+{
+    const auto directory = Session().directory / "short-window";
+    std::filesystem::create_directories(directory);
+    Save(directory / "window.json", Replace(PackText(), R"("victory":)", R"("rules": [{
+        "when":"player_defeated", "if":{"remaining_ms_lte":20},
+        "then":{"action":"add_score","target":"attacker","value":1}}], "victory":)"));
+    CModeCatalog catalog;
+    std::string error;
+    CHECK(catalog.Load(directory, 20ms, error));
+    CHECK(!catalog.Load(directory, 50ms, error));
+    CHECK(catalog.Find("garden:score_race")->Step() == 20ms);
+}
+
 TEST(ModePackCatalogRejectsInvalidInputAtomically)
 {
     const auto directory = Session().directory / "invalid-packs";
@@ -161,6 +175,11 @@ TEST(ModePackDeathmatchUsesWaitingRoomPermissionsAndExistingTimer)
     const int hits = std::min(limit, 100);
     for (int i = 0; i < hits; ++i)
         game->GameplayEvents().Publish(SPlayerDefeated{{{}, "scorer", {}}, {{}, "target-" + std::to_string(i), {}}});
+    auto& facts = game->GameplayEvents();
+    for (int i = 0; i < 5000; ++i) facts.Publish(SAreaEntered{});
+    CHECK(facts.ReadAfter(0).history_lost);
+    CHECK(facts.PendingDefeats().size() == static_cast<std::size_t>(hits));
+    CHECK(!CHotReloadSnapshotService::Capture(fixture.server, file, error));
     rooms->Tick(.05f);
     if (hits < limit)
     {

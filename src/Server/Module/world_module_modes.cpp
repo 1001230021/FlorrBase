@@ -40,6 +40,16 @@ bool IWorldModule::ReloadModes(std::string& error, bool validate_only)
     return m_catalog.Load("data/modes", step, error);
 }
 
+// The v3-v5 topology is a compact wire representation of a single play phase.
+fbs::mode::SModePack IWorldModule::SModeProgress::Pack() const
+{
+    using namespace fbs::mode;
+    return {id, revision, std::string(world_controller_keys::deathmatch),
+            {{"play", std::chrono::seconds(seconds), ETimeout::FinishRound,
+              score_limit ? EVictory::ScoreRace : EVictory::TimerOnly,
+              static_cast<std::uint32_t>(score_limit), bonus}}, static_cast<std::uint32_t>(pack_format ? pack_format : 1)};
+}
+
 fbs::mode::CGameMode::Definition IWorldModule::CompileTimer(const SModeProgress& saved, std::string& error)
 {
     using namespace fbs::mode;
@@ -65,14 +75,7 @@ fbs::mode::CGameMode::Definition IWorldModule::CompileTimer(const SModeProgress&
             return {};
         }
 
-    constexpr std::string_view keys[]{world_controller_keys::deathmatch};
-    const SModePack packs[]{{saved.id, saved.revision, std::string(keys[0]),
-                             {{"play", std::chrono::seconds(saved.seconds), ETimeout::FinishRound,
-                               saved.score_limit ? EVictory::ScoreRace : EVictory::TimerOnly,
-                               static_cast<std::uint32_t>(saved.score_limit), saved.bonus}}}};
-    CGameMode::Catalog catalog;
-    if (!CGameMode::Compile(packs, keys, std::chrono::milliseconds(saved.step_ms), catalog, error)) return {};
-    return catalog.front();
+    return CModeCatalog::Compile(saved.Pack(), std::chrono::milliseconds(saved.step_ms), error);
 }
 
 bool IWorldModule::HasPendingEliminations() const
@@ -82,10 +85,8 @@ bool IWorldModule::HasPendingEliminations() const
         if (!mode.session.Phase().score_limit) continue;
         const auto* world = FindWorldById(id);
         if (!world || world->GetInstanceGeneration() != mode.arena.generation) return true;
-        const auto batch = world->GameplayEvents().ReadAfter(mode.cursor, 4096);
-        if (batch.history_lost) return true;
-        for (const auto& event : batch.events)
-            if (std::holds_alternative<SPlayerDefeated>(event->payload)) return true;
+        const auto& events = world->GameplayEvents();
+        if (events.DefeatsOverflowed() || !events.PendingDefeats().empty()) return true;
     }
     return false;
 }
@@ -109,19 +110,17 @@ void IWorldModule::CompleteModeStep(CGameWorld& world)
     // Entry transfers are committed after all worlds have simulated.
     if (!session.CompletedSteps() && !world.GetPlayerCount()) return;
     const auto step = session.CompletedSteps() + 1;
-    SGameplayFactBatch batch;
-    std::vector<SElimination> hits;
-    auto& cursor = it->second.cursor;
     auto& events = world.GameplayEvents();
-    if (session.Phase().score_limit && cursor != events.LastSequence())
+    std::vector<SElimination> hits;
+    bool invalid = events.DefeatsOverflowed();
+    for (const auto& event : events.PendingDefeats())
     {
-        batch = events.ReadAfter(cursor, 4096);
-        for (const auto& event : batch.events)
-            if (event->world == source)
-                if (auto* hit = std::get_if<SPlayerDefeated>(&event->payload))
-                    hits.push_back({hit->actor.character_id, hit->victim.character_id});
+        if (event->world != source) { invalid = true; break; }
+        const auto& hit = std::get<SPlayerDefeated>(event->payload);
+        hits.push_back({hit.actor.character_id, hit.victim.character_id});
     }
-    const auto result = batch.history_lost ? EAdvance::InvalidFact : session.CompleteStep(source, step, {}, hits);
+    const auto result = invalid ? EAdvance::InvalidFact : session.CompleteStep(source, step, {}, hits);
+    events.AcknowledgeDefeats();
     if (result == EAdvance::InvalidFact)
     {
         LOG_ERROR("world", "Incomplete or inconsistent deathmatch events, ending without a winner");
@@ -130,7 +129,6 @@ void IWorldModule::CompleteModeStep(CGameWorld& world)
         if (!FinishRoomGame(world)) LOG_ERROR("world", "Cannot return invalid deathmatch to waiting room");
         return;
     }
-    cursor = events.LastSequence();
     if (result != EAdvance::Decided) return;
     CRoomFinishQueue queue(*this);
     if (session.SubmitFinish(step, queue) != EStatus::Accepted)

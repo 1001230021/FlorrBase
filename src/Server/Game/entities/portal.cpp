@@ -99,9 +99,13 @@ void CPortal::UpdatePlayerContact(CPlayer& player, float dt, bool transfer)
     {
         if (!transfer) return;
         std::uniform_int_distribution<size_t> target_dist(0, target_worlds.size() - 1);
-        CGameWorld* target_world = target_worlds[target_dist(GetRng())];
-        if (target_world && GameWorld())
-            GameWorld()->TransferPlayerEntityToWorld(player, *target_world, m_from_point_name);
+        if (!current_world) return;
+        auto& rng = current_world->SimulationRng().transfer;
+        const auto before = rng;
+        auto* target_world = target_worlds[target_dist(rng)];
+        if (!target_world) { rng = before; return; }
+        const auto result = current_world->TransferPlayerEntityToWorld(player, *target_world, m_from_point_name);
+        if (!result && !result.deferred) rng = before;
         return;
     }
 

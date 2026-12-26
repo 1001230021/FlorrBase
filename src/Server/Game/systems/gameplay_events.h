@@ -97,10 +97,20 @@ class CGameplayEventStream
     // Clears volatile history without reusing event sequence numbers.
     void Reset();
     std::uint64_t LastSequence() const { return m_sequence; }
-    void TrackPlayerDefeats(bool enabled) { m_track_defeats = enabled; }
+    void TrackPlayerDefeats(bool enabled)
+    {
+        AcknowledgeDefeats();
+        m_track_defeats = enabled;
+    }
+    // Only the bound session consumes these references, once per completed step.
+    const auto& PendingDefeats() const { return m_defeats; }
+    bool DefeatsOverflowed() const { return m_overflow; }
+    void AcknowledgeDefeats() { m_defeats.clear(); m_overflow = false; }
     bool TracksPlayerDefeats() const { return m_track_defeats; }
   private:
     bool m_track_defeats = false;
+    bool m_overflow = false;
+    std::vector<std::shared_ptr<const SGameplayFact>> m_defeats;
     CGameWorld& m_world;
     const std::size_t m_capacity;
     std::uint64_t m_sequence = 0;

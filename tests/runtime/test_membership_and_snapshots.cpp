@@ -1,4 +1,5 @@
 #include "support/transition_controllers.h"
+#include "Server/Game/entities/petals/petal.h"
 
 using namespace runtime_test;
 
@@ -215,4 +216,65 @@ TEST(SnapshotsKeepDeadPlayerFlowersVisibleUntilRemoval)
     CHECK(result.message.entities.size() == 2);
     for (const auto& entity : result.message.entities)
         CHECK((entity.flags & static_cast<std::uint16_t>(ServerEntityFlag::Dead)) != 0);
+}
+
+TEST(OrbitMotionSnapshotPreservesImpulseAndHoldAndReadsLegacy)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    auto* flower = dynamic_cast<CFlower*>(fixture.Player(world, 1)->GetEntity());
+    CHECK(flower); if (!flower) return;
+    flower->LoadPetalSlot(0, FindPetalPrototype(EPetalType::Basic), ERarity::Common);
+    auto& slot = flower->GetSlots()[0];
+    slot.SpawnCopy(0, flower);
+    auto* petal = slot.m_p_petals[0];
+    CHECK(petal); if (!petal) return;
+    auto* enemy = fixture.Player(world, 2)->GetEntity();
+    const auto id = petal->GetHandle().id;
+    petal->m_target_ref = enemy->GetHandle();
+    petal->m_orbit_hold = .15f;
+    flower->m_external_impulse = {21.f, -34.f};
+    const auto file = Session().directory / "orbit-motion.json";
+    std::string error;
+    CHECK(CHotReloadSnapshotService::Capture(fixture.server, file, error));
+    auto saved = LoadJsonFile(file, error);
+    if (!saved) { CHECK(false); return; }
+    auto* worlds = json_object_get(json_object_get(json_object_get(saved.get(), "sections"), "worlds"), "data");
+    json_t* held = nullptr;
+    json_t* pushed = nullptr;
+    for (size_t i = 0; i < json_array_size(worlds); ++i)
+    {
+        auto* entities = json_object_get(json_array_get(worlds, i), "entities");
+        for (size_t j = 0; j < json_array_size(entities); ++j)
+        {
+            auto* data = json_object_get(json_array_get(entities, j), "data");
+            if (json_object_get(data, "external_impulse")) pushed = data;
+            if (json_object_get(data, "orbit_hold")) held = data;
+        }
+    }
+    CHECK(held && pushed); if (!held || !pushed) return;
+    auto verify = [&](float hold, float impulse) {
+        const bool ok = CHotReloadSnapshotService::Restore(fixture.server, file, error);
+        if (!ok) std::printf("motion restore: %s\n", error.c_str());
+        CHECK(ok); if (!ok) return;
+        auto* player = fixture.server.GetNetworkModule()->FindPlayerById(1);
+        auto* owner = player ? dynamic_cast<CFlower*>(player->GetEntity()) : nullptr;
+        CHECK(owner); if (!owner) return;
+        auto* copy = dynamic_cast<CPetal*>(owner->GameWorld()->GetEntity(id));
+        CHECK(copy); if (!copy) return;
+        CHECK_NEAR(copy->m_orbit_hold, hold, .0001);
+        CHECK_NEAR(owner->m_external_impulse.x, impulse, .0001);
+        CHECK_NEAR(owner->m_external_impulse.y, impulse ? -34.f : 0.f, .0001);
+    };
+    verify(.15f, 21.f);
+    json_object_set_new(held, "orbit_hold", json_real(.3));
+    CHECK(WriteJsonAtomically(file, saved.get(), error));
+    CHECK(!CHotReloadSnapshotService::Restore(fixture.server, file, error));
+    json_object_del(held, "orbit_hold");
+    json_object_set_new(pushed, "external_impulse", json_integer(3));
+    CHECK(WriteJsonAtomically(file, saved.get(), error));
+    CHECK(!CHotReloadSnapshotService::Restore(fixture.server, file, error));
+    json_object_del(pushed, "external_impulse");
+    CHECK(WriteJsonAtomically(file, saved.get(), error));
+    verify(0.f, 0.f);
 }

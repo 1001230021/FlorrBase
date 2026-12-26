@@ -253,6 +253,8 @@ CJsonOwner CaptureMob(const CMobBase& mob, std::string& error)
     mob.CaptureExpansionCombatSnapshot(combat_writer);
     writer.Node("combat_runtime", combat.release());
     writer.Field("velocity", mob.m_vel);
+    if (mob.m_external_impulse.x != 0.f || mob.m_external_impulse.y != 0.f)
+        writer.Field("external_impulse", mob.m_external_impulse);
     if (const SMobStats* stats = mob.GetBaseStats()) writer.Node("base_stats", CaptureMobBaseStats(*stats).release());
 
     if (const auto* attackable = dynamic_cast<const IAttackableMob*>(&mob))
@@ -351,6 +353,7 @@ CJsonOwner CapturePetal(const CPetal& petal)
     writer.Field("target_release_id", petal.m_target_release_ref.id);
     writer.UInt64("target_release_generation", petal.m_target_release_ref.generation);
     writer.Field("target_release_timer", petal.m_target_release_timer);
+    if (petal.m_orbit_hold > 0.f) writer.Field("orbit_hold", petal.m_orbit_hold);
     writer.Field("lifetime", petal.m_lifetime);
     writer.Field("timer", petal.m_timer);
     writer.Field("reload_override", petal.m_reload_override);

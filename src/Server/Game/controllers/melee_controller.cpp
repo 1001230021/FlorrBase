@@ -124,6 +124,7 @@ bool CMeleeController::ReachedOrStalledRandomTarget(CMobBase* mob, float dt)
 
 void CMeleeController::SetTarget(CEntity* target)
 {
+    if (!target || !m_target_ref.RefersTo(target->GetHandle())) m_chase_elapsed = 0.f;
     if (target) ResetWanderProgress();
     m_target_ref = target ? target->GetHandle() : SEntityHandle{};
 }
@@ -170,7 +171,7 @@ bool CMeleeController::IsTargetUnavailable(CMobBase* mob, const CEntity* target,
 {
     search_range = EffectiveTargetSearchRange(mob, search_range);
     return IsCurrentMeleeTargetUnavailable(mob, target, search_range, dt, los_check_timer, ignored_ref,
-                                           ignored_owner_ref);
+                                           ignored_owner_ref, true, &m_chase_elapsed);
 }
 
 bool CMeleeController::ShouldRunTargetScan(CMobBase* mob)

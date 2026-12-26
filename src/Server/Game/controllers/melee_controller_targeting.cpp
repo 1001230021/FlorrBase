@@ -187,7 +187,7 @@ bool IsUnavailableMeleeTarget(CMobBase* mob, const CEntity* target, SEntityHandl
 bool IsCurrentMeleeTargetUnavailable(CMobBase* mob, const CEntity* target, float search_range, float dt,
                                      float& los_check_timer, SEntityHandle ignored_ref,
                                      SEntityHandle ignored_owner_ref,
-                                     bool allow_detection_expansion)
+                                     bool allow_detection_expansion, float* chase_elapsed)
 {
     if (!mob || !target || !mob->GameWorld() || !mob->SharesPlane(*target)) return true;
     if (IsDiggingEntity(target)) return true;
@@ -207,7 +207,21 @@ bool IsCurrentMeleeTargetUnavailable(CMobBase* mob, const CEntity* target, float
             retention_range += std::max(0.f, flower->m_final_stats.detection_range_bonus);
         }
     }
-    if (!unlimited_search && TargetEdgeDistanceSq(mob, target) > retention_range * retention_range) return true;
+    if (!unlimited_search)
+    {
+        const float distance_sq = TargetEdgeDistanceSq(mob, target);
+        if (distance_sq > retention_range * retention_range)
+        {
+            // Only ordinary melee can keep chasing beyond its acquisition range.
+            if (!chase_elapsed || valid_honey || mob->GetMobType() == EMobType::Titan) return true;
+            const float leash = retention_range * std::clamp(game_config::melee_chase_range_scale, 1.f, 2.f);
+            *chase_elapsed += std::max(0.f, dt);
+            if (distance_sq > leash * leash ||
+                *chase_elapsed + 1.e-5f >= std::clamp(game_config::melee_chase_memory_seconds, 0.f, 60.f))
+                return true;
+        }
+        else if (chase_elapsed) *chase_elapsed = 0.f;
+    }
 
     if (valid_honey)
     {

@@ -46,6 +46,7 @@ class CMeleeController : public IController
     florrbt::Vector2f m_target_pos = { 0.f, 0.f };
     // 目标半径用于计算实际接触距离，避免近战过早停止靠近。
     float m_target_radius = 0.f;
+    float m_chase_elapsed = 0.f;
     float m_change_target_count = game_config::melee_target_time;
     float m_target_los_check_timer = 0.f;
     bool m_has_random_target_pos = false;

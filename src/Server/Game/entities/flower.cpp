@@ -1591,7 +1591,7 @@ void CPlayerFlower::BeginBloodSacrifice()
                 return;
             }
 
-            EMobType mob_type = PickZoneMobType(mob_entries);
+            EMobType mob_type = PickZoneMobType(mob_entries, world->SimulationRng().zone);
             if (mob_type == EMobType::None)
             {
                 LOG_INFO("blood_sacrifice", "Skipped: picked no mob from zone pool: " + zone.mobs);

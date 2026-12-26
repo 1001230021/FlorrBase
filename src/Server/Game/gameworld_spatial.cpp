@@ -138,7 +138,7 @@ std::size_t CGameWorld::GetPlayerCount() const
     return count;
 }
 
-std::optional<florrbt::Vector2f> CGameWorld::FindWarpPoint(const std::string& from) const
+std::optional<florrbt::Vector2f> CGameWorld::FindWarpPoint(const std::string& from)
 {
     if (!m_map || from.empty()) return std::nullopt;
 
@@ -155,7 +155,7 @@ std::optional<florrbt::Vector2f> CGameWorld::FindWarpPoint(const std::string& fr
     if (matches.size() > 1)
     {
         std::uniform_int_distribution<size_t> dist(0, matches.size() - 1);
-        warp = matches[dist(GetRng())];
+        warp = matches[dist(SimulationRng().transfer)];
     }
     return florrbt::Vector2f{ warp->x, warp->y };
 }

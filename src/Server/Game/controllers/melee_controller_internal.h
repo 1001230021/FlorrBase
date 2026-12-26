@@ -86,7 +86,7 @@ bool IsUnavailableMeleeTarget(CMobBase* mob, const CEntity* target, SEntityHandl
 bool IsCurrentMeleeTargetUnavailable(CMobBase* mob, const CEntity* target, float search_range, float dt,
                                      float& los_check_timer, SEntityHandle ignored_ref = {},
                                      SEntityHandle ignored_owner_ref = {},
-                                     bool allow_detection_expansion = true);
+                                     bool allow_detection_expansion = true, float* chase_elapsed = nullptr);
 CEntity* FindClosestHoneyTarget(CMobBase* mob, float search_range, SEntityHandle ignored_ref = {},
                                 SEntityHandle ignored_owner_ref = {});
 CEntity* FindClosestBulbTarget(CMobBase* mob, float search_range, SEntityHandle ignored_ref = {},

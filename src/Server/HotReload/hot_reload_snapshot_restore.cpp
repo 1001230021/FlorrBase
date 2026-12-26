@@ -51,6 +51,7 @@ bool RestoreMobInitialState(CMobBase& mob, const CSnapshotReader& data, std::str
     mob.SetNaturallySpawned(data.Bool("naturally_spawned"));
     mob.RestoreShortcutContact(data.Bool("shortcut_contact"), data.Float("shortcut_probe_radius"));
     mob.m_vel = data.Vector2("velocity");
+    mob.m_external_impulse = data.Vector2("external_impulse");
 
     if (auto* root = dynamic_cast<IMultiSegmentRootMob*>(&mob))
     {
@@ -234,6 +235,7 @@ void RestorePetalRuntime(CPetal& petal, const CSnapshotReader& data, EPetalType 
             petal.m_target_release_ref = entity->GetHandle();
     }
     petal.m_target_release_timer = data.Float("target_release_timer");
+    petal.m_orbit_hold = data.Float("orbit_hold");
     petal.m_lifetime = data.Float("lifetime");
     petal.m_timer = data.Float("timer");
     petal.m_reload_override = data.Float("reload_override", -1.f);

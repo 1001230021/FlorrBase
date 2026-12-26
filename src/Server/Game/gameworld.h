@@ -7,6 +7,7 @@
 #include "../../Engine/spatial_hash_grid.h"
 #include "../../Shared/combat_feedback.h"
 #include "entity.h"
+#include "world_rng.h"
 #include "gamecontroller.h"
 #include "extensions/extension_runtime.h"
 #include "systems/environment_system.h"
@@ -95,6 +96,8 @@ class CGameWorld
     ~CGameWorld();
     std::uint32_t GetId() const { return m_world_id; }
     // 房间 ID 可复用，调试与编辑引用须同时携带实例代数。
+    SWorldRng& SimulationRng() { return m_simulation_rng; }
+    const SWorldRng& SimulationRng() const { return m_simulation_rng; }
     std::uint64_t GetInstanceGeneration() const { return m_instance_generation; }
     bool RestoreInstanceGeneration(std::uint64_t generation);
     std::uint64_t NextEntityGeneration() const { return m_next_generation; }
@@ -278,6 +281,7 @@ class CGameWorld
     CExtensionView m_extensions;
     SWorldExtensionConfig m_extension_config;
     inline static std::atomic<std::uint64_t> s_next_instance_generation{ 0 };
+    SWorldRng m_simulation_rng;
     std::uint64_t m_instance_generation = ++s_next_instance_generation;
     struct SPsionicReceiverKey
     {
@@ -359,7 +363,7 @@ class CGameWorld
     void SyncLargeEntityMembership(CEntity* entity);
     void RemoveLargeEntity(CEntity* entity);
     void SpawnMapPortals();
-    std::optional<florrbt::Vector2f> FindWarpPoint(const std::string& from) const;
+    std::optional<florrbt::Vector2f> FindWarpPoint(const std::string& from);
     FlorrBtMap::Wall* GetWall(int id) const;
     void BuildWallGrid();
     void CollectActiveEntitiesForTick();

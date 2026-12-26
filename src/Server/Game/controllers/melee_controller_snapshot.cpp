@@ -12,6 +12,7 @@ void CMeleeController::CaptureSnapshot(CSnapshotWriter& writer) const
     writer.Field("target_radius", m_target_radius);
     writer.Field("change_target_count", m_change_target_count);
     writer.Field("target_los_check_timer", m_target_los_check_timer);
+    if (m_chase_elapsed > 0.f) writer.Field("chase_elapsed", m_chase_elapsed);
     writer.Field("has_random_target_pos", m_has_random_target_pos);
     writer.Field("random_idle", m_random_idle);
     writer.Field("random_idle_timer", m_random_idle_timer);
@@ -29,6 +30,13 @@ bool CMeleeController::RestoreSnapshot(const CSnapshotReader& reader, std::uint3
         error = "Unsupported melee controller snapshot version " + std::to_string(version);
         return false;
     }
+    if (const auto* value = reader.Node("chase_elapsed"); value &&
+        (!json_is_number(value) || !(json_number_value(value) >= 0. && json_number_value(value) <= 60.)))
+    {
+        error = "Invalid melee chase timer";
+        return false;
+    }
+    m_chase_elapsed = reader.Float("chase_elapsed");
     m_target_ref.world_id = reader.UInt32("target_world_id");
     m_target_ref.world_instance_generation = reader.UInt64("target_world_instance_generation");
     m_target_ref.id = reader.Int("target_id", -1);

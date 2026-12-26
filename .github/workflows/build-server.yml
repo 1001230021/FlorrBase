@@ -191,6 +191,15 @@ jobs:
       - name: Run headless server regressions
         run: ctest --preset ci --output-junit results.xml
 
+      - name: Verify native orbit recording and first divergence
+        shell: pwsh
+        run: |
+          $runtime = "${{ matrix.executable }}".Replace("FlorrBt_Server", "FlorrBt_RuntimeTests")
+          if ($IsWindows) {
+            $env:Path = "$PWD/build/ci/externals/libtmj/lib/Release;$PWD/build/ci/_deps/curl-build/lib/Release;$env:Path"
+          }
+          node tools/ci/check_orbit_demo.mjs $runtime
+
       - name: Save CTest report
         if: always()
         uses: actions/upload-artifact@v7
@@ -233,6 +242,8 @@ jobs:
         shell: pwsh
         run: |
           $server = Split-Path -Leaf "${{ matrix.executable }}"
+          node tools/ci/check_content_manifest.mjs "package/FlorrBt_Server/$server"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/ci/check_mode_packs.mjs "package/FlorrBt_Server/$server" package/FlorrBt_Server/data/modes
 
       - name: Upload server artifact

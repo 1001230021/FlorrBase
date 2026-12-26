@@ -88,6 +88,7 @@ class IWorldModule : public IModule
         fbs::mode::TScores scores{};
         int pack_format = 0;
         std::optional<fbs::mode::SEliminationBonus> bonus{};
+        fbs::mode::SModePack Pack() const;
     };
     struct SRoomBlueprint
     {
@@ -126,7 +127,6 @@ class IWorldModule : public IModule
     {
         SWorldHandle arena;
         fbs::mode::CGameSession session;
-        std::uint64_t cursor = 0;
         SActiveMode(SWorldHandle handle, fbs::mode::CGameMode::Definition mode, int completed,
                     fbs::mode::TScores scores = {})
             : arena(handle), session(std::move(mode), handle, completed, std::move(scores)) {}

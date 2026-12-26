@@ -14,6 +14,7 @@ class CModeCatalog
     using Definition = fbs::mode::CGameMode::Definition;
     static constexpr std::string_view manual_id = "fbt:timed_deathmatch";
     static int StepMs();
+    static Definition Compile(const fbs::mode::SModePack&, std::chrono::milliseconds, std::string& error);
     static void CaptureSelection(const fbs::mode::CGameMode&, CSnapshotWriter&);
     static bool ReadSelection(const CSnapshotReader&, std::uint32_t version, const CControllerParams&,
                               Definition& result, std::string& error);

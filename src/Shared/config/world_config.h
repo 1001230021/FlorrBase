@@ -191,6 +191,8 @@ extern unsigned int gui_console_window_width;
 extern int honey_target_scan_interval_ticks;
 extern size_t melee_target_los_candidate_limit;
 extern float melee_target_los_recheck_interval;
+extern float melee_chase_memory_seconds;
+extern float melee_chase_range_scale;
 extern float mob_ant_hole_rarity_low_one_base_weight;
 extern float mob_ant_hole_rarity_low_one_level_decay;
 extern float mob_ant_hole_rarity_low_one_min_weight;

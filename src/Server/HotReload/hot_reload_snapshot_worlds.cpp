@@ -1,4 +1,8 @@
 #include "hot_reload_snapshot_internal.h"
+#include <sstream>
+#include <locale>
+#include <charconv>
+#include <algorithm>
 
 namespace hot_reload_snapshot_detail
 {
@@ -59,6 +63,69 @@ bool RestoreWorldController(CGameWorld& world, const json_t* value, std::string&
     return true;
 }
 
+namespace
+{
+std::string EncodeStream(const std::mt19937& rng)
+{
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << rng;
+    return out.str();
+}
+
+bool DecodeStream(const json_t* value, std::mt19937& rng)
+{
+    if (!json_is_string(value) || json_string_length(value) > 8192) return false;
+    const std::string text(json_string_value(value), json_string_length(value));
+    // Validate before invoking the platform engine extractor. Some libraries
+    // treat an invalid MT state as a fatal precondition even on stream failure.
+    std::size_t count = 0;
+    bool nonzero = false;
+    const char* cursor = text.data();
+    const char* end = cursor + text.size();
+    while (cursor < end)
+    {
+        std::uint32_t word = 0;
+        const auto parsed = std::from_chars(cursor, end, word);
+        if (parsed.ec != std::errc{} || ++count > std::mt19937::state_size + 1) return false;
+        if (count <= std::mt19937::state_size) nonzero |= word != 0;
+        else if (word > std::mt19937::state_size) return false;
+        cursor = parsed.ptr;
+        if (cursor < end && *cursor++ != ' ') return false;
+    }
+    static const auto words = [] {
+        const auto sample = EncodeStream(std::mt19937{});
+        return std::size_t{1} + std::count(sample.begin(), sample.end(), ' ');
+    }();
+    if (!nonzero || count != words) return false;
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    if (!(in >> rng) || EncodeStream(rng) != text) return false;
+    // A zero state cannot occur for a seeded MT engine.
+    auto probe = rng;
+    for (std::size_t i = 0; i < std::mt19937::state_size; ++i)
+        if (probe() != 0) return true;
+    return false;
+}
+}
+
+bool ReadWorldRng(const CSnapshotReader& reader, SWorldRng* output, std::string& error)
+{
+    if (!reader.Has("simulation_rng")) return true; // legacy world, no saved streams
+    const auto* data = reader.Node("simulation_rng");
+    SWorldRng candidate(0);
+    if (json_object_size(data) != 4 || json_integer_value(json_object_get(data, "version")) != 1 ||
+        !DecodeStream(json_object_get(data, "respawn"), candidate.respawn) ||
+        !DecodeStream(json_object_get(data, "transfer"), candidate.transfer) ||
+        !DecodeStream(json_object_get(data, "zone"), candidate.zone))
+    {
+        error = "Invalid simulation_rng in world " + std::to_string(reader.UInt32("world_id"));
+        return false;
+    }
+    if (output) *output = candidate;
+    return true;
+}
+
 CJsonOwner CaptureWorlds(CServer& server, std::string& error)
 {
     CJsonOwner worlds = MakeJsonArray();
@@ -69,6 +136,14 @@ CJsonOwner CaptureWorlds(CServer& server, std::string& error)
         CJsonOwner world_value = MakeJsonObject();
         CSnapshotWriter writer(world_value.get());
         writer.Field("world_id", world->GetId());
+        const auto& streams = world->SimulationRng();
+        auto state = MakeJsonObject();
+        CSnapshotWriter rng(state.get());
+        rng.Field("version", 1);
+        rng.Field("respawn", EncodeStream(streams.respawn));
+        rng.Field("transfer", EncodeStream(streams.transfer));
+        rng.Field("zone", EncodeStream(streams.zone));
+        writer.Node("simulation_rng", state.release());
         writer.Field("map_path", world->GetMapPath());
         auto terrain = MakeJsonObject(); CSnapshotWriter terrain_writer(terrain.get());
         world->Terrain().CaptureSnapshot(terrain_writer);
@@ -485,6 +560,7 @@ bool RestoreWorlds(CServer& server, const json_t* data, std::uint32_t version, E
 
         if (phase == ESnapshotRestorePhase::RebuildDerivedData)
         {
+            if (!ReadWorldRng(world_reader, &world->SimulationRng(), error)) return false;
             if (!world->RestoreNextEntityGeneration(world_reader.UInt64("next_entity_generation", world->NextEntityGeneration())))
             { error = "Invalid next entity generation"; return false; }
             world->FinalizeEntityRestore();

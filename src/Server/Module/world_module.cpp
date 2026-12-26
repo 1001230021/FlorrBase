@@ -274,7 +274,6 @@ bool IWorldModule::RestoreTopology(const STopologySnapshot& snapshot, std::strin
         auto& events = world->GameplayEvents();
         auto it = m_modes.find(world->GetId());
         events.TrackPlayerDefeats(it != m_modes.end() && it->second.session.Phase().score_limit);
-        if (it != m_modes.end()) it->second.cursor = events.LastSequence();
     }
     m_rooms.clear();
     m_finished_games.clear();
@@ -594,7 +593,6 @@ CGameWorld* IWorldModule::CreateRoomGameWorld(int room_code)
         auto& mode = m_modes.try_emplace(handle.id, handle, std::move(definition), 0).first->second;
         auto& events = game_world->GameplayEvents();
         events.TrackPlayerDefeats(mode.session.Phase().score_limit != 0);
-        mode.cursor = events.LastSequence();
     }
     m_rooms[room_code] = MakeWorldRef(game_world);
     LOG_INFO("world", "Room " + std::to_string(room_code) + " started: game world " +

@@ -419,13 +419,21 @@ void CExpansionBehavior::OnPetalHit(CPetal* raw, ERarity r, CEntity* target, flo
         for(const auto& hit:p->hit_cooldowns) if(hit.entity.RefersTo(target->GetHandle())) return;
         p->hit_cooldowns.push_back({target->GetHandle(),expansion_petal_config::jelly_contact_cooldown});
         constexpr float force[] = {300,432,675,1083,2700,7500,19200,50700,120000,360000};
-        auto direction = target->Pos() - p->Pos();
+        auto direction = target->Pos() - f->Pos();
+        if (LengthSq(direction) < .001f) direction = target->Pos() - p->Pos();
         if (LengthSq(direction) < .001f) direction = {1,0};
         direction /= Length(direction);
-        const float impulse = force[std::clamp(GetLevel(r)-1,0,9)] / std::max(.1f, target->Mass());
+        // Tiny targets must not acquire unbounded speed as radius approaches zero.
+        const float radius = std::max(10.f, target->Radius());
+        const float impulse = std::min(6000.f, force[std::clamp(GetLevel(r)-1,0,9)] * 500.f / (radius * radius));
         if (!target->IsCollisionPositionLocked())
         {
-            if (mob) mob->m_vel += direction * impulse;
+            if (mob)
+            {
+                auto& velocity = mob->m_external_impulse;
+                velocity += direction * impulse;
+                if (LengthSq(velocity) > 6000.f * 6000.f) velocity *= 6000.f / Length(velocity);
+            }
             else if (auto* projectile = dynamic_cast<CProjectile*>(target))
             {
                 projectile->m_vel += direction * impulse;
