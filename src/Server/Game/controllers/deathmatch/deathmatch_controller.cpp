@@ -78,7 +78,7 @@ std::vector<SControllerParamInfo> CDeathmatchController::ParamSchema() const
     // 房间地图统一由等待房的 room.map 设置，控制器不再重复声明 map 参数。
     return {{"round_seconds", EControllerParamType::Int, "", "回合秒数（0 为不限时）",
              ValidRoundSeconds, true, 0, max_round_seconds, 1, "number"},
-            {"score_limit", EControllerParamType::Int, "", "击杀目标（需先设置回合时长，0 关闭）",
+            {"score_limit", EControllerParamType::Int, "", "目标积分（需先设置回合时长，0 关闭）",
              [](const std::string& value) { return ValidLimit(value, max_score_limit); },
              true, 0, max_score_limit, 1, "number"}};
 }

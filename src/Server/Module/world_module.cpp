@@ -145,7 +145,8 @@ IWorldModule::STopologySnapshot IWorldModule::CaptureTopology() const
             room.mode = SModeProgress{pack.id, pack.revision, it->second.arena.generation,
                 static_cast<int>(session.Phase().duration.count() / 1000),
                 static_cast<int>(session.Mode().Step().count()), static_cast<int>(session.CompletedSteps()),
-                static_cast<int>(session.Phase().score_limit), session.Scores(), pack.id == timed_deathmatch ? 0 : static_cast<int>(pack.format)};
+                static_cast<int>(session.Phase().score_limit), session.Scores(),
+                pack.id == timed_deathmatch ? 0 : static_cast<int>(pack.format), session.Phase().bonus};
         }
         result.rooms.push_back(room);
     }

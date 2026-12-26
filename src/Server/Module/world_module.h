@@ -87,6 +87,7 @@ class IWorldModule : public IModule
         int score_limit = 0;
         fbs::mode::TScores scores{};
         int pack_format = 0;
+        std::optional<fbs::mode::SEliminationBonus> bonus{};
     };
     struct SRoomBlueprint
     {

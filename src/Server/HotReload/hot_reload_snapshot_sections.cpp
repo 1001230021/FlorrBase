@@ -248,6 +248,11 @@ CJsonOwner CaptureWorldTopology(CServer& server, std::string& error)
             saved.Field("id", mode.id);
             saved.Field("revision", mode.revision);
             if (mode.pack_format) saved.Field("pack_format", mode.pack_format);
+            if (mode.bonus)
+            {
+                saved.Field("bonus_window_ms", static_cast<int>(mode.bonus->remaining_at_most.count()));
+                saved.Field("bonus_points", mode.bonus->extra_points);
+            }
             saved.UInt64("generation", mode.generation);
             saved.Field("seconds", mode.seconds);
             saved.Field("step_ms", mode.step_ms);
@@ -330,6 +335,14 @@ bool ReadWorldTopology(const json_t* data, IWorldModule::STopologySnapshot& resu
                 if (!json_is_integer(saved.Node("pack_format")) || saved.Int("pack_format") != 1)
                 { error = "Invalid frozen mode format"; return false; }
                 progress.pack_format = 1;
+            }
+            if (saved.Has("bonus_window_ms") || saved.Has("bonus_points"))
+            {
+                if (!progress.pack_format || !json_is_integer(saved.Node("bonus_window_ms")) ||
+                    !json_is_integer(saved.Node("bonus_points")))
+                { error = "Malformed mode bonus"; return false; }
+                progress.bonus = fbs::mode::SEliminationBonus{
+                    std::chrono::milliseconds(saved.Int("bonus_window_ms")), saved.UInt32("bonus_points")};
             }
             if (progress.pack_format ? saved.Has("score_limit") : progress.revision == 2)
             {

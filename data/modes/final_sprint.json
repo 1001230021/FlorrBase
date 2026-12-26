@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "garden:final_sprint",
+  "revision": 1,
+  "worlds": {
+    "arena": {
+      "controller": "world_controller.deathmatch"
+    }
+  },
+  "phases": [
+    {
+      "id": "play",
+      "duration_ms": 60000,
+      "on_timeout": {
+        "action": "finish_round"
+      },
+      "victory": {
+        "type": "score_race",
+        "score_limit": 10
+      },
+      "rules": [
+        {
+          "when": "player_defeated",
+          "if": {
+            "remaining_ms_lte": 10000
+          },
+          "then": {
+            "action": "add_score",
+            "target": "attacker",
+            "value": 1
+          }
+        }
+      ]
+    }
+  ]
+}

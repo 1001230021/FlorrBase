@@ -14,6 +14,22 @@
 
 选择时等待房固定一份只读模式定义，同时写入 `round_seconds` 和 `score_limit`。重载不改变已选房间。手动提交这两个字段中的任一个，即使数值相同，也会解除模式绑定，转为自定义规则。失败的变更保留原选择。再次选择才能应用新修订。
 
+## 事件、条件和动作
+
+在死亡竞赛等待房输入 `/setting mode_pack garden:final_sprint`，然后 `/start`。随包的[冲刺赛](../data/modes/final_sprint.json)时长 60 秒，目标 10 分，最后 10 秒每次有效击杀得 2 分。以下字段位于 `phases[0]`。
+
+```json
+{
+  "rules": [{
+    "when": "player_defeated",
+    "if": { "remaining_ms_lte": 10000 },
+    "then": { "action": "add_score", "target": "attacker", "value": 1 }
+  }]
+}
+```
+
+当前只实现这一种可选规则，要求 `victory.type` 为 `score_race`。value 是基础 1 分以外的额外分数，范围 1 至 100。窗口以本步开始时剩余的模拟时间判断，最小为一个固定步长，最大为阶段时长。事件先按受害者去重，所有得分同时参与本步裁决。修改窗口或加分也要递增 revision。JSON 在加载时转成强类型规则，无击杀的模拟步不执行加分条件。
+
 ## 增加一个 90 秒的玩法
 
 复制 [score_race.json](../data/modes/score_race.json) 到同目录的 `sprint.json`。改为唯一的 `id`，例如 `garden:sprint`，将 `duration_ms` 设为 90000。需要纯计时就删除整个 `victory` 字段。控制台执行以下命令。
@@ -46,7 +62,7 @@ CTest 的 `mode_pack_files` 使用服务器可执行文件校验随包数据。�
 ## 热重载与快照
 
 - 等待房选包后写入控制器快照 v2，封存规范化的 `mode_pack` 和 `mode_step_ms`。未选包时保留控制器 v1。开局共享已编译定义。
-- `world_topology` v5 记录包 ID、修订、`pack_format`、时长、步长、进度和计分状态。手动房间没有 pack_format，沿用内部模式 ID 和修订。包修订号不决定是否计分。
+- `world_topology` v5 记录包 ID、修订、`pack_format`、时长、步长、进度和计分状态。选用冲刺规则时同时记录 bonus_window_ms 和 bonus_points，恢复时与等待房规则比对。手动房间没有 pack_format，沿用内部模式 ID 和修订。包修订号不决定是否计分。
 - 恢复时在替换世界前验证规则、等待房参数和活动局标识。重启时不要求原文件仍在目录，禁止用新目录覆盖已冻结规则。v1 至 v4 拓扑继续按原参数恢复，不猜测来源。回滚旧服务端需配套旧快照。
 
 ## 维护入口

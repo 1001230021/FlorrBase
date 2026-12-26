@@ -181,7 +181,7 @@ std::string RarityOptionsJson()
 
 std::string ControllerParamLabel(std::string_view key)
 {
-    if (key == "score_limit") return "目标击杀数";
+    if (key == "score_limit") return "目标积分";
     if (key == "round_seconds") return "回合时长（秒）";
     if (key == "max_mobs") return "生物总数";
     if (key == "start_team") return "首个参赛阵营";
@@ -478,7 +478,9 @@ bool CWaitingController::HandleSettingCommand(CGameWorld& world, CPlayer& player
         else
             SendSystemMessage(world, player, mode->Pack().id + " r" + std::to_string(mode->Pack().revision) +
                 " applied, " + std::to_string(phase.duration.count() / 1000) + "s, score_limit=" +
-                std::to_string(phase.score_limit));
+                std::to_string(phase.score_limit) + (phase.bonus ? " (last " +
+                std::to_string(phase.bonus->remaining_at_most.count()) + "ms: +" +
+                std::to_string(phase.bonus->extra_points) + " per kill)" : ""));
         return true;
     }
     SConfigChange change;
@@ -722,7 +724,7 @@ SConfigApplyResult CWaitingController::ApplyConfigChanges(const CPlayer& player,
         !candidate.game_controller_params.GetInt("round_seconds", 0))
     {
         result.errors.push_back({"controller.score_limit", SConfigErrorCode::InvalidCombination,
-                                 "设置目标击杀数前，请先设置回合时长。"});
+                                 "设置目标积分前，请先设置回合时长。"});
         return result;
     }
     if (candidate.game_map_path.empty() || candidate.game_controller_key.empty())

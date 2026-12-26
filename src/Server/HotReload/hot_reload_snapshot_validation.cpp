@@ -144,7 +144,8 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
             const auto selected = selections.find(room.waiting_world);
             if ((selected != selections.end()) != (room.mode && room.mode->pack_format != 0) ||
                 (selected != selections.end() && (selected->second->Pack().id != room.mode->id ||
-                 selected->second->Pack().revision != room.mode->revision)))
+                 selected->second->Pack().revision != room.mode->revision ||
+                 selected->second->Pack().phases.front().bonus != room.mode->bonus)))
             { error = "Active mode identity does not match frozen selection"; return false; }
             if (!room.mode && !timed) continue;
             if (!room.mode || !timed || params.GetInt("round_seconds", 0) != room.mode->seconds ||

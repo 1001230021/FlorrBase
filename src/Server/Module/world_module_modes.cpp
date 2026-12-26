@@ -44,7 +44,7 @@ fbs::mode::CGameMode::Definition IWorldModule::CompileTimer(const SModeProgress&
 {
     using namespace fbs::mode;
     if ((saved.pack_format == 0
-            ? saved.id != timed_deathmatch || saved.revision != (saved.score_limit ? 2u : 1u)
+            ? saved.bonus || saved.id != timed_deathmatch || saved.revision != (saved.score_limit ? 2u : 1u)
             : saved.pack_format != 1 || saved.id == timed_deathmatch || saved.id.size() > 128 ||
               !saved.revision || saved.revision > 2147483647u) ||
         saved.score_limit < 0 || saved.score_limit > CDeathmatchController::max_score_limit ||
@@ -69,7 +69,7 @@ fbs::mode::CGameMode::Definition IWorldModule::CompileTimer(const SModeProgress&
     const SModePack packs[]{{saved.id, saved.revision, std::string(keys[0]),
                              {{"play", std::chrono::seconds(saved.seconds), ETimeout::FinishRound,
                                saved.score_limit ? EVictory::ScoreRace : EVictory::TimerOnly,
-                               static_cast<std::uint32_t>(saved.score_limit)}}}};
+                               static_cast<std::uint32_t>(saved.score_limit), saved.bonus}}}};
     CGameMode::Catalog catalog;
     if (!CGameMode::Compile(packs, keys, std::chrono::milliseconds(saved.step_ms), catalog, error)) return {};
     return catalog.front();
@@ -148,7 +148,7 @@ void IWorldModule::CompleteModeStep(CGameWorld& world)
         std::string name = "已离场玩家";
         for (auto* player : world.Players())
             if (player && player->CharacterId() == winner) name = player->GetName();
-        message = "死亡竞赛结束，" + name + " 以 " + std::to_string(session.Scores().at(winner)) + " 次击杀获胜。";
+        message = "死亡竞赛结束，" + name + " 以 " + std::to_string(session.Scores().at(winner)) + " 分获胜。";
     }
     for (auto* player : world.Players())
         if (player) chat->SendSystem(*player, message);

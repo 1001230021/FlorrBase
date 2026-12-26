@@ -255,3 +255,60 @@ TEST(ModePackFrozenSnapshotSurvivesMissingCatalogAndRejectsConflicts)
     const auto next = rooms->CaptureTopology().rooms.at(0).mode;
     CHECK(next && next->completed == 2);
 }
+
+TEST(ModePackFinalSprintRestoresBonusWithoutFiles)
+{
+    const auto file = Session().directory / "final-sprint.json";
+    std::string error;
+    {
+        CServerTestAccess fixture;
+        auto* rooms = fixture.server.GetWorldModule();
+        CHECK(rooms->Init());
+        auto* waiting = rooms->CreateRoomWorld("data/maps/test.tmj", world_controller_keys::deathmatch, 7836);
+        CHECK(waiting); if (!waiting) return;
+        auto* host = fixture.Player(*waiting, 45);
+        auto* config = dynamic_cast<CWaitingController*>(waiting->GetController());
+        CHECK(config); if (!config) return;
+        CHECK(config->HandlePlayerCommand(*waiting, *host, {"/setting", "mode_pack", "garden:final_sprint"}));
+        config->RequestStart();
+        rooms->Tick(.05f);
+        auto* game = rooms->FindRoomWorld(7836);
+        CHECK(game && game != waiting); if (!game || game == waiting) return;
+        const auto initial = rooms->CaptureTopology().rooms.at(0).mode;
+        CHECK(initial && initial->bonus && initial->pack_format == 1);
+        if (!initial || !initial->bonus) return;
+        // Advance to the exact edge using the normal world tick, with no clock edits.
+        const auto window = initial->bonus->remaining_at_most.count() / initial->step_ms;
+        const auto total = (initial->seconds * 1000 + initial->step_ms - 1) / initial->step_ms;
+        // Keep this integration fixture bounded if an operator replaces the example.
+        const bool suitable = total > window && total - window <= 2400 && initial->score_limit > 3 &&
+                              initial->bonus->extra_points == 1;
+        CHECK(suitable); if (!suitable) return;
+        for (int i = 1; i < total - window; ++i) rooms->Tick(.05f);
+        game->GameplayEvents().Publish(SPlayerDefeated{{{}, "a", {}}, {{}, "b", {}}});
+        rooms->Tick(.05f);
+        const auto edge = rooms->CaptureTopology().rooms.at(0).mode;
+        CHECK(edge && edge->scores.at("a") == 1);
+        CHECK(CHotReloadSnapshotService::Capture(fixture.server, file, error));
+        auto root = LoadJsonFile(file, error);
+        CHECK(root); if (!root) return;
+        auto* section = json_object_get(json_object_get(root.get(), "sections"), "world_topology");
+        auto* room = json_array_get(json_object_get(json_object_get(section, "data"), "rooms"), 0);
+        json_object_set_new(json_object_get(room, "mode"), "bonus_points", json_integer(99));
+        const auto bad = Session().directory / "bad-sprint.json";
+        CHECK(WriteJsonAtomically(bad, root.get(), error));
+        CHECK(!CHotReloadSnapshotService::Restore(fixture.server, bad, error));
+        CHECK(rooms->FindRoomWorld(7836) == game);
+    }
+    CServerTestAccess fresh;
+    auto* rooms = fresh.server.GetWorldModule();
+    const bool ok = CHotReloadSnapshotService::Restore(fresh.server, file, error);
+    CHECK(ok); if (!ok) return;
+    auto* game = rooms->FindRoomWorld(7836);
+    CHECK(game); if (!game) return;
+    for (int i = 0; i < 2; ++i)
+        game->GameplayEvents().Publish(SPlayerDefeated{{{}, "a", {}}, {{}, "b", {}}});
+    rooms->Tick(.05f);
+    const auto after = rooms->CaptureTopology().rooms.at(0).mode;
+    CHECK(after && after->id == "garden:final_sprint" && after->bonus && after->scores.at("a") == 3);
+}

@@ -75,7 +75,7 @@ SModePack Parse(json_t* root)
     if (!json_is_array(phases) || json_array_size(phases) != 1)
         throw std::invalid_argument("phases: deathmatch requires one play phase");
     auto* play = json_array_get(phases, 0);
-    Fields(play, "phases[0]", {"id", "duration_ms", "on_timeout", "victory"});
+    Fields(play, "phases[0]", {"id", "duration_ms", "on_timeout", "victory", "rules"});
     auto* timeout = json_object_get(play, "on_timeout");
     Fields(timeout, "on_timeout", {"action"});
     if (Text(timeout, "action") != "finish_round" || Text(play, "id") != "play")
@@ -89,6 +89,22 @@ SModePack Parse(json_t* root)
         if (Text(victory, "type") != "score_race") throw std::invalid_argument("victory.type: expected score_race");
         phase.victory = EVictory::ScoreRace;
         phase.score_limit = Number(victory, "score_limit", CDeathmatchController::max_score_limit);
+    }
+    if (auto* rules = json_object_get(play, "rules"))
+    {
+        if (!json_is_array(rules) || json_array_size(rules) != 1)
+            throw std::invalid_argument("phases[0].rules: expected one elimination rule");
+        auto* rule = json_array_get(rules, 0);
+        Fields(rule, "rules[0]", {"when", "if", "then"});
+        auto* condition = json_object_get(rule, "if");
+        auto* action = json_object_get(rule, "then");
+        Fields(condition, "rules[0].if", {"remaining_ms_lte"});
+        Fields(action, "rules[0].then", {"action", "target", "value"});
+        if (Text(rule, "when") != "player_defeated" || Text(action, "action") != "add_score" ||
+            Text(action, "target") != "attacker")
+            throw std::invalid_argument("rules[0]: expected player_defeated and add_score for attacker");
+        phase.bonus = SEliminationBonus{std::chrono::milliseconds(Number(condition, "remaining_ms_lte", ms)),
+                                        static_cast<std::uint32_t>(Number(action, "value", 100))};
     }
     pack.phases.push_back(std::move(phase));
     return pack;
@@ -136,7 +152,7 @@ bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds ste
                 const auto& a = before.phases.front();
                 const auto& b = pack.phases.front();
                 if (pack.revision < before.revision || (pack.revision == before.revision &&
-                    (a.duration != b.duration || a.score_limit != b.score_limit)))
+                    (a.duration != b.duration || a.score_limit != b.score_limit || a.bonus != b.bonus)))
                     throw std::invalid_argument(pack.id + ": increase revision for changed rules");
                 if (pack.revision == before.revision && old->Step() == step) next.at(pack.id) = old;
             }
@@ -177,6 +193,15 @@ void CModeCatalog::CaptureSelection(const CGameMode& mode, CSnapshotWriter& writ
     if (phase.score_limit && json_object_set_new(json_array_get(json_object_get(data.get(), "phases"), 0),
         "victory", json_pack("{s:s,s:i}", "type", "score_race", "score_limit", static_cast<int>(phase.score_limit))))
         throw std::runtime_error("Cannot encode selected score rule");
+    if (phase.bonus)
+    {
+        auto* rules = json_pack("[{s:s,s:{s:i},s:{s:s,s:s,s:i}}]",
+            "when", "player_defeated", "if", "remaining_ms_lte",
+            static_cast<int>(phase.bonus->remaining_at_most.count()), "then", "action", "add_score",
+            "target", "attacker", "value", static_cast<int>(phase.bonus->extra_points));
+        if (!rules || json_object_set_new(json_array_get(json_object_get(data.get(), "phases"), 0), "rules", rules))
+            throw std::runtime_error("Cannot encode selected bonus rule");
+    }
     writer.Node("mode_pack", data.release());
     writer.Field("mode_step_ms", static_cast<int>(mode.Step().count()));
 }
