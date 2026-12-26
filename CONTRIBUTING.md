@@ -1,6 +1,6 @@
 # FlorrBt 开发与提交
 
-从仓库根目录执行以下命令。先阅读 [AGENTS.md](AGENTS.md)、[架构说明](ARCHITECTURE.md)和[不变量](INVARIANTS.md)。用 `git status -sb` 核对已有修改，按职责拆分提交，避免把运行配置和产物一起提交。
+从仓库根目录执行以下命令。先阅读 [架构说明](ARCHITECTURE.md)和[不变量](INVARIANTS.md)。用 `git status -sb` 核对已有修改，按职责拆分提交，避免把运行配置和产物一起提交。
 
 完整游戏的改动请基于 `fbt` 开发，创建 PR 时将目标设为 `fbt`。通用核心改动以 `main` 为目标。跨分支移植按[分支与移植约定](docs/FBS_PROPOSAL.md)执行。
 

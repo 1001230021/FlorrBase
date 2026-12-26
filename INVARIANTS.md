@@ -1,6 +1,6 @@
 # FlorrBt Architectural Invariants
 
-> **Purpose:** Rules that must remain true when modifying FlorrBt. These are intended to be checked by developers and AI coding agents before and after changes.
+> **Purpose:** Rules that must remain true when modifying FlorrBt. Check these invariants before and after related changes.
 >
 > **Scope note:** Items marked **Source-backed** describe implementation behavior. Items marked **Policy** document engineering rules. Re-check the implementation when changing any related subsystem.
 
@@ -160,32 +160,3 @@ Follow `src/Server/Game/modes/README.md` for registration, map declarations, par
 ### INV-023 — Avoid accidental public contract changes (**Policy**)
 
 Before changing public headers, shared protocol types, command IDs, stable keys, snapshot fields, map paths, or factory registration, search all consumers and compatibility surfaces. Do not rename or repurpose these identifiers as part of unrelated cleanup.
-
-## 7. AI agent change gates
-
-The following changes require a design explanation before implementation. If the user has not explicitly approved the architectural change, stop after presenting the plan and ask for approval:
-
-- Changing entity/world ownership or identity semantics.
-- Changing World Tick phase order or fixed-step timing.
-- Changing world/controller lifecycle or player transition transaction boundaries.
-- Changing network/protocol message layouts or stable command IDs.
-- Changing persistence formats, snapshot keys/versions, or restore ordering.
-- Changing extension scope, descriptor keys, dependency ordering, or state requirements.
-- Introducing a new global mutable state store or cross-module dependency.
-- Replacing an established authoritative service with a parallel implementation.
-
-For ordinary feature work, do not over-apply this gate: local algorithms and private implementation details may be changed within existing contracts.
-
-## 8. Required self-check after a substantial change
-
-Before reporting completion, answer:
-
-1. Which invariants above are touched?
-2. Who owns every new or modified piece of mutable state?
-3. Can any deferred operation outlive the object it references?
-4. Does the change alter tick phase, time source, or lifecycle ordering?
-5. Does it bypass an existing authoritative service or transaction?
-6. Does it affect snapshot/persistence compatibility or extension state?
-7. Which tests/build checks were actually run, and what were their results?
-
-If a check was not performed, state that explicitly. Never claim that a test passed unless it was run and passed.

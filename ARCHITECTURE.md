@@ -185,17 +185,3 @@ The source contains distinct persistence and snapshot-related areas:
 - Controller/entity/extension snapshot hooks for their owned state.
 
 Do not assume a world event stream or in-memory timer queue is durable. Snapshot formats and section versions are compatibility contracts. When changing serialized state, inspect capture, restore, version handling, legacy migration, reference resolution, and failure/recovery behavior together.
-
-## 10. Practical change workflow for AI agents
-
-Before changing a feature:
-
-1. Read this document and `INVARIANTS.md`.
-2. Read the local README/integration guide for the target subsystem, if present.
-3. Trace the implementation and its callers; do not rely on names or comments alone.
-4. Identify state ownership, lifecycle, tick phase, and snapshot/persistence effects.
-5. Make the smallest coherent change within the existing boundary.
-6. Run the narrowest relevant tests/build checks available in the complete checkout.
-7. Report modified files, design choices, dependency changes, risks, and actual verification results.
-
-If source contradicts this document, trust the current implementation for describing present behavior, flag the discrepancy, and propose a documentation update. Do not silently change architecture to match stale documentation.
