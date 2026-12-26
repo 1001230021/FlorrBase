@@ -2,11 +2,9 @@
 #include "../Game/controllers/deathmatch/deathmatch_controller.h"
 #include "../Game/controllers/world_controller_factory.h"
 #include "../../Engine/logger.h"
-#include "../../Shared/game_config.h"
 #include "../Game/gamecontext.h"
 #include "../Game/player.h"
 #include "../Game/extensions/extension_services.h"
-#include <cmath>
 
 namespace
 {
@@ -33,7 +31,7 @@ class CRoomFinishQueue final : public IFinishQueue
 bool IWorldModule::ReloadModes(std::string& error, bool validate_only)
 {
     if (IsSimulationActive()) { error = "Cannot reload modes during simulation or transfers"; return false; }
-    const auto step = std::chrono::milliseconds(TimerStepMs());
+    const auto step = std::chrono::milliseconds(CModeCatalog::StepMs());
     if (validate_only)
     {
         auto candidate = m_catalog;
@@ -42,22 +40,17 @@ bool IWorldModule::ReloadModes(std::string& error, bool validate_only)
     return m_catalog.Load("data/modes", step, error);
 }
 
-int IWorldModule::TimerStepMs()
-{
-    const float dt = game_config::server_fixed_dt;
-    if (!std::isfinite(dt) || dt <= 0.f || dt > 86400.f) return 0;
-    const int ms = static_cast<int>(std::round(static_cast<double>(dt) * 1000.0));
-    return static_cast<float>(ms / 1000.0) == dt ? ms : 0;
-}
-
 fbs::mode::CGameMode::Definition IWorldModule::CompileTimer(const SModeProgress& saved, std::string& error)
 {
     using namespace fbs::mode;
-    if (saved.id != timed_deathmatch || saved.revision != (saved.score_limit ? 2u : 1u) ||
+    if ((saved.pack_format == 0
+            ? saved.id != timed_deathmatch || saved.revision != (saved.score_limit ? 2u : 1u)
+            : saved.pack_format != 1 || saved.id == timed_deathmatch || saved.id.size() > 128 ||
+              !saved.revision || saved.revision > 2147483647u) ||
         saved.score_limit < 0 || saved.score_limit > CDeathmatchController::max_score_limit ||
         saved.seconds <= 0 ||
         saved.seconds > CDeathmatchController::max_round_seconds || saved.step_ms <= 0 ||
-        saved.step_ms != TimerStepMs() || saved.completed < 0 ||
+        saved.step_ms != CModeCatalog::StepMs() || saved.completed < 0 ||
         static_cast<std::int64_t>(saved.completed) * saved.step_ms >= saved.seconds * 1000)
     {
         error = "Invalid timed deathmatch definition, fixed step or progress";

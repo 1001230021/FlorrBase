@@ -2,12 +2,22 @@
 #include "game_mode.h"
 #include <filesystem>
 
+class CSnapshotReader;
+class CSnapshotWriter;
+class CControllerParams;
+
 // Server-side adapter for the deathmatch rules supported by room sessions.
 // Published definitions are immutable. Running sessions retain their own references.
 class CModeCatalog
 {
   public:
     using Definition = fbs::mode::CGameMode::Definition;
+    static constexpr std::string_view manual_id = "fbt:timed_deathmatch";
+    static int StepMs();
+    static void CaptureSelection(const fbs::mode::CGameMode&, CSnapshotWriter&);
+    static bool ReadSelection(const CSnapshotReader&, std::uint32_t version, const CControllerParams&,
+                              Definition& result, std::string& error);
+    static bool Matches(const fbs::mode::CGameMode&, std::string_view controller, const CControllerParams&);
     bool Load(const std::filesystem::path& directory, std::chrono::milliseconds step, std::string& error);
     Definition Find(std::string_view id) const;
     const auto& Entries() const { return m_entries; }

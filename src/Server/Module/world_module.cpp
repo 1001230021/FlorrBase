@@ -145,7 +145,7 @@ IWorldModule::STopologySnapshot IWorldModule::CaptureTopology() const
             room.mode = SModeProgress{pack.id, pack.revision, it->second.arena.generation,
                 static_cast<int>(session.Phase().duration.count() / 1000),
                 static_cast<int>(session.Mode().Step().count()), static_cast<int>(session.CompletedSteps()),
-                static_cast<int>(session.Phase().score_limit), session.Scores()};
+                static_cast<int>(session.Phase().score_limit), session.Scores(), pack.id == timed_deathmatch ? 0 : static_cast<int>(pack.format)};
         }
         result.rooms.push_back(room);
     }
@@ -563,12 +563,18 @@ CGameWorld* IWorldModule::CreateRoomGameWorld(int room_code)
     if (config.game_controller_key == world_controller_keys::deathmatch)
     {
         const int seconds = config.game_controller_params.GetInt("round_seconds", 0);
-        if (seconds)
+        if (config.selected_mode)
+        {
+            if (!CModeCatalog::Matches(*config.selected_mode, config.game_controller_key, config.game_controller_params))
+            { LOG_ERROR("world", "Selected mode no longer matches room settings or simulation step"); return nullptr; }
+            definition = config.selected_mode;
+        }
+        else if (seconds)
         {
             std::string error;
             const int limit = config.game_controller_params.GetInt("score_limit", 0);
             definition = CompileTimer({std::string(timed_deathmatch), limit ? 2u : 1u, 0, seconds,
-                                       TimerStepMs(), 0, limit}, error);
+                                       CModeCatalog::StepMs(), 0, limit}, error);
             if (!definition) { LOG_ERROR("world", error); return nullptr; }
         }
     }

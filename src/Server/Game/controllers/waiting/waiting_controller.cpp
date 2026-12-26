@@ -271,11 +271,12 @@ void CWaitingController::CaptureSnapshot(CSnapshotWriter& writer) const
     writer.Field("config_revision", m_config.config_revision);
     writer.Field("start_requested", m_start_requested);
     m_config.game_controller_params.CaptureSnapshot(writer);
+    if (m_config.selected_mode) CModeCatalog::CaptureSelection(*m_config.selected_mode, writer);
 }
 
 bool CWaitingController::RestoreSnapshot(const CSnapshotReader& reader, std::uint32_t version, std::string& error)
 {
-    if (version > SnapshotVersion())
+    if (version > 2)
     {
         error = "Unsupported waiting controller snapshot version " + std::to_string(version);
         return false;
@@ -301,6 +302,8 @@ bool CWaitingController::RestoreSnapshot(const CSnapshotReader& reader, std::uin
     m_config.config_revision = reader.UInt32("config_revision");
     m_start_requested = reader.Bool("start_requested", false);
     m_config.game_controller_params.RestoreSnapshot(reader);
+    if (!CModeCatalog::ReadSelection(reader, version, m_config.game_controller_params,
+                                     m_config.selected_mode, error)) return false;
     NormalizeConfigMapSelection(m_config);
     m_access_policy.reset();
     if (m_config.minimum_player_count == 0)
@@ -469,6 +472,7 @@ bool CWaitingController::HandleSettingCommand(CGameWorld& world, CPlayer& player
         const auto result = ApplyConfigChanges(player, {
             {"controller.round_seconds", std::to_string(phase.duration.count() / 1000), false},
             {"controller.score_limit", std::to_string(phase.score_limit), false}});
+        if (result.ok) m_config.selected_mode = mode;
         if (!result.ok)
             SendSystemMessage(world, player, result.errors.empty() ? "setting rejected" : result.errors.front().message);
         else
@@ -751,6 +755,10 @@ SConfigApplyResult CWaitingController::ApplyConfigChanges(const CPlayer& player,
         return result;
     }
 
+    if (candidate.selected_mode && (candidate.game_controller_key != m_config.game_controller_key ||
+        std::any_of(changes.begin(), changes.end(), [](const auto& change) {
+            return change.path == "controller.round_seconds" || change.path == "controller.score_limit";
+        }))) candidate.selected_mode.reset();
     m_config = candidate;
     m_config.config_revision = m_config.config_revision == 0xffffffffu ? 1u : m_config.config_revision + 1;
     // 控制器参数已变化，访问策略需要按新参数重新推导。

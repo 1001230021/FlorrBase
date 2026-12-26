@@ -199,6 +199,11 @@ TEST(ScoredDeathmatchCreditsFatalDamageAndResumes)
         if (!progress || progress->scores.empty()) return;
         error.clear();
         CHECK(CHotReloadSnapshotService::Capture(fixture.server, path, error));
+        auto legacy = LoadJsonFile(path, error);
+        CHECK(legacy); if (!legacy) return;
+        auto* topology = json_object_get(json_object_get(legacy.get(), "sections"), "world_topology");
+        json_object_set_new(topology, "version", json_integer(4));
+        CHECK(WriteJsonAtomically(path, legacy.get(), error));
         for (const auto* field : {"limit", "missing", "duplicate", "finished"})
         {
             auto root = LoadJsonFile(path, error);

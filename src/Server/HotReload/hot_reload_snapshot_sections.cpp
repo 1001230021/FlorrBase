@@ -247,6 +247,7 @@ CJsonOwner CaptureWorldTopology(CServer& server, std::string& error)
             CSnapshotWriter saved(node.get());
             saved.Field("id", mode.id);
             saved.Field("revision", mode.revision);
+            if (mode.pack_format) saved.Field("pack_format", mode.pack_format);
             saved.UInt64("generation", mode.generation);
             saved.Field("seconds", mode.seconds);
             saved.Field("step_ms", mode.step_ms);
@@ -324,7 +325,13 @@ bool ReadWorldTopology(const json_t* data, IWorldModule::STopologySnapshot& resu
                 saved.String("id"), saved.UInt32("revision"), saved.UInt64("generation"),
                 saved.Int("seconds"), saved.Int("step_ms"), saved.Int("completed", -1)};
             auto& progress = *result.rooms.back().mode;
-            if (progress.revision == 2)
+            if (saved.Has("pack_format"))
+            {
+                if (!json_is_integer(saved.Node("pack_format")) || saved.Int("pack_format") != 1)
+                { error = "Invalid frozen mode format"; return false; }
+                progress.pack_format = 1;
+            }
+            if (progress.pack_format ? saved.Has("score_limit") : progress.revision == 2)
             {
                 const auto* scores = saved.Node("scores");
                 progress.score_limit = saved.Int("score_limit", 0);
@@ -383,7 +390,7 @@ bool ReadWorldTopology(const json_t* data, IWorldModule::STopologySnapshot& resu
 bool RestoreWorldTopology(CServer& server, const json_t* data, std::uint32_t version,
                           ESnapshotRestorePhase phase, std::string& error)
 {
-    if (version != 1 && version != 2 && version != 3 && version != 4) { error = "Unsupported world topology version"; return false; }
+    if (version != 1 && version != 2 && version != 3 && version != 4 && version != 5) { error = "Unsupported world topology version"; return false; }
     if (phase != ESnapshotRestorePhase::CreateObjects) return true;
     IWorldModule::STopologySnapshot topology;
     return server.GetWorldModule() && ReadWorldTopology(data, topology, error) &&
@@ -393,7 +400,14 @@ bool RestoreWorldTopology(CServer& server, const json_t* data, std::uint32_t ver
 bool MigrateWorldTopology(std::uint32_t version, json_t* data, std::string& error)
 {
     // v2 already carries mounts. Absence of mode means an unbound legacy room.
-    if ((version == 2 || version == 3) && json_is_object(data)) return true;
+    if (version >= 1 && version <= 4 && json_is_object(data))
+    {
+        const auto* rooms = json_object_get(data, "rooms");
+        for (size_t i = 0; i < json_array_size(rooms); ++i)
+            if (json_object_get(json_object_get(json_array_get(rooms, i), "mode"), "pack_format"))
+            { error = "Legacy topology cannot contain frozen modes"; return false; }
+        if (version >= 2) return true;
+    }
     if (version != 1 || !json_is_object(data))
     { error = "Unsupported legacy world topology"; return false; }
     return json_object_set_new(data, "mounts", json_array()) == 0;
@@ -403,7 +417,7 @@ void EnsureBuiltinSections()
 {
     static std::once_flag once;
     std::call_once(once, []() {
-        RegisterSnapshotSection({ "world_topology", 4, false, CaptureWorldTopology, RestoreWorldTopology, MigrateWorldTopology });
+        RegisterSnapshotSection({ "world_topology", 5, false, CaptureWorldTopology, RestoreWorldTopology, MigrateWorldTopology });
         RegisterSnapshotSection({ "rng", 1, true, CaptureRng, RestoreRng, {} });
         RegisterSnapshotSection(
             { "titan_forge_cooldowns", 2, false, CaptureTitanForgeCooldowns, RestoreTitanForgeCooldowns, MigrateTitanForgeCooldowns });

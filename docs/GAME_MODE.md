@@ -125,10 +125,10 @@ CompleteStep 返回 Decided 后，Decision() 固定记录世界句柄、结果�
 
 ### 续局与版本
 
-`world_topology` 分节升级到 v4。仅限时局写入 `rooms[].mode`，包含 id、revision、generation、seconds、step_ms、completed。控制器快照键仍是 `world_controller.deathmatch`，控制器版本不变。等待房的 controller_params 保存原始时长和目标。修订 2 必须包含 score_limit 和 scores 数组，每行是 character 和 points。重复角色、空键、非法分值、达到目标的未结束局均拒绝恢复。未消费的击杀阻止快照，请在下一完整模拟步后重试。
+`world_topology` 分节升级到 v5。仅限时局写入 `rooms[].mode`，包含 id、revision、generation、seconds、step_ms、completed。控制器快照键仍是 `world_controller.deathmatch`，控制器版本不变。等待房的 controller_params 保存原始时长和目标。修订 2 必须包含 score_limit 和 scores 数组，每行是 character 和 points。重复角色、空键、非法分值、达到目标的未结束局均拒绝恢复。未消费的击杀阻止快照，请在下一完整模拟步后重试。
 
 - 恢复前交叉核对活动世界、等待房、控制器键、配置、代际、模式修订、步长和已完成步数。单阶段时钟直接从进度恢复，不重放 Tick。已交给迁移队列的未完成结算由现有快照屏障阻止保存。
-- 无模式的 v1、v2 旧房间仍按旧规则恢复。v1 缺失 mounts 时补空数组，v2 保留挂载信息。v3 的计时局继续以修订 1 恢复。旧程序不认识 v4，回退程序时须使用旧快照。
+- 无模式的 v1、v2 旧房间仍按旧规则恢复。v1 缺失 mounts 时补空数组，v2 保留挂载信息。v3 的计时局继续以修订 1 恢复。v4 的手动计分规则继续可用。v5 的[选包记录](MODE_PACK.md#热重载与快照)绑定真实 ID 和修订。旧程序不认识 v5，回退程序时须使用旧快照。
 - [运行时测试](../tests/runtime/test_timed_deathmatch.cpp) 覆盖二次开局、拒绝越权结束、旧版不限时房间、损坏进度与新服务端续局。运行 FlorrBt_RuntimeTests 时传入筛选词 `Deathmatch`。改动共用会话核心后另跑 `GameMode` 与完整套件。
 
 ## 验收与回归

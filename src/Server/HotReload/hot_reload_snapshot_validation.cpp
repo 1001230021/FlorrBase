@@ -31,6 +31,7 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
         { error = "World topology and entity sections disagree"; return false; }
 
         std::unordered_map<std::uint32_t, const json_t*> controllers;
+        std::unordered_map<std::uint32_t, CModeCatalog::Definition> selections;
         std::unordered_set<std::uint32_t> seen_world_ids;
         for (size_t world_index = 0; world_index < json_array_size(worlds); ++world_index)
         {
@@ -48,6 +49,17 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
                 return false;
             }
             controllers.emplace(world_id, world_reader.Node("controller"));
+            CSnapshotReader control(world_reader.Node("controller"));
+            if (control.String("type") == world_controller_keys::waiting)
+            {
+                CSnapshotReader config(control.Node("data"));
+                CControllerParams params;
+                params.RestoreSnapshot(config);
+                CModeCatalog::Definition selected;
+                if (!CModeCatalog::ReadSelection(config, control.UInt32("version", 1), params, selected, error))
+                    return false;
+                if (selected) selections.emplace(world_id, std::move(selected));
+            }
             CGameWorld* world = server.FindWorldById(world_id);
             const auto blueprint = topology_maps.find(world_id);
             const std::string* expected_map = topology_section
@@ -129,6 +141,11 @@ bool ValidateSnapshotStructure(CServer& server, const json_t* sections, std::str
             params.RestoreSnapshot(config);
             const bool timed = config.String("game_controller_key") == world_controller_keys::deathmatch &&
                                params.GetInt("round_seconds", 0) > 0;
+            const auto selected = selections.find(room.waiting_world);
+            if ((selected != selections.end()) != (room.mode && room.mode->pack_format != 0) ||
+                (selected != selections.end() && (selected->second->Pack().id != room.mode->id ||
+                 selected->second->Pack().revision != room.mode->revision)))
+            { error = "Active mode identity does not match frozen selection"; return false; }
             if (!room.mode && !timed) continue;
             if (!room.mode || !timed || params.GetInt("round_seconds", 0) != room.mode->seconds ||
                 params.GetInt("score_limit", 0) != room.mode->score_limit ||

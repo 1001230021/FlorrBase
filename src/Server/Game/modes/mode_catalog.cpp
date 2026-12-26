@@ -1,7 +1,9 @@
 #include "mode_catalog.h"
 #include "../controllers/world_controller_factory.h"
 #include "../controllers/deathmatch/deathmatch_controller.h"
-#include <jansson.h>
+#include "../../HotReload/snapshot_archive.h"
+#include "../../../Shared/game_config.h"
+#include <cmath>
 #include <algorithm>
 #include <fstream>
 #include <initializer_list>
@@ -39,6 +41,8 @@ int Number(const json_t* obj, const char* key, int maximum)
     return static_cast<int>(json_integer_value(value));
 }
 
+SModePack Parse(json_t* root);
+
 SModePack Read(const fs::path& file)
 {
     std::ifstream input(file, std::ios::binary);
@@ -51,18 +55,23 @@ SModePack Read(const fs::path& file)
         json_loadb(bytes.data(), input.gcount(), JSON_REJECT_DUPLICATES, &error), json_decref);
     if (!root) throw std::invalid_argument(std::to_string(error.line) + ":" +
                                             std::to_string(error.column) + ": " + error.text);
-    Fields(root.get(), "pack", {"format", "id", "revision", "worlds", "phases"});
+    return Parse(root.get());
+}
+
+SModePack Parse(json_t* root)
+{
+    Fields(root, "pack", {"format", "id", "revision", "worlds", "phases"});
     SModePack pack;
-    pack.format = Number(root.get(), "format", 1);
-    pack.id = Text(root.get(), "id");
-    if (pack.id == "fbt:timed_deathmatch") throw std::invalid_argument("id: reserved for manual settings");
-    pack.revision = Number(root.get(), "revision", 2147483647);
-    auto* worlds = json_object_get(root.get(), "worlds");
+    pack.format = Number(root, "format", 1);
+    pack.id = Text(root, "id");
+    if (pack.id == CModeCatalog::manual_id) throw std::invalid_argument("id: reserved for manual settings");
+    pack.revision = Number(root, "revision", 2147483647);
+    auto* worlds = json_object_get(root, "worlds");
     Fields(worlds, "worlds", {"arena"});
     auto* arena = json_object_get(worlds, "arena");
     Fields(arena, "worlds.arena", {"controller"});
     pack.controller = Text(arena, "controller");
-    auto* phases = json_object_get(root.get(), "phases");
+    auto* phases = json_object_get(root, "phases");
     if (!json_is_array(phases) || json_array_size(phases) != 1)
         throw std::invalid_argument("phases: deathmatch requires one play phase");
     auto* play = json_array_get(phases, 0);
@@ -138,4 +147,58 @@ bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds ste
     catch (const std::filesystem::filesystem_error& e) { error = e.what(); }
     catch (const std::invalid_argument& e) { error = current.string() + ": " + e.what(); }
     return false;
+}
+
+int CModeCatalog::StepMs()
+{
+    const float dt = game_config::server_fixed_dt;
+    if (!std::isfinite(dt) || dt <= 0.f || dt > 86400.f) return 0;
+    const int ms = static_cast<int>(std::round(static_cast<double>(dt) * 1000.0));
+    return static_cast<float>(ms / 1000.0) == dt ? ms : 0;
+}
+
+bool CModeCatalog::Matches(const CGameMode& mode, std::string_view controller, const CControllerParams& params)
+{
+    const auto& phase = mode.Pack().phases.front();
+    return mode.Pack().controller == controller && mode.Step().count() == StepMs() &&
+           params.Get("round_seconds") == std::to_string(phase.duration.count() / 1000) &&
+           params.Get("score_limit") == std::to_string(phase.score_limit);
+}
+
+void CModeCatalog::CaptureSelection(const CGameMode& mode, CSnapshotWriter& writer)
+{
+    const auto& pack = mode.Pack();
+    const auto& phase = pack.phases.front();
+    CJsonOwner data(json_pack("{s:i,s:s,s:i,s:{s:{s:s}},s:[{s:s,s:i,s:{s:s}}]}",
+        "format", static_cast<int>(pack.format), "id", pack.id.c_str(), "revision", static_cast<int>(pack.revision),
+        "worlds", "arena", "controller", pack.controller.c_str(), "phases", "id", phase.id.c_str(),
+        "duration_ms", static_cast<int>(phase.duration.count()), "on_timeout", "action", "finish_round"));
+    if (!data) throw std::runtime_error("Cannot encode selected mode");
+    if (phase.score_limit && json_object_set_new(json_array_get(json_object_get(data.get(), "phases"), 0),
+        "victory", json_pack("{s:s,s:i}", "type", "score_race", "score_limit", static_cast<int>(phase.score_limit))))
+        throw std::runtime_error("Cannot encode selected score rule");
+    writer.Node("mode_pack", data.release());
+    writer.Field("mode_step_ms", static_cast<int>(mode.Step().count()));
+}
+
+bool CModeCatalog::ReadSelection(const CSnapshotReader& data, std::uint32_t version,
+                                 const CControllerParams& params, Definition& result, std::string& error)
+{
+    result.reset();
+    if (version == 1 && !data.Has("mode_pack") && !data.Has("mode_step_ms")) return true;
+    if (version != 2 || !json_is_object(data.Node("mode_pack")) || !json_is_integer(data.Node("mode_step_ms")) ||
+        data.Int("mode_step_ms") != StepMs())
+    { error = "Invalid waiting mode pack version, definition or step"; return false; }
+    try
+    {
+        const auto pack = Parse(const_cast<json_t*>(data.Node("mode_pack")));
+        constexpr std::string_view keys[]{world_controller_keys::deathmatch};
+        CGameMode::Catalog compiled;
+        if (!CGameMode::Compile({&pack, 1}, keys, std::chrono::milliseconds(StepMs()), compiled, error)) return false;
+        if (!Matches(*compiled.front(), data.String("game_controller_key"), params))
+        { error = "Selected mode and waiting parameters disagree"; return false; }
+        result = compiled.front();
+        return true;
+    }
+    catch (const std::invalid_argument& e) { error = std::string("Invalid waiting mode: ") + e.what(); return false; }
 }

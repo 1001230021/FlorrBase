@@ -147,6 +147,8 @@ TEST(ModePackDeathmatchUsesWaitingRoomPermissionsAndExistingTimer)
     CHECK(params.GetInt("score_limit", -1) == limit);
     const auto progress = rooms->CaptureTopology().rooms.at(0).mode;
     CHECK(progress && progress->score_limit == limit && progress->seconds == seconds);
+    CHECK(progress && progress->id == preset->Pack().id && progress->revision == preset->Pack().revision &&
+          progress->pack_format == 1);
     if (!progress || !game) return;
     const auto file = Session().directory / "mode-preset.json";
     CHECK(CHotReloadSnapshotService::Capture(fixture.server, file, error));
@@ -168,4 +170,88 @@ TEST(ModePackDeathmatchUsesWaitingRoomPermissionsAndExistingTimer)
     }
     CHECK(rooms->FindRoomWorld(7834) == rooms->FindWorldById(waiting_id));
     CHECK(!rooms->CaptureTopology().rooms.at(0).mode);
+}
+
+TEST(ModePackFrozenSnapshotSurvivesMissingCatalogAndRejectsConflicts)
+{
+    const auto path = Session().directory / "frozen-pack.json";
+    const auto bad = Session().directory / "bad-frozen-pack.json";
+    std::string error;
+    std::uint32_t waiting_id = 0;
+    {
+        CServerTestAccess fixture;
+        auto* rooms = fixture.server.GetWorldModule();
+        CHECK(rooms->Init());
+        auto* waiting = rooms->CreateRoomWorld("data/maps/test.tmj", world_controller_keys::deathmatch, 7835);
+        CHECK(waiting); if (!waiting) return;
+        waiting_id = waiting->GetId();
+        auto* host = fixture.Player(*waiting, 45);
+        auto* config = dynamic_cast<CWaitingController*>(waiting->GetController());
+        CHECK(config); if (!config) return;
+        const auto choose = [&] {
+            CHECK(config->HandlePlayerCommand(*waiting, *host, {"/setting", "mode_pack", "garden:timed_ffa"}));
+        };
+        choose();
+        const auto original = config->GetConfig().selected_mode;
+        CHECK(original && original == rooms->ModeCatalog().Find("garden:timed_ffa"));
+        if (!original) return;
+        CHECK(!config->ApplyConfigChanges(*host, {{"controller.round_seconds", "bad", false}}).ok);
+        CHECK(config->GetConfig().selected_mode == original);
+        CHECK(config->ApplyConfigChanges(*host, {{"controller.round_seconds",
+            config->GetConfig().game_controller_params.Get("round_seconds"), false}}).ok);
+        CHECK(!config->GetConfig().selected_mode);
+        choose();
+        config->RequestStart();
+        rooms->Tick(.05f);
+        rooms->Tick(.05f);
+        auto* game = rooms->FindRoomWorld(7835);
+        CHECK(game && game != waiting);
+        CHECK(CHotReloadSnapshotService::Capture(fixture.server, path, error));
+        for (std::string_view fault : {"revision", "id", "duration", "missing", "format", "step", "legacy"})
+        {
+            auto root = LoadJsonFile(path, error);
+            CHECK(root); if (!root) return;
+            auto* sections = json_object_get(root.get(), "sections");
+            auto* topology = json_object_get(sections, "world_topology");
+            auto* room = json_array_get(json_object_get(json_object_get(topology, "data"), "rooms"), 0);
+            auto* mode = json_object_get(room, "mode");
+            auto* worlds = json_object_get(json_object_get(sections, "worlds"), "data");
+            json_t* data = nullptr;
+            for (size_t i = 0; i < json_array_size(worlds); ++i)
+            {
+                auto* world = json_array_get(worlds, i);
+                if (json_integer_value(json_object_get(world, "world_id")) == waiting_id)
+                    data = json_object_get(json_object_get(world, "controller"), "data");
+            }
+            auto* pack = json_object_get(data, "mode_pack");
+            CHECK(pack && mode); if (!pack || !mode) return;
+            if (fault == "revision") json_object_set_new(mode, "revision", json_integer(original->Pack().revision + 1));
+            if (fault == "id") json_object_set_new(pack, "id", json_string("other:same_settings"));
+            if (fault == "duration") json_object_set_new(json_array_get(json_object_get(pack, "phases"), 0),
+                                                         "duration_ms", json_integer(1234));
+            if (fault == "missing") json_object_del(data, "mode_pack");
+            if (fault == "format") json_object_del(mode, "pack_format");
+            if (fault == "step") json_object_set_new(data, "mode_step_ms", json_integer(0));
+            if (fault == "legacy") json_object_set_new(topology, "version", json_integer(4));
+            CHECK(WriteJsonAtomically(bad, root.get(), error));
+            CHECK(!CHotReloadSnapshotService::Restore(fixture.server, bad, error));
+            CHECK(!error.empty() && rooms->FindRoomWorld(7835) == game);
+            if (rooms->FindRoomWorld(7835) != game) return;
+        }
+    }
+    CServerTestAccess fresh;
+    auto* rooms = fresh.server.GetWorldModule();
+    CHECK(rooms->ModeCatalog().Entries().empty());
+    const bool ok = CHotReloadSnapshotService::Restore(fresh.server, path, error);
+    if (!ok) std::printf("Frozen mode restore: %s\n", error.c_str());
+    CHECK(ok); if (!ok) return;
+    const auto progress = rooms->CaptureTopology().rooms.at(0).mode;
+    CHECK(progress && progress->id == "garden:timed_ffa" && progress->pack_format == 1 && progress->completed == 1);
+    auto* waiting = rooms->FindWorldById(waiting_id);
+    CHECK(waiting); if (!waiting) return;
+    auto* config = dynamic_cast<CWaitingController*>(waiting->GetController());
+    CHECK(config && config->GetConfig().selected_mode);
+    rooms->Tick(.05f);
+    const auto next = rooms->CaptureTopology().rooms.at(0).mode;
+    CHECK(next && next->completed == 2);
 }

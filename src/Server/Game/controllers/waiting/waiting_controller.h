@@ -1,5 +1,6 @@
 #pragma once
 #include "../../controller_params.h"
+#include "../../modes/game_mode.h"
 #include "../../room_config.h"
 #include "../../../../Shared/math_types.h"
 #include "../../gamecontroller.h"
@@ -35,6 +36,7 @@ struct SWaitingControllerConfig
     std::string owner_account;
     std::uint64_t owner_session_generation = 0;
     std::uint32_t config_revision = 0;
+    fbs::mode::CGameMode::Definition selected_mode{};
 };
 
 class CWaitingController : public IGameController, public IRoomConfigProvider
@@ -56,6 +58,7 @@ class CWaitingController : public IGameController, public IRoomConfigProvider
     bool HandlePlayerCommand(CGameWorld& world, CPlayer& player,
                              const std::vector<std::string>& args) override;
     std::string_view SnapshotKey() const override { return "world_controller.waiting"; }
+    std::uint32_t SnapshotVersion() const override { return m_config.selected_mode ? 2 : 1; }
     void CaptureSnapshot(CSnapshotWriter& writer) const override;
     bool RestoreSnapshot(const CSnapshotReader& reader, std::uint32_t version, std::string& error) override;
     bool ResolveReferences(CGameWorld& world, const IGameWorldResolver& worlds, std::string& error) override;

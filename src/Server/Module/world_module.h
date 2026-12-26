@@ -86,6 +86,7 @@ class IWorldModule : public IModule
         int completed = 0;
         int score_limit = 0;
         fbs::mode::TScores scores{};
+        int pack_format = 0;
     };
     struct SRoomBlueprint
     {
@@ -129,8 +130,7 @@ class IWorldModule : public IModule
                     fbs::mode::TScores scores = {})
             : arena(handle), session(std::move(mode), handle, completed, std::move(scores)) {}
     };
-    static int TimerStepMs();
-    static constexpr std::string_view timed_deathmatch = "fbt:timed_deathmatch";
+    static constexpr auto timed_deathmatch = CModeCatalog::manual_id;
     static fbs::mode::CGameMode::Definition CompileTimer(const SModeProgress&, std::string& error);
     void CompleteModeStep(CGameWorld& world);
     std::unordered_map<std::uint32_t, SActiveMode> m_modes;
