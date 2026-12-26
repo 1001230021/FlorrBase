@@ -191,7 +191,7 @@ jobs:
       - name: Run headless server regressions
         run: ctest --preset ci --output-junit results.xml
 
-      - name: Verify native orbit recording and first divergence
+      - name: Verify orbit regression and world demo seeking
         shell: pwsh
         run: |
           $runtime = "${{ matrix.executable }}".Replace("FlorrBt_Server", "FlorrBt_RuntimeTests")
@@ -199,6 +199,8 @@ jobs:
             $env:Path = "$PWD/build/ci/externals/libtmj/lib/Release;$PWD/build/ci/_deps/curl-build/lib/Release;$env:Path"
           }
           node tools/ci/check_orbit_demo.mjs $runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/ci/check_world_demo.mjs $runtime
 
       - name: Save CTest report
         if: always()

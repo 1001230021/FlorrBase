@@ -261,6 +261,7 @@ bool IWorldModule::RestoreTopology(const STopologySnapshot& snapshot, std::strin
         { error = "Failed to restore validated world identity"; return false; }
         restored.push_back(std::move(world));
     }
+    if (m_demo.Recording()) m_demo.Stop();
     m_worlds = std::move(restored);
     m_persistent_public_worlds.clear();
     for (const auto& blueprint : snapshot.worlds)
@@ -311,6 +312,9 @@ void IWorldModule::Tick(const SFrameTime& frame)
             auto* world = m_worlds[i].get();
             if (!world) continue;
             world->Tick(frame);
+            if (m_demo.Recording() && frame.simulation_dt > 0 && !world->IsRecovering() &&
+                !world->WasLastTickPassive() && m_demo.Matches(*world))
+                m_demo.Capture(*world, frame.simulation_dt);
             if (!m_modes.empty() && frame.simulation_dt > 0 && !world->IsRecovering() && !world->WasLastTickPassive())
                 CompleteModeStep(*world);
         }
@@ -700,6 +704,7 @@ bool IWorldModule::DestroyWorldById(std::uint32_t world_id)
             else ++it;
         }
         m_mounts.erase(world_id);
+        if (m_demo.Matches(*world)) m_demo.Stop();
         m_worlds.erase(m_worlds.begin() + static_cast<std::ptrdiff_t>(i));
         LOG_INFO("world", "Destroyed world id=" + std::to_string(world_id) + " (" + map_path + ")");
         // 等待世界沿用相同迁移清理路径；离开钩子后重新校验世界代数。

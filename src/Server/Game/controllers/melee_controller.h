@@ -21,7 +21,7 @@ class CMeleeController : public IController
     void PickRandomTargetPos(CMobBase* mob, const SMobStats& stats);
     void PickRandomTargetPosNear(CMobBase* mob, const florrbt::Vector2f& center, float half_range);
     bool IsRandomIdleDone(float dt);
-    bool ShouldSwitchRandomWanderTarget(float dt) const;
+    bool ShouldSwitchRandomWanderTarget(const CMobBase* mob, float dt) const;
     bool ReachedOrStalledRandomTarget(CMobBase* mob, float dt);
     void ResetWanderProgress();
     void SetTarget(CEntity* target);
@@ -333,7 +333,7 @@ class CHornetSkillActions : public CPickupController
     bool FireSkill2Missile(CMobBase* mob, const florrbt::Vector2f& origin);
     void FinishCurrentAction(CMobBase* mob);
     static ERarity PrevHornetRarity(ERarity rarity);
-    static ERarity PickSkill1SummonRarity(ERarity caster_rarity, int& et_limit, int& s_limit);
+    static ERarity PickSkill1SummonRarity(const CMobBase* mob, ERarity caster_rarity, int& et_limit, int& s_limit);
     static float HornetMissileRadius(CMobBase* mob, ERarity rarity);
     static float HornetMissileDamage(ERarity rarity);
     static float HornetMissileHealth(ERarity rarity);
@@ -383,7 +383,7 @@ class CBumbleBeeController : public IController
     bool RestoreSnapshot(const CSnapshotReader& reader, std::uint32_t version, std::string& error) override;
 
   private:
-    void PickTurnTimer();
+    void PickTurnTimer(CMobBase* mob);
     void SpawnPollen(CMobBase* mob) const;
     void SetHoneyTarget(CEntity* target);
     void ClearHoneyTarget();

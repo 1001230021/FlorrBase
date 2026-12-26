@@ -17,7 +17,7 @@ void CMeleeController::PickRandomTargetPosNear(CMobBase* mob, const florrbt::Vec
     m_random_idle = false;
     m_random_idle_timer = 0.f;
 
-    if (CheckChance(game_config::melee_random_idle_chance))
+    if (CheckChance(AiRng(mob), game_config::melee_random_idle_chance))
     {
         m_target_pos = mob->Pos();
         m_target_radius = 0.f;
@@ -34,7 +34,8 @@ void CMeleeController::PickRandomTargetPosNear(CMobBase* mob, const florrbt::Vec
     for (int attempt = 0; attempt < attempts; ++attempt)
     {
         florrbt::Vector2f candidate =
-            min_pos + florrbt::Vector2f(GetLimitedRng(0.f, half_range * 2.f), GetLimitedRng(0.f, half_range * 2.f));
+            min_pos + florrbt::Vector2f{GetLimitedRng(AiRng(mob), 0.f, half_range * 2.f),
+                                        GetLimitedRng(AiRng(mob), 0.f, half_range * 2.f)};
         if (world && world->SweptCircleBlockedByWall(mob->Pos(), candidate, collision_radius)) continue;
 
         m_target_pos = candidate;
@@ -56,7 +57,7 @@ bool CMeleeController::IsRandomIdleDone(float dt)
     return m_random_idle_timer >= game_config::melee_random_idle_time;
 }
 
-bool CMeleeController::ShouldSwitchRandomWanderTarget(float dt) const
+bool CMeleeController::ShouldSwitchRandomWanderTarget(const CMobBase* mob, float dt) const
 {
     if (!m_has_random_target_pos || m_random_idle || dt <= 0.f) return false;
 
@@ -67,7 +68,7 @@ bool CMeleeController::ShouldSwitchRandomWanderTarget(float dt) const
 
     const float retarget_chance = game_config::melee_retarget_chance_multiplier *
                                   std::max(0.f, m_change_target_count) * dt / (target_time * target_time);
-    return CheckChance(std::clamp(retarget_chance, 0.f, 1.f));
+    return CheckChance(AiRng(mob), std::clamp(retarget_chance, 0.f, 1.f));
 }
 
 void CMeleeController::ResetWanderProgress()
@@ -278,7 +279,7 @@ void CMeleeController::OnTick(CMobBase* mob, float dt)
         target = ResolveTarget(mob);
 
     const bool switch_random_target =
-        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(dt);
+        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(mob, dt);
     bool should_retarget = target_invalid || !m_has_random_target_pos || reached_random_target ||
                            switch_random_target;
     if (should_retarget)
@@ -433,7 +434,7 @@ void CNeutralMeleeController::OnTick(CMobBase* mob, float dt)
     bool reached_random_target = ReachedOrStalledRandomTarget(mob, dt);
     const bool switch_random_target =
         !reached_random_target &&
-        (m_change_target_count >= game_config::melee_target_time || ShouldSwitchRandomWanderTarget(dt));
+        (m_change_target_count >= game_config::melee_target_time || ShouldSwitchRandomWanderTarget(mob, dt));
 
     if (!m_has_random_target_pos || reached_random_target || switch_random_target)
     {

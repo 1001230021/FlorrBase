@@ -96,7 +96,7 @@ void CTermiteOvermindController::ApplyBanSkill(CMobBase* mob, float duration) co
         if (eligible_slots.empty()) continue;
 
         std::uniform_int_distribution<size_t> slot_dist(0, eligible_slots.size() - 1);
-        const int slot_index = eligible_slots[slot_dist(GetRng())];
+        const int slot_index = eligible_slots[slot_dist(AiRng(mob))];
         flower->AddState(std::make_unique<CBanSlotState>(flower, duration, slot_index, mob->GetRarity()));
     }
 }
@@ -152,7 +152,7 @@ void CRandomWanderController::OnTick(CMobBase* mob, float dt)
     bool reached_random_target = ReachedOrStalledRandomTarget(mob, dt);
     const bool switch_random_target =
         !reached_random_target &&
-        (m_change_target_count >= game_config::melee_target_time || ShouldSwitchRandomWanderTarget(dt));
+        (m_change_target_count >= game_config::melee_target_time || ShouldSwitchRandomWanderTarget(mob, dt));
 
     if (!m_has_random_target_pos || reached_random_target || switch_random_target)
     {

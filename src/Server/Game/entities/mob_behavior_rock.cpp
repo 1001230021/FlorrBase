@@ -69,11 +69,11 @@ bool CRockMob::TryAttack(CEntity*)
     if (m_attack_cooldown_timer > 0.f) return false;
 
     SRockRarityCounts counts = CountExistingRocks(GameWorld());
-    int spawn_count = RandomSpawnCount(profile);
+    int spawn_count = RandomSpawnCount(GameWorld()->SimulationRng().ai, profile);
     bool spawned = false;
     for (int i = 0; i < spawn_count; ++i)
     {
-        ERarity rarity = DowngradeToAllowedRarity(PickSpawnRarity(profile), counts);
+        ERarity rarity = DowngradeToAllowedRarity(PickSpawnRarity(GameWorld()->SimulationRng().ai, profile), counts);
         if (TrySpawnRock(rarity))
         {
             IncrementRockCount(counts, rarity);
@@ -95,8 +95,8 @@ bool CRockMob::TrySpawnRock(ERarity rarity)
 
     for (int attempt = 0; attempt < std::max(1, game_config::mob_rock_spawn_position_attempts); ++attempt)
     {
-        float angle = GetLimitedRng(-game_config::pi, game_config::pi);
-        float distance = GetLimitedRng(0.f, std::max(game_config::entity_collision_epsilon,
+        float angle = GetLimitedRng(world->SimulationRng().ai, -game_config::pi, game_config::pi);
+        float distance = GetLimitedRng(world->SimulationRng().ai, 0.f, std::max(game_config::entity_collision_epsilon,
                                                      Radius() * game_config::mob_rock_spawn_radius_multiplier));
         florrbt::Vector2f pos = Pos() + florrbt::Vector2f(std::cos(angle), std::sin(angle)) * distance;
 

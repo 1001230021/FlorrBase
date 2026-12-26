@@ -48,8 +48,8 @@ void CBumbleBeeController::OnTick(CMobBase* mob, float dt)
 
     if (!m_initialized)
     {
-        m_heading = mob->HasFacing() ? mob->FacingAngle() : GetLimitedRng(-game_config::pi, game_config::pi);
-        PickTurnTimer();
+        m_heading = mob->HasFacing() ? mob->FacingAngle() : GetLimitedRng(AiRng(mob), -game_config::pi, game_config::pi);
+        PickTurnTimer(mob);
         m_initialized = true;
     }
 
@@ -82,8 +82,8 @@ void CBumbleBeeController::OnTick(CMobBase* mob, float dt)
         if (m_turn_timer <= 0.f)
         {
             float max_angle = std::max(0.f, game_config::mob_bumblebee_turn_max_angle);
-            m_heading += GetLimitedRng(-max_angle, max_angle);
-            PickTurnTimer();
+            m_heading += GetLimitedRng(AiRng(mob), -max_angle, max_angle);
+            PickTurnTimer(mob);
         }
 
         m_wave_timer += dt;
@@ -180,9 +180,9 @@ void CFireflyController::TrySummonSkill(CMobBase* mob)
     constexpr int spawn_attempts = 8;
     for (int attempt = 0; attempt < spawn_attempts; ++attempt)
     {
-        const float angle = GetLimitedRng(0.f, 2.f * game_config::pi);
+        const float angle = GetLimitedRng(AiRng(mob), 0.f, 2.f * game_config::pi);
         const float dist = outer_range > separation + game_config::entity_collision_epsilon
-                               ? GetLimitedRng(separation, outer_range)
+                               ? GetLimitedRng(AiRng(mob), separation, outer_range)
                                : separation;
         const florrbt::Vector2f candidate =
             mob->Pos() + florrbt::Vector2f(std::cos(angle), std::sin(angle)) * dist;

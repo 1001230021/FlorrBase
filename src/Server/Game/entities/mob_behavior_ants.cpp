@@ -58,7 +58,7 @@ void CAntEggMob::OnTakeDamage(float dmg, CEntity* attacker, EDamageType dmg_type
 
     EMobType hatch_type = NaturalDeathHatchType();
     if (hatch_type == EMobType::None) return;
-    if (!CheckChance(game_config::mob_ant_egg_death_hatch_chance)) return;
+    if (!CheckChance(GameWorld() ? GameWorld()->SimulationRng().ai : GetRng(), game_config::mob_ant_egg_death_hatch_chance)) return;
     Hatch(hatch_type, false);
 }
 
@@ -397,7 +397,7 @@ ERarity CAntHoleMob::PickAntRarity() const
     const float low_two_weight = game_config::mob_ant_hole_rarity_low_two_weight;
     const float total_weight = low_two_weight + low_one_weight + same_weight;
 
-    float roll = GetLimitedRng(0.f, total_weight);
+    float roll = GetLimitedRng(GameWorld() ? GameWorld()->SimulationRng().ai : GetRng(), 0.f, total_weight);
     if (roll <= low_two_weight) return RarityFromNaturalMobLevel(level - 2);
     roll -= low_two_weight;
     if (roll <= low_one_weight) return RarityFromNaturalMobLevel(level - 1);
@@ -455,7 +455,7 @@ void CAntHoleMob::ReleaseSpawn(const SQueuedSpawn& queued)
 {
     if (queued.type == EMobType::None || !GameWorld()) return;
 
-    float angle = GetLimitedRng(-game_config::pi, game_config::pi);
+    float angle = GetLimitedRng(GameWorld()->SimulationRng().ai, -game_config::pi, game_config::pi);
     florrbt::Vector2f dir = { std::cos(angle), std::sin(angle) };
     florrbt::Vector2f spawn_pos = Pos() + dir * (Radius() + game_config::mob_ant_hole_spawn_offset);
     auto mob = CreateMob(queued.type, GameWorld(), spawn_pos, queued.rarity);

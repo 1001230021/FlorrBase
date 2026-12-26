@@ -276,7 +276,7 @@ void CSummonedMeleeController::OnTick(CMobBase* mob, float dt)
         target = ResolveTarget(mob);
 
     const bool switch_random_target =
-        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(dt);
+        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(mob, dt);
 
     if (target_invalid || !m_has_random_target_pos || reached_random_target ||
         switch_random_target)

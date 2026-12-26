@@ -65,7 +65,7 @@ int CountHallucinogenicParameters(std::uint8_t mask)
     return count;
 }
 
-int PickHallucinogenicParameter(std::uint8_t mask, bool claimed)
+int PickHallucinogenicParameter(std::mt19937& rng, std::uint8_t mask, bool claimed)
 {
     std::array<int, CHallucinogenicState::parameter_capacity> candidates{};
     int count = 0;
@@ -75,11 +75,11 @@ int PickHallucinogenicParameter(std::uint8_t mask, bool claimed)
         if (is_claimed == claimed) candidates[count++] = static_cast<int>(i);
     }
     if (count <= 0) return -1;
-    const int index = std::min(count - 1, static_cast<int>(GetLimitedRng(0.f, static_cast<float>(count))));
+    const int index = std::min(count - 1, static_cast<int>(GetLimitedRng(rng, 0.f, static_cast<float>(count))));
     return candidates[index];
 }
 
-std::uint8_t MutateHallucinogenicMask(std::uint8_t parent_mask)
+std::uint8_t MutateHallucinogenicMask(std::mt19937& rng, std::uint8_t parent_mask)
 {
     constexpr std::uint8_t valid_mask = (1u << CHallucinogenicState::parameter_capacity) - 1u;
     parent_mask &= valid_mask;
@@ -90,27 +90,27 @@ std::uint8_t MutateHallucinogenicMask(std::uint8_t parent_mask)
 
     if (parent_count <= 0)
     {
-        const int parameter = PickHallucinogenicParameter(parent_mask, false);
+        const int parameter = PickHallucinogenicParameter(rng, parent_mask, false);
         return parameter >= 0 ? static_cast<std::uint8_t>(1u << parameter) : 0;
     }
 
     const float add_probability = std::pow(1.f / 3.f, static_cast<float>(parent_count));
     const float remove_probability = static_cast<float>(parent_count - 1) / static_cast<float>(parent_count);
-    const float roll = GetLimitedRng(0.f, 1.f);
+    const float roll = GetLimitedRng(rng, 0.f, 1.f);
 
     if (roll < add_probability && parent_count < max_parameters)
     {
-        const int parameter = PickHallucinogenicParameter(parent_mask, false);
+        const int parameter = PickHallucinogenicParameter(rng, parent_mask, false);
         if (parameter >= 0) parent_mask |= static_cast<std::uint8_t>(1u << parameter);
     } else if (roll < add_probability + remove_probability && parent_count > 1)
     {
-        const int parameter = PickHallucinogenicParameter(parent_mask, true);
+        const int parameter = PickHallucinogenicParameter(rng, parent_mask, true);
         if (parameter >= 0) parent_mask &= static_cast<std::uint8_t>(~(1u << parameter));
     }
     return parent_mask;
 }
 
-CHallucinogenicState::parameter_array GenerateHallucinogenicParameters(std::uint8_t mask, float effect_depth)
+CHallucinogenicState::parameter_array GenerateHallucinogenicParameters(std::mt19937& rng, std::uint8_t mask, float effect_depth)
 {
     CHallucinogenicState::parameter_array parameters{};
     double length_sq = 0.0;
@@ -119,7 +119,7 @@ CHallucinogenicState::parameter_array GenerateHallucinogenicParameters(std::uint
     {
         if ((mask & (1u << i)) == 0) continue;
         if (first_parameter < 0) first_parameter = static_cast<int>(i);
-        parameters[i] = GetLimitedRng(-1.f, 1.f);
+        parameters[i] = GetLimitedRng(rng, -1.f, 1.f);
         length_sq += static_cast<double>(parameters[i]) * static_cast<double>(parameters[i]);
     }
 
@@ -340,14 +340,15 @@ void ApplyHallucinogenicExposure(CMobBase* mob, ERarity rarity, float evolution_
         return;
 
     const float overflow = top->ConsumeSplitProgress(threshold);
-    const std::uint8_t child_mask = MutateHallucinogenicMask(top->GetParameterMask());
+    auto& rng = mob->GameWorld() ? mob->GameWorld()->SimulationRng().combat : GetRng();
+    const std::uint8_t child_mask = MutateHallucinogenicMask(rng, top->GetParameterMask());
     const float child_depth =
         top->GetParameterCount() == 0
             ? std::max(0.f, game_config::hallucinogenic_base_effect_depth)
             : std::min(std::max(0.f, game_config::hallucinogenic_max_effect_depth),
                        top->GetEffectDepth() + std::max(0.f, game_config::hallucinogenic_effect_depth_growth));
     CHallucinogenicState::parameter_array parameters =
-        GenerateHallucinogenicParameters(child_mask, child_depth);
+        GenerateHallucinogenicParameters(rng, child_mask, child_depth);
     mob->AddState(std::make_unique<CHallucinogenicState>(mob, duration, rarity, child_mask, child_depth, overflow,
                                                          parameters));
 }

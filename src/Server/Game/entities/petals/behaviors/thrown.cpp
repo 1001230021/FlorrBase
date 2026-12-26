@@ -198,7 +198,8 @@ void CWaxBehavior::OnTick(CPetal* owner, ERarity, CFlower*, float dt)
 void CWaxBehavior::OnPetalSpawned(CPetal* owner, ERarity, CFlower* flower)
 {
     if (!owner) return;
-    owner->FacingAngle() = GetLimitedRng(-game_config::pi, game_config::pi);
+    auto* world = owner->GameWorld() ? owner->GameWorld() : (flower ? flower->GameWorld() : nullptr);
+    owner->FacingAngle() = GetLimitedRng(world ? world->SimulationRng().combat : GetRng(), -game_config::pi, game_config::pi);
     owner->HasFacing() = true;
     // 初始滑动采用槽位方向，之后再按主动推动和玩家交互规则运动。
     const auto target = GetGlobalOrbitPosition(owner, flower, GetOrbitDistance(owner, flower), true);

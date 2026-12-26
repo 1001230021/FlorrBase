@@ -104,7 +104,7 @@ float LimitMagicLightningBoostToSourceRarity(const CEntity& target, float value,
     return value * std::clamp(source_scale / target_scale, 0.f, 1.f);
 }
 
-florrbt::Vector2f RandomLightningPathPoint(const std::vector<florrbt::Vector2f>& points, float max_step)
+florrbt::Vector2f RandomLightningPathPoint(std::mt19937& rng, const std::vector<florrbt::Vector2f>& points, float max_step)
 {
     if (points.empty()) return {};
     max_step = std::max(game_config::entity_collision_epsilon, max_step);
@@ -126,19 +126,19 @@ florrbt::Vector2f RandomLightningPathPoint(const std::vector<florrbt::Vector2f>&
 
     if (LengthSq(heading) <= game_config::entity_collision_epsilon)
     {
-        const float angle = GetLimitedRng(-game_config::pi, game_config::pi);
+        const float angle = GetLimitedRng(rng, -game_config::pi, game_config::pi);
         heading = { std::cos(angle), std::sin(angle) };
     }
     else
         heading = NormalizeOrZero(heading);
 
-    const float turn = GetLimitedRng(-game_config::pi * 0.42f, game_config::pi * 0.42f);
+    const float turn = GetLimitedRng(rng, -game_config::pi * 0.42f, game_config::pi * 0.42f);
     heading = { heading.x * std::cos(turn) - heading.y * std::sin(turn),
                 heading.x * std::sin(turn) + heading.y * std::cos(turn) };
     const float observed_step = segment_count > 0 ? average_step / static_cast<float>(segment_count)
                                                    : max_step * 0.72f;
     const float base_step = std::clamp(observed_step, max_step * 0.38f, max_step * 0.92f);
-    const float step = base_step * GetLimitedRng(0.72f, 1.08f);
+    const float step = base_step * GetLimitedRng(rng, 0.72f, 1.08f);
     return points.back() + heading * std::min(step, max_step);
 }
 
@@ -198,8 +198,8 @@ void CGameWorld::ChainLightning(CEntity& origin, float damage, int bounces, CEnt
 
         if (!best)
         {
-            if (GetLimitedRng(0.f, 1.f) >= 0.5f) break;
-            current_pos = RandomLightningPathPoint(chain, one_tile * range_multiplier);
+            if (GetLimitedRng(SimulationRng().combat, 0.f, 1.f) >= 0.5f) break;
+            current_pos = RandomLightningPathPoint(SimulationRng().combat, chain, one_tile * range_multiplier);
             current_radius = 0.f;
             chain.push_back(current_pos);
             continue;
@@ -326,8 +326,8 @@ void CGameWorld::MagicChainLightning(CEntity& origin, float damage, int boost_bo
         }
         if (!target)
         {
-            if (GetLimitedRng(0.f, 1.f) >= 0.5f) break;
-            current_pos = RandomLightningPathPoint(chain, one_tile * range_multiplier);
+            if (GetLimitedRng(SimulationRng().combat, 0.f, 1.f) >= 0.5f) break;
+            current_pos = RandomLightningPathPoint(SimulationRng().combat, chain, one_tile * range_multiplier);
             current_radius = 0.f;
             chain.push_back(current_pos);
             if (boost_bounces > 0) --boost_bounces;

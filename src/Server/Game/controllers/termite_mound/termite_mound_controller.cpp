@@ -45,14 +45,14 @@ bool CTermiteMoundController::SpawnColony(CGameWorld& world)
         bool placed = false;
         for (int attempt = 0; attempt < 80; ++attempt)
         {
-            const florrbt::Vector2f pos{GetLimitedRng(width * .12f, width * .88f), GetLimitedRng(height * .12f, height * .88f)};
+            const florrbt::Vector2f pos{GetLimitedRng(world.SimulationRng().zone, width * .12f, width * .88f), GetLimitedRng(world.SimulationRng().zone, height * .12f, height * .88f)};
             if (DistanceSq(pos, center) < 180.f * 180.f || world.CircleBlockedByWall(pos, mob->WallCollisionRadius())) continue;
             mob->Pos() = mob->PrevPos() = pos; placed = true; break;
         }
         if (!placed) continue;
         if (auto* e = world.InsertEntity(std::move(mob))) m_colony.push_back(e->GetHandle());
     }
-    if (CheckChance(.075f))
+    if (CheckChance(world.SimulationRng().zone, .075f))
         if (auto digger = CreateMob(EMobType::Digger, &world, center, m_rarity, false, false)) world.InsertEntity(std::move(digger));
     return !m_colony.empty();
 }

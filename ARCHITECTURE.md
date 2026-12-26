@@ -3,10 +3,16 @@
 See [the build presets](CMakePresets.json), [test registration](tests/RuntimeTests.cmake),
 [tooling guide](tools/README.md) and [CI workflow](.github/workflows/build-server.yml) for executable checks.
 
-See [static content, RNG ownership and orbit replays](docs/REPLAY_AND_RANDOM.md),
+See [static content, RNG ownership, world demos and orbit replays](docs/REPLAY_AND_RANDOM.md),
 [mode adjudication](docs/GAME_MODE.md), [mode packs](docs/MODE_PACK.md),
 [combat motion](docs/COMBAT_MOTION.md) and [the simulation architecture comparison](docs/SIMULATION_COMPARISON.md)
 for the current gameplay boundaries and proposed improvements.
+
+## Simulation observability
+
+Each world owns separate respawn, transfer, zone, AI and combat engines. Restore the five streams after construction. See [snapshot compatibility and remaining global consumers](docs/REPLAY_AND_RANDOM.md). Keep economy and credential generation outside simulation RNG.
+
+The world module owns one optional [world recorder](src/Server/DevTools/world_demo.cpp). Capture only after a full world tick, before session adjudication and deferred transfers. The writer thread receives owned byte strings. Never retain entity pointers across frames or expose account records through the replay format. The recorder closes on world replacement, destruction or shutdown. The offline player reconstructs diagnostic state independently of the network and gameplay code.
 
 ## Repository boundaries
 

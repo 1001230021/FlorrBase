@@ -1,4 +1,5 @@
 #include "basic.h"
+#include "../../../gameworld.h"
 
 SFlowerStats CAirBehavior::GetStats(ERarity rarity) const
 {
@@ -53,10 +54,11 @@ SPetalStats CCorruptionBehavior::GetPetalStats(ERarity) const
     return stats;
 }
 
-void CCorruptionBehavior::OnPetalSpawned(CPetal* owner, ERarity, CFlower*)
+void CCorruptionBehavior::OnPetalSpawned(CPetal* owner, ERarity, CFlower* flower)
 {
     if (!owner) return;
-    owner->FacingAngle() = GetLimitedRng(-game_config::pi, game_config::pi);
+    auto* world = owner->GameWorld() ? owner->GameWorld() : (flower ? flower->GameWorld() : nullptr);
+    owner->FacingAngle() = GetLimitedRng(world ? world->SimulationRng().combat : GetRng(), -game_config::pi, game_config::pi);
     owner->HasFacing() = true;
 }
 

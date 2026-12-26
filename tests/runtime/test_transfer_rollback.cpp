@@ -325,6 +325,10 @@ TEST(WorldRngSnapshotRestoresEachStreamAndRejectsCorruptionBeforeMutation)
     other->SimulationRng() = SWorldRng(123);
     auto& a = world.SimulationRng();
     a.zone.discard(127);
+    a.ai.discard(17);
+    a.combat.discard(19);
+    CHECK(other->SimulationRng().ai == SWorldRng(123).ai);
+    CHECK(other->SimulationRng().combat == SWorldRng(123).combat);
     a.respawn.discard(2);
     CHECK(other->SimulationRng().zone == SWorldRng(123).zone);
     CHECK(a.zone != other->SimulationRng().zone);
@@ -342,7 +346,7 @@ TEST(WorldRngSnapshotRestoresEachStreamAndRejectsCorruptionBeforeMutation)
     a.transfer.discard(5);
     auto live = a.transfer;
     CJsonOwner valid(json_deep_copy(state));
-    for (const char* key : {"zone", "transfer", "respawn", "version"})
+    for (const char* key : {"zone", "transfer", "respawn", "ai", "combat", "version"})
     {
         json_object_set_new(state, key, json_string("malformed"));
         CHECK(WriteJsonAtomically(path, saved.get(), error));
@@ -359,10 +363,22 @@ TEST(WorldRngSnapshotRestoresEachStreamAndRejectsCorruptionBeforeMutation)
         const auto& rng = restored->SimulationRng();
         CHECK(rng.respawn == original.respawn);
         CHECK(rng.zone == original.zone);
+        CHECK(rng.ai == original.ai);
+        CHECK(rng.combat == original.combat);
         CHECK(rng.transfer == original.transfer);
     };
     check(first_id, expected);
     check(second_id, second);
+    for (size_t i = 0; i < json_array_size(worlds); ++i)
+    {
+        auto* legacy = json_object_get(json_array_get(worlds, i), "simulation_rng");
+        json_object_del(legacy, "ai");
+        json_object_del(legacy, "combat");
+        json_object_set_new(legacy, "version", json_integer(1));
+    }
+    CHECK(WriteJsonAtomically(path, saved.get(), error));
+    CHECK(CHotReloadSnapshotService::Restore(fixture.server, path, error));
+    CHECK(fixture.World().SimulationRng().zone == expected.zone);
     for (size_t i = 0; i < json_array_size(worlds); ++i)
         json_object_del(json_array_get(worlds, i), "simulation_rng");
     CHECK(WriteJsonAtomically(path, saved.get(), error));

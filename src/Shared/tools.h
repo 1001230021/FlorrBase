@@ -39,19 +39,19 @@ inline std::mt19937& GetRng()
     return rng;
 }
 
-inline float GetLimitedRng(float start, float end)
+inline float GetLimitedRng(std::mt19937& rng, float start, float end)
 {
-    std::uniform_real_distribution<float> dist(start, end);
-    // 玩法共用快照保存的随机流，避免热重载后 AI、移动和刷怪随机序列分叉。
-    return dist(GetRng());
+    return std::uniform_real_distribution<float>(start, end)(rng);
 }
 
-inline bool CheckChance(double chance)
+inline float GetLimitedRng(float start, float end) { return GetLimitedRng(GetRng(), start, end); }
+
+inline bool CheckChance(std::mt19937& rng, double chance)
 {
-    chance = std::clamp(chance, 0.0, 1.0);
-    std::uniform_real_distribution<double> dist(0.0, 1.0);
-    return dist(GetRng()) < chance;
+    return std::uniform_real_distribution<double>(0.0, 1.0)(rng) < std::clamp(chance, 0.0, 1.0);
 }
+
+inline bool CheckChance(double chance) { return CheckChance(GetRng(), chance); }
 
 inline bool CheckTeam(int t1, int t2)
 {

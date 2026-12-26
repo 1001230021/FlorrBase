@@ -23,20 +23,20 @@ void CCrabController::BeginStrafe(CMobBase* mob, const CEntity* target)
     const florrbt::Vector2f radial = NormalizeOrZero(mob->Pos() - target->Pos());
     m_orbit_angle = LengthSq(radial) > game_config::entity_collision_epsilon * game_config::entity_collision_epsilon
                         ? std::atan2(radial.y, radial.x)
-                        : (mob->HasFacing() ? mob->FacingAngle() : GetLimitedRng(-game_config::pi, game_config::pi));
-    m_orbit_direction = CheckChance(0.5f) ? -1.f : 1.f;
+                        : (mob->HasFacing() ? mob->FacingAngle() : GetLimitedRng(AiRng(mob), -game_config::pi, game_config::pi));
+    m_orbit_direction = CheckChance(AiRng(mob), 0.5f) ? -1.f : 1.f;
     m_orbit_distance = OrbitDistance(target);
     const float duration = std::max(game_config::server_fixed_dt, game_config::mob_crab_strafe_time);
     const float duration_variance = std::max(0.f, game_config::mob_crab_strafe_time_variance);
     m_strafe_duration = std::max(game_config::server_fixed_dt,
-                                 duration + GetLimitedRng(-duration_variance, duration_variance));
+                                 duration + GetLimitedRng(AiRng(mob), -duration_variance, duration_variance));
 
     const float speed_variance = std::clamp(game_config::mob_crab_orbit_speed_variance, 0.f, 0.95f);
     const float radius_variance = std::clamp(game_config::mob_crab_orbit_distance_variance, 0.f, 0.45f);
-    m_orbit_speed_scale = GetLimitedRng(1.f - speed_variance, 1.f + speed_variance);
-    m_orbit_radius_scale = GetLimitedRng(1.f - radius_variance, 1.f + radius_variance);
-    m_orbit_wobble_phase = GetLimitedRng(-game_config::pi, game_config::pi);
-    m_orbit_wobble_rate = GetLimitedRng(0.72f, 1.38f);
+    m_orbit_speed_scale = GetLimitedRng(AiRng(mob), 1.f - speed_variance, 1.f + speed_variance);
+    m_orbit_radius_scale = GetLimitedRng(AiRng(mob), 1.f - radius_variance, 1.f + radius_variance);
+    m_orbit_wobble_phase = GetLimitedRng(AiRng(mob), -game_config::pi, game_config::pi);
+    m_orbit_wobble_rate = GetLimitedRng(AiRng(mob), 0.72f, 1.38f);
     m_state = EState::Strafe;
     m_state_timer = 0.f;
     m_low_health_dash_used = false;
@@ -100,7 +100,7 @@ void CCrabController::OnTick(CMobBase* mob, float dt)
     if (!target)
     {
         const bool reached = ReachedOrStalledRandomTarget(mob, dt);
-        if (!m_has_random_target_pos || reached || ShouldSwitchRandomWanderTarget(dt))
+        if (!m_has_random_target_pos || reached || ShouldSwitchRandomWanderTarget(mob, dt))
         {
             m_change_target_count = 0.f;
             PickRandomTargetPos(mob, *stats);
@@ -230,7 +230,7 @@ void CHornetRangedController::OnTick(CMobBase* mob, float dt)
         target = ResolveTarget(mob);
 
     const bool switch_random_target =
-        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(dt);
+        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(mob, dt);
 
     bool should_retarget = target_invalid || !m_has_random_target_pos || reached_random_target ||
                            switch_random_target;
@@ -327,7 +327,7 @@ void CMechaFlowerRangedController::OnTick(CMobBase* mob, float dt)
         target = ResolveTarget(mob);
 
     const bool switch_random_target =
-        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(dt);
+        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(mob, dt);
 
     bool should_retarget = target_invalid || !m_has_random_target_pos || reached_random_target ||
                            switch_random_target;
@@ -380,7 +380,7 @@ void CMechaFlowerRangedController::OnTick(CMobBase* mob, float dt)
             return;
         }
         m_orbiting = true;
-        if (m_orbit_direction == 0.f) m_orbit_direction = CheckChance(0.5) ? 1.f : -1.f;
+        if (m_orbit_direction == 0.f) m_orbit_direction = CheckChance(AiRng(mob), 0.5) ? 1.f : -1.f;
     } else
     {
         const float exit_distance = stop_distance + std::max(0.f, mob->Radius()) *

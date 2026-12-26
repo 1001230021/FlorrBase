@@ -216,7 +216,7 @@ CPollenProjectile::CPollenProjectile(CGameWorld* world, florrbt::Vector2f pos, f
     Mass() = std::max(0.f, mass);
     m_vel = { 0.f, 0.f };
     HasFacing() = true;
-    FacingAngle() = GetLimitedRng(-game_config::pi, game_config::pi);
+    FacingAngle() = GetLimitedRng(GameWorld() ? GameWorld()->SimulationRng().combat : GetRng(), -game_config::pi, game_config::pi);
 
     if (Health() <= 0.f)
         MarkForDestroy(EEntityRemovalReason::Defeated);

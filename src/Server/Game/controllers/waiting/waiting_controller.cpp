@@ -30,8 +30,8 @@ florrbt::Vector2f PickWaitingSpawnPosition(CGameWorld& world)
         if (!checkpoint.is_respawn_area) continue;
         if (checkpoint.w <= 0.f || checkpoint.h <= 0.f) continue;
         return {
-            checkpoint.x + GetLimitedRng(0.f, checkpoint.w),
-            checkpoint.y + GetLimitedRng(0.f, checkpoint.h),
+            checkpoint.x + GetLimitedRng(world.SimulationRng().respawn, 0.f, checkpoint.w),
+            checkpoint.y + GetLimitedRng(world.SimulationRng().respawn, 0.f, checkpoint.h),
         };
     }
 

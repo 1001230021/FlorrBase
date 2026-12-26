@@ -23,6 +23,12 @@
 
 namespace melee_controller_detail
 {
+inline std::mt19937& AiRng(const CMobBase* mob)
+{
+    // Detached prototypes have no world stream yet.
+    return mob && mob->GameWorld() ? mob->GameWorld()->SimulationRng().ai : GetRng();
+}
+
 struct melee_target_candidate
 {
     float dist_sq = std::numeric_limits<float>::max();

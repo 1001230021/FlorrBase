@@ -411,3 +411,7 @@ GEMINI.md
 .agents/
 .cursorrules
 .github/copilot-instructions.md
+
+# Local server recordings
+demos/
+*.fbtdemo

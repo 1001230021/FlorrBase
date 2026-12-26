@@ -295,8 +295,9 @@ std::optional<Vec> FindEmergencePosition(CGameWorld& world, Vec center, float ra
     // 在圆内均匀抽样，失败时延迟重试，不能悄悄召唤在主人脚下。
     for (int attempt = 0; attempt < 48; ++attempt)
     {
-        const Vec candidate = center + Direction(GetLimitedRng(-pi, pi)) *
-            (range * std::sqrt(GetLimitedRng(0.f, 1.f)));
+        auto& rng = world.SimulationRng().ai;
+        const float angle = GetLimitedRng(rng, -pi, pi);
+        const Vec candidate = center + Direction(angle) * (range * std::sqrt(GetLimitedRng(rng, 0.f, 1.f)));
         if (plane == EWorldPlane::Pallid || !world.CircleBlockedByWall(candidate, radius)) return candidate;
     }
     return std::nullopt;
@@ -675,7 +676,7 @@ void CExpansionMob::OnTakeDamage(float damage, CEntity* attacker, EDamageType ty
     if (t == EMobType::PharaohBeetle && HasState<CUndeadState>()) m_death_triggered = true;
     if (m_burrowed || t == EMobType::TermiteMound || t == EMobType::FireAntBurrow) return;
     if (t == EMobType::Digger && attacker && CheckTeam(Team(), attacker->Team())) return;
-    if (t == EMobType::Fly && BaseDamageType(type) == EDamageType::Normal && CheckChance(.9f)) return;
+    if (t == EMobType::Fly && BaseDamageType(type) == EDamageType::Normal && CheckChance(GameWorld() ? GameWorld()->SimulationRng().combat : GetRng(), .9f)) return;
     if (t == EMobType::NazarBeetle)
     {
         const float duration = NazarBeetleGuardSeconds(GetRarity());
@@ -757,7 +758,7 @@ void CExpansionMob::FireVolley(Vec direction, bool radial)
         {
             auto* shot = dynamic_cast<CExpansionMissile*>(GameWorld()->ResolveEntity(m_mounted_missiles[slot]));
             constexpr float hel_spread=2.5f*pi/180.f;
-            const float launch_angle=t==EMobType::HelWasp?FacingAngle()+GetLimitedRng(-hel_spread,hel_spread):angle;
+            const float launch_angle=t==EMobType::HelWasp?FacingAngle()+GetLimitedRng(GameWorld() ? GameWorld()->SimulationRng().combat : GetRng(), -hel_spread,hel_spread):angle;
             if (Alive(shot)) { shot->RefreshAttachedTransform();
                 if(shot->Launch(Direction(launch_angle),speed,lifetime)) {
                     fired=true;m_mounted_missiles[slot]={};
@@ -905,7 +906,7 @@ CMobBase* CExpansionMob::SpawnChild(EMobType type, ERarity rarity, bool rewards,
     }
     for (int i = 0; !placed && i < 12; ++i)
     {
-        const Vec pos = Pos() + Direction(GetLimitedRng(-pi, pi)) * (Radius() + child->Radius()) * 1.05f;
+        const Vec pos = Pos() + Direction(GetLimitedRng(GameWorld() ? GameWorld()->SimulationRng().ai : GetRng(), -pi, pi)) * (Radius() + child->Radius()) * 1.05f;
         if (Plane() != EWorldPlane::Pallid && GameWorld()->CircleBlockedByWall(pos, child->WallCollisionRadius())) continue;
         child->Pos() = child->PrevPos() = pos; placed = true; break;
     }
@@ -971,7 +972,7 @@ void CExpansionMob::TickSummons(float dt)
         if (!m_burrow_activated && CombatTarget())
         {
             m_burrow_activated = true;
-            if (CheckChance(.075f)) SpawnChild(EMobType::Digger, GetRarity(), true);
+            if (CheckChance(GameWorld() ? GameWorld()->SimulationRng().ai : GetRng(), .075f)) SpawnChild(EMobType::Digger, GetRarity(), true);
         }
         if (m_burrow_activated && m_spawn_remaining > 0 && m_spawn_timer <= 0.f)
         {
@@ -1247,8 +1248,8 @@ void CExpansionMob::OnBeforeRemoved(EEntityRemovalReason reason)
     if (reason == EEntityRemovalReason::Defeated && !m_death_triggered)
     {
         m_death_triggered = true;
-        if (GetMobType() == EMobType::Tomb && CheckChance(.1f)) SpawnChild(EMobType::BandageBeetle, GetRarity(), true);
-        if (GetMobType() == EMobType::Garbage && CheckChance(.1f)) SpawnChild(EMobType::Fly, GetRarity(), true);
+        if (GetMobType() == EMobType::Tomb && CheckChance(GameWorld() ? GameWorld()->SimulationRng().ai : GetRng(), .1f)) SpawnChild(EMobType::BandageBeetle, GetRarity(), true);
+        if (GetMobType() == EMobType::Garbage && CheckChance(GameWorld() ? GameWorld()->SimulationRng().ai : GetRng(), .1f)) SpawnChild(EMobType::Fly, GetRarity(), true);
     }
     m_hornet_actions.Cancel(this); Base::OnBeforeRemoved(reason);
 }

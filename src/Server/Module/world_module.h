@@ -1,6 +1,7 @@
 #pragma once
 #include "../Game/gameworld.h"
 #include "module.h"
+#include "../DevTools/world_demo.h"
 #include "../Game/modes/mode_catalog.h"
 #include <optional>
 #include <cstdint>
@@ -29,6 +30,7 @@ class IWorldModule : public IModule
     };
 
     IWorldModule();
+    CWorldDemo& Demo() { return m_demo; }
     bool Init() override;
     const CModeCatalog& ModeCatalog() const { return m_catalog; }
     bool ReloadModes(std::string& error, bool validate_only = false);
@@ -141,6 +143,7 @@ class IWorldModule : public IModule
     std::size_t AffiliatedPlayerCount(const CGameWorld&) const;
 
     std::vector<std::unique_ptr<CGameWorld>> m_worlds;
+    CWorldDemo m_demo;
     std::vector<SWorldRef> m_persistent_public_worlds;
     bool m_simulating_worlds = false;
     std::vector<SDeferredWorldTransfer> m_deferred_transfers;

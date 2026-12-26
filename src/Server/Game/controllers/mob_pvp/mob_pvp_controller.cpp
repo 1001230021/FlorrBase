@@ -38,12 +38,12 @@ florrbt::Vector2f ClampToMap(const CGameWorld& world, florrbt::Vector2f pos)
             std::clamp(pos.y, kMobSpawnClearance, std::max(kMobSpawnClearance, size.y - kMobSpawnClearance))};
 }
 
-florrbt::Vector2f RandomMapPosition(const CGameWorld& world)
+florrbt::Vector2f RandomMapPosition(CGameWorld& world)
 {
     const florrbt::Vector2f size = MapSize(world);
     std::uniform_real_distribution<float> x(0.f, std::max(1.f, size.x));
     std::uniform_real_distribution<float> y(0.f, std::max(1.f, size.y));
-    return {x(GetRng()), y(GetRng())};
+    return {x(world.SimulationRng().zone), y(world.SimulationRng().zone)};
 }
 
 // 显式坐标落在墙里时沿固定方向寻找最近的可站立点，避免生物生成即卡住。
@@ -131,7 +131,7 @@ void CMobPvpController::SpawnInitialMobs(CGameWorld& world)
     int attempts = 0;
     while (spawned < m_max_mobs && attempts++ < m_max_mobs * 8)
     {
-        const EMobType type = pool[pick(GetRng())];
+        const EMobType type = pool[pick(world.SimulationRng().zone)];
         if (SpawnMob(world, type, ERarity::Common, 0, FreePositionNear(world, RandomMapPosition(world))))
             ++spawned;
     }

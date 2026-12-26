@@ -605,22 +605,22 @@ class CRockMob : public CAttackableBasicMob
         }
     }
 
-    static int RandomSpawnCount(const SRockAttackProfile& profile)
+    static int RandomSpawnCount(std::mt19937& rng, const SRockAttackProfile& profile)
     {
         int min_spawns = std::min(profile.min_spawns, profile.max_spawns);
         int max_spawns = std::max(profile.min_spawns, profile.max_spawns);
         int range = max_spawns - min_spawns + 1;
-        return min_spawns + std::clamp(static_cast<int>(GetLimitedRng(0.f, static_cast<float>(range))), 0, range - 1);
+        return min_spawns + std::clamp(static_cast<int>(GetLimitedRng(rng, 0.f, static_cast<float>(range))), 0, range - 1);
     }
 
-    static ERarity PickSpawnRarity(const SRockAttackProfile& profile)
+    static ERarity PickSpawnRarity(std::mt19937& rng, const SRockAttackProfile& profile)
     {
         float total_weight = 0.f;
         for (int i = 0; i < profile.weight_count; ++i)
             total_weight += std::max(0.f, profile.weights[i].weight);
         if (total_weight <= 0.f) return ERarity::Mythic;
 
-        float roll = GetLimitedRng(0.f, total_weight);
+        float roll = GetLimitedRng(rng, 0.f, total_weight);
         for (int i = 0; i < profile.weight_count; ++i)
         {
             roll -= std::max(0.f, profile.weights[i].weight);

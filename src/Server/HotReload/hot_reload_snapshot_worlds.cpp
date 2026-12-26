@@ -113,8 +113,11 @@ bool ReadWorldRng(const CSnapshotReader& reader, SWorldRng* output, std::string&
 {
     if (!reader.Has("simulation_rng")) return true; // legacy world, no saved streams
     const auto* data = reader.Node("simulation_rng");
-    SWorldRng candidate(0);
-    if (json_object_size(data) != 4 || json_integer_value(json_object_get(data, "version")) != 1 ||
+    SWorldRng candidate = output ? *output : SWorldRng(0);
+    const auto version = json_integer_value(json_object_get(data, "version"));
+    if ((version != 1 && version != 2) || json_object_size(data) != (version == 1 ? 4u : 6u) ||
+        (version == 2 && (!DecodeStream(json_object_get(data, "ai"), candidate.ai) ||
+                          !DecodeStream(json_object_get(data, "combat"), candidate.combat))) ||
         !DecodeStream(json_object_get(data, "respawn"), candidate.respawn) ||
         !DecodeStream(json_object_get(data, "transfer"), candidate.transfer) ||
         !DecodeStream(json_object_get(data, "zone"), candidate.zone))
@@ -139,7 +142,9 @@ CJsonOwner CaptureWorlds(CServer& server, std::string& error)
         const auto& streams = world->SimulationRng();
         auto state = MakeJsonObject();
         CSnapshotWriter rng(state.get());
-        rng.Field("version", 1);
+        rng.Field("version", 2);
+        rng.Field("ai", EncodeStream(streams.ai));
+        rng.Field("combat", EncodeStream(streams.combat));
         rng.Field("respawn", EncodeStream(streams.respawn));
         rng.Field("transfer", EncodeStream(streams.transfer));
         rng.Field("zone", EncodeStream(streams.zone));

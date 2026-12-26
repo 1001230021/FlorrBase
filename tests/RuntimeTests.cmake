@@ -43,6 +43,7 @@ florrbt_test_executable(FlorrBt_RuntimeTests
     tests/runtime/test_sandbox_and_loadout.cpp
     tests/runtime/test_tick_and_contact.cpp
     tests/runtime/test_combat_and_shortcuts.cpp
+    tests/runtime/test_world_demo.cpp
     tests/runtime/test_world_and_terrain.cpp
     tests/runtime/test_restore_and_controllers.cpp
     tests/runtime/test_world_transfer.cpp

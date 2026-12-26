@@ -995,6 +995,31 @@ REGISTER_CONSOLE_COMMAND_USAGE(world_controller, "world_controller <world_id> <c
                             " -> " + std::string(controller_key));
 })
 
+REGISTER_CONSOLE_COMMAND_USAGE(demo, "demo start <world_id> | mark | status | stop", {}, {
+    auto* server = CServer::GetInstance();
+    auto* worlds = server ? server->GetWorldModule() : nullptr;
+    if (!worlds) { LOG_WARN("demo", "World module unavailable"); return; }
+    auto& demo = worlds->Demo();
+    if (args.size() == 2 && args[0] == "start")
+    {
+        const auto id = ParseWorldId(args[1]);
+        auto* world = id ? server->FindWorldById(*id) : nullptr;
+        if (!world) { LOG_WARN("demo", "World not found"); return; }
+        if (!demo.Start(*world, "demos")) { LOG_WARN("demo", demo.Status()); return; }
+    }
+    else if (args.size() == 1 && args[0] == "mark")
+    {
+        if (!demo.Mark()) { LOG_WARN("demo", "Marker rejected"); return; }
+    }
+    else if (args.size() == 1 && args[0] == "stop")
+    {
+        if (!demo.Stop()) { LOG_WARN("demo", demo.Status()); return; }
+    }
+    else if (args.size() != 1 || args[0] != "status")
+    { LOG_INFO("demo", "Usage: demo start <world_id> | mark | status | stop"); return; }
+    LOG_INFO("demo", demo.Status());
+})
+
 REGISTER_CONSOLE_COMMAND_USAGE(modes, "modes [list|active|check|reload]", {}, {
     auto* server = CServer::GetInstance();
     auto* worlds = server ? server->GetWorldModule() : nullptr;

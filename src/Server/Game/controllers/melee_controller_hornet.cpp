@@ -109,7 +109,7 @@ void CHornetSkillActions::TickActions(CMobBase* mob, float dt)
             if (LengthSq(forward) <= game_config::entity_collision_epsilon * game_config::entity_collision_epsilon)
                 forward = { 1.f, 0.f };
             florrbt::Vector2f left = { -forward.y, forward.x };
-            float side = CheckChance(0.5) ? -1.f : 1.f;
+            float side = CheckChance(AiRng(mob), 0.5) ? -1.f : 1.f;
             m_skill2_orbit_radius = ComputeHornetSkill2OrbitRadius(*mob);
             m_skill2_orbit_center = mob->Pos() + left * (side * m_skill2_orbit_radius);
             m_skill2_orbit_angle =
@@ -238,7 +238,7 @@ void CSpecialHornetController::OnActions(CMobBase* mob, float)
         }
     }
 
-    if (!phase_skill_attempted && CheckChance(game_config::mob_hornet_skill3_cast_chance) && skill_caster->TryCastSkill(3, target))
+    if (!phase_skill_attempted && CheckChance(AiRng(mob), game_config::mob_hornet_skill3_cast_chance) && skill_caster->TryCastSkill(3, target))
     {
         ++m_cycle_attack_count;
         return;
@@ -302,7 +302,7 @@ void CSpecialHornetController::TickMovementAndTarget(CMobBase* mob, float dt)
         target = ResolveTarget(mob);
 
     const bool switch_random_target =
-        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(dt);
+        !target && !reached_random_target && ShouldSwitchRandomWanderTarget(mob, dt);
 
     bool should_retarget = target_invalid || !m_has_random_target_pos || reached_random_target ||
                            switch_random_target;
@@ -381,11 +381,11 @@ void CHornetSkillActions::PerformSkill1(CMobBase* mob)
 
     for (int i = 0; i < summon_count; ++i)
     {
-        ERarity rarity = PickSkill1SummonRarity(mob->GetRarity(), et_limit, s_limit);
+        ERarity rarity = PickSkill1SummonRarity(mob, mob->GetRarity(), et_limit, s_limit);
         for (int attempt = 0; attempt < std::max(1, game_config::mob_hornet_skill1_spawn_position_attempts); ++attempt)
         {
-            float angle = GetLimitedRng(-game_config::pi, game_config::pi);
-            float distance = GetLimitedRng(
+            float angle = GetLimitedRng(AiRng(mob), -game_config::pi, game_config::pi);
+            float distance = GetLimitedRng(AiRng(mob),
                 mob->Radius() * game_config::mob_hornet_skill1_spawn_distance_min_radius_multiplier,
                 std::max(mob->Radius() * game_config::mob_hornet_skill1_spawn_distance_safe_radius_multiplier,
                          mob->Radius() * game_config::mob_hornet_skill1_spawn_distance_max_radius_multiplier));
@@ -604,16 +604,16 @@ ERarity CHornetSkillActions::PrevHornetRarity(ERarity rarity)
     return ERarity::Common;
 }
 
-ERarity CHornetSkillActions::PickSkill1SummonRarity(ERarity caster_rarity, int& et_limit, int& s_limit)
+ERarity CHornetSkillActions::PickSkill1SummonRarity(const CMobBase* mob, ERarity caster_rarity, int& et_limit, int& s_limit)
 {
     ERarity rarity = ERarity::Ultra;
     if (caster_rarity == ERarity::Primordial)
     {
-        if (CheckChance(game_config::mob_hornet_skill1_eternal_chance)) rarity = ERarity::Eternal;
-        else if (CheckChance(game_config::mob_hornet_skill1_super_chance_after_eternal)) rarity = ERarity::Super;
+        if (CheckChance(AiRng(mob), game_config::mob_hornet_skill1_eternal_chance)) rarity = ERarity::Eternal;
+        else if (CheckChance(AiRng(mob), game_config::mob_hornet_skill1_super_chance_after_eternal)) rarity = ERarity::Super;
     } else if (caster_rarity == ERarity::Eternal || caster_rarity == ERarity::Unique)
     {
-        if (CheckChance(game_config::mob_hornet_skill1_super_chance)) rarity = ERarity::Super;
+        if (CheckChance(AiRng(mob), game_config::mob_hornet_skill1_super_chance)) rarity = ERarity::Super;
     }
 
     if (rarity == ERarity::Eternal && et_limit <= 0) rarity = ERarity::Super;
@@ -643,9 +643,9 @@ float CHornetSkillActions::HornetMissileHealth(ERarity rarity)
            game_config::GetMobHealthScaleForLevel(GetLevel(rarity));
 }
 
-void CBumbleBeeController::PickTurnTimer()
+void CBumbleBeeController::PickTurnTimer(CMobBase* mob)
 {
     float min_time = std::max(0.f, game_config::mob_bumblebee_turn_interval_min);
     float max_time = std::max(min_time, game_config::mob_bumblebee_turn_interval_max);
-    m_turn_timer = GetLimitedRng(min_time, max_time);
+    m_turn_timer = GetLimitedRng(AiRng(mob), min_time, max_time);
 }

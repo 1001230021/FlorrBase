@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FBT · World Replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;background:#10221f;color:#eaf9ed;font:14px system-ui;display:flex;flex-direction:column}
+header,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer{padding:14px 4vw}header{border-bottom:1px solid #315249}
+b{color:#c0f590;letter-spacing:.14em}#title{flex:1}button,label,select{font:inherit;background:#24443b;border:1px solid #3a5c50;color:inherit;padding:7px 12px;border-radius:8px;cursor:pointer}button:hover,label:hover{background:#385947}#play{color:#162d24;background:#b6ed91;min-width:72px}
+main{position:relative;min-height:0;flex:1}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}aside,#hint{position:absolute;pointer-events:none;left:4vw;background:#112823ed;border-radius:9px;padding:9px 14px}aside{top:16px;font:13px/1.8 monospace;white-space:pre-line}#hint{bottom:12px;font-size:12px;color:#c7decc}
+#time{font:14px monospace;flex:1}#range{accent-color:#b6ed91;width:100%;margin:0}#marks button{color:#ffdb88}#marks{display:flex;gap:5px;max-width:45vw;overflow:auto}footer{padding-bottom:20px}
+</style>
+<header><b>FBT / REPLAY</b><span id="title">世界录像</span><label>打开 .fbtdemo<input hidden id="file" type="file" accept=".fbtdemo"></label><button id="reset">回到现场</button><button id="all">全图</button></header>
+<main><canvas></canvas><aside id="info">选择本地录像开始回放</aside><div id="hint">拖动平移 · 滚轮缩放 · 点击跟随 · 空格播放 · ← → 逐帧</div></main>
+<footer><input type="range" id="range" min="0" max="0" value="0"><button id="play">播放</button><button id="prev">−1</button><button id="next">+1</button><select id="speed"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option></select><span id="time"></span><nav id="marks"></nav></footer>
+<script src="world.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), canvas=document.querySelector("canvas"), ctx=canvas.getContext("2d");
+let animation;
+let tape, entities, tick=0, clock=0, playing=false, last=0, focus, drag, cx=0, cy=0, zoom=1, walls;
+let W,H;
+const player=r=>r[2]===1&&r[3]===6;
+function load(text){
+  const data=openWorldDemo(text);
+  tape=data; focus=null; pause();
+  // Bucket static geometry once. Garden contains over 40k wall polygons.
+  const blocks=new Map();
+  walls=[];
+
+  for(const [closed,x,y,...pts] of data.walls){
+    if(x===undefined)continue;
+    const key=Math.floor(x/2048)+","+Math.floor(y/2048);
+    if(!blocks.has(key)){
+      const block={path:new Path2D(),x0:x,x1:x,y0:y,y1:y};
+      walls.push(block);blocks.set(key,block);
+    }
+    const block=blocks.get(key);
+    block.path.moveTo(x,y);
+    function bounds(u,v){
+      block.x0=Math.min(block.x0,u);block.x1=Math.max(block.x1,u);
+      block.y0=Math.min(block.y0,v);block.y1=Math.max(block.y1,v);
+    }
+    bounds(x,y);
+    for(let i=0;i<pts.length;i+=2){
+      block.path.lineTo(pts[i],pts[i+1]);bounds(pts[i],pts[i+1]);
+    }
+    if(closed)block.path.closePath();
+  }
+  $("title").textContent=data.name+"  /  World "+data.world+"  ·  "+data.times.length+" 帧";
+  $("range").max=data.times.length-1;
+  $("marks").replaceChildren();
+  for(const t of data.markers){
+    const b=document.createElement("button");b.textContent="◆ "+data.times[t].toFixed(2)+"s";
+    b.onclick=()=>jump(t);$("marks").append(b);
+  }
+  jump(0); home();
+}
+function home(){
+  if(!tape)return;
+  const rows=[...entities.values()], anchor=rows.find(player)||rows[0];
+  cx=anchor?.[7]??tape.width/2; cy=anchor?.[8]??tape.height/2;
+  zoom=Math.min(W/2600,H/1800);
+  focus=null;draw();
+}
+function draw(){
+  if(!tape)return;
+  const r=focus&&entities.get(focus[0]);
+  if(r&&r[1]===focus[1]){cx=r[7];cy=r[8]}else focus=null;
+  ctx.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+  ctx.fillStyle="#426e53";ctx.fillRect(0,0,W,H);ctx.save();
+  ctx.translate(W/2,H/2);ctx.scale(zoom,zoom);ctx.translate(-cx,-cy);
+  ctx.fillStyle="#86bc74";ctx.fillRect(0,0,tape.width,tape.height);
+  ctx.beginPath();
+  let step=256;while(step*zoom<42)step*=2;
+  for(let x=Math.floor((cx-W/2/zoom)/step)*step;x<cx+W/2/zoom;x+=step){ctx.moveTo(x,cy-H/2/zoom);ctx.lineTo(x,cy+H/2/zoom)}
+  for(let y=Math.floor((cy-H/2/zoom)/step)*step;y<cy+H/2/zoom;y+=step){ctx.moveTo(cx-W/2/zoom,y);ctx.lineTo(cx+W/2/zoom,y)}
+  ctx.strokeStyle="#17382824";ctx.lineWidth=1/zoom;ctx.stroke();
+  ctx.strokeStyle="#33593d";ctx.lineWidth=2/zoom;
+  const dx=(W/2+2)/zoom, dy=(H/2+2)/zoom;
+  for(const block of walls){
+    if(block.x1<cx-dx||block.x0>cx+dx||block.y1<cy-dy||block.y0>cy+dy)continue;
+    ctx.stroke(block.path);
+  }
+  for(const row of entities.values()){
+    const [id,,family,type,,,,x,y,radius,hp,a,flags]=row;
+    const size=Math.max(3/zoom,radius);
+    if(Math.abs(x-cx)>W/2/zoom+size||Math.abs(y-cy)>H/2/zoom+size)continue;
+    ctx.save();ctx.translate(x,y);
+    ctx.fillStyle=player(row)?"#ffe36d":family===2?"#fffce6":family!==1?"#b4deff":type===13?"#ffb94b":"#b27664";
+    ctx.strokeStyle=focus?.[0]===id?"white":"#243c35";ctx.lineWidth=2/zoom;
+    ctx.globalAlpha=(flags & 2) ? .42 : 1;
+    ctx.beginPath();ctx.arc(0,0,size,0,2*Math.PI);ctx.fill();ctx.stroke();
+    if((flags&1)&&size*zoom>6){ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(size*Math.cos(a),size*Math.sin(a));ctx.stroke()}
+    if(player(row)&&size*zoom>6){
+      ctx.fillStyle="#18392f";
+      ctx.font="bold "+(12/zoom)+"px system-ui";ctx.textAlign="center";
+      ctx.fillText((flags&2)?"KO":"HP "+Math.ceil(hp),0,-size-9/zoom);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+  $("info").textContent="实体 "+entities.size+"   帧 "+(tick+1)+" / "+tape.times.length+
+    (focus?"\n#"+r[0]+" · "+r[1]+"   类型 "+r[2]+"/"+r[3]+"   HP "+r[10].toFixed(1)+"\nX "+r[7].toFixed(1)+"   Y "+r[8].toFixed(1):"   自由视角");
+  $("time").textContent=tape.times[tick].toFixed(2)+" / "+tape.duration.toFixed(2)+" s";
+}
+function jump(t,manual=true){
+  if(!tape)return;
+  tick=Math.max(0,Math.min(tape.times.length-1,t));entities=tape.seek(tick);
+  if(manual){pause();clock=tape.times[tick]}
+  $("range").value=tick;draw();
+}
+function pause(){cancelAnimationFrame(animation);playing=false;$("play").textContent="播放"}
+function toggle(){
+  if(!tape)return;
+  if(playing)return pause();
+  if(tick===tape.times.length-1)jump(0);
+  playing=true;last=performance.now();$("play").textContent="暂停";animation=requestAnimationFrame(update);
+}
+function update(now){
+  if(!playing)return;
+  clock+=(now-last)*.001*parseFloat($("speed").value);last=now;
+  let t=tick;while(tape.times[t+1]<=clock)t++;
+  if(t!==tick)jump(t,false);
+  if(clock>=tape.duration)pause();else animation=requestAnimationFrame(update);
+}
+$("file").onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;pause();
+  try{if(file.size>134217792)throw Error("文件超过限制");load(await file.text())}
+  catch(err){$("info").textContent="无法读取录像 · "+err.message}
+};
+$("range").oninput=e=>jump(+e.target.value);
+$("play").onclick=toggle;$("next").onclick=()=>jump(tick+1);$("prev").onclick=()=>jump(tick-1);
+$("reset").onclick=home;
+$("all").onclick=()=>{if(tape){focus=null;cx=tape.width/2;cy=tape.height/2;zoom=Math.min(W/(tape.width||1),H/(tape.height||1));draw()}};
+onkeydown=e=>{
+  if(e.target.tagName==="SELECT"||!["Space","ArrowLeft","ArrowRight"].includes(e.code))return;
+  e.preventDefault();if(e.code==="Space")toggle();else jump(tick+(e.code==="ArrowLeft"?-1:1));
+};
+canvas.onwheel=e=>{
+  e.preventDefault();const z=zoom;zoom=Math.min(8,Math.max(.0001,z*Math.exp(-e.deltaY*.001)));
+  if(!focus){cx+=(e.offsetX-W/2)*(1/z-1/zoom);cy+=(e.offsetY-H/2)*(1/z-1/zoom)}draw();
+};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.offsetX,e.offsetY,cx,cy]};
+canvas.onpointermove=e=>{
+  if(!drag)return;focus=null;cx=drag[2]+(drag[0]-e.offsetX)/zoom;cy=drag[3]+(drag[1]-e.offsetY)/zoom;draw();
+};
+canvas.onpointerup=e=>{
+  if(drag&&entities&&Math.hypot(e.offsetX-drag[0],e.offsetY-drag[1])<4){
+    focus=null;let best=Infinity;
+    for(const r of entities.values()){
+      const d=Math.hypot((r[7]-cx)*zoom+W/2-e.offsetX,(r[8]-cy)*zoom+H/2-e.offsetY);
+      if(d<best&&d<Math.max(9,r[9]*zoom)){best=d;focus=r.slice(0,2)}
+    }
+    draw();
+  }
+  drag=null;
+};
+canvas.onpointercancel=()=>drag=null;
+function resize(){
+  W=Math.max(1,canvas.clientWidth);H=Math.max(1,canvas.clientHeight);
+  canvas.width=W*devicePixelRatio;canvas.height=H*devicePixelRatio;draw();
+}
+onresize=resize;resize();
+/*EMBED*/
+</script></html>

@@ -168,13 +168,14 @@ void EmitInformationBurst(CEntity& origin, double signed_budget, ERarity source_
     if (!std::isfinite(signed_budget) || signed_budget == 0.0) return;
     const unsigned count = static_cast<unsigned>(std::clamp(3.0 + std::sqrt(std::abs(signed_budget)), 3.0, 8.0));
     const float sector = 2.f * std::numbers::pi_v<float> / count;
-    const float rotation = GetLimitedRng(0.f, 2.f * std::numbers::pi_v<float>);
+    auto& rng = origin.GameWorld() ? origin.GameWorld()->SimulationRng().combat : GetRng();
+    const float rotation = GetLimitedRng(rng, 0.f, 2.f * std::numbers::pi_v<float>);
     double remaining = signed_budget;
     for (unsigned branch = 0; branch < count; ++branch)
     {
         const double budget = branch + 1 == count ? remaining : signed_budget / count;
         remaining -= budget;
-        const float direction = rotation + sector * branch + GetLimitedRng(-sector * 0.3f, sector * 0.3f);
+        const float direction = rotation + sector * branch + GetLimitedRng(rng, -sector * 0.3f, sector * 0.3f);
         EmitInformationPath(origin, budget, source_rarity, direction, true);
     }
 }

@@ -7,6 +7,7 @@
 | 版本、C++ 源文件、资源引用校验 | `node tools/ci/check_project_inputs.mjs` |
 | 生成客户端地图资源 | `node tools/generators/publish_web_data.mjs` |
 | 静态注册表与客户端映射 | `node tools/ci/check_content_manifest.mjs <服务器路径>` |
+| 世界录像、离线播放器和跳转测试 | [world.html](demo/world.html) · [操作说明](../docs/REPLAY_AND_RANDOM.md) |
 | 单槽位录制与回放 | [回放指南](../docs/REPLAY_AND_RANDOM.md) |
 | 共享枚举 | `node tools/generate_shared_ids.js --check` |
 | 主题贴图与演示地图 | 先运行 `node tools/build_garden_terraces.mjs`，再运行 `node tools/build_garden_delta.mjs` |
