@@ -20,6 +20,11 @@
 #include <limits>
 #include <unordered_set>
 
+std::mt19937& MobSpawnRng(CGameWorld* world)
+{
+    return world ? world->SimulationRng().zone : GetRng();
+}
+
 namespace
 {
 float MultiplyFiniteNonNegative(float lhs, float rhs)
@@ -140,7 +145,10 @@ void AssembleMultiSegmentMob(CMobBase& root)
         return;
 
     const CMobPrototype* prototype = FindMobPrototype(root.GetMobType());
-    const int segment_count = prototype ? prototype->ResolveSegmentCount(root.GetRarity()) : 0;
+    int segment_count = prototype ? prototype->ResolveSegmentCount(root.GetRarity()) : 0;
+    if (prototype && prototype->m_spawn_segment_count)
+        segment_count = std::clamp(prototype->m_spawn_segment_count(MobSpawnRng(root.GameWorld())),
+                                   0, CMobPrototype::max_segment_count);
     if (!prototype || segment_count <= 0 || !prototype->m_segment_type_factory)
     {
         // 未声明体节布局的根视为空布局，不逐帧重复装配。

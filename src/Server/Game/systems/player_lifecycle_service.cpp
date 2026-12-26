@@ -345,6 +345,7 @@ CEntity* CPlayerLifecycleService::SpawnPlayer(CPlayer& player, CGameWorld& world
     if (reason == EPlayerSpawnReason::Respawn) checkpoint_stack_before = player.m_cp_stack;
 
     const auto respawn_before = world.SimulationRng().respawn;
+    const auto zone_before = world.SimulationRng().zone;
     std::optional<florrbt::Vector2f> spawn_pos;
     if (resume && resume->alive && resume->has_position)
         spawn_pos = florrbt::Vector2f{static_cast<float>(resume->x), static_cast<float>(resume->y)};
@@ -359,6 +360,7 @@ CEntity* CPlayerLifecycleService::SpawnPlayer(CPlayer& player, CGameWorld& world
 
     auto restore_checkpoint_stack = [&]() {
         world.SimulationRng().respawn = respawn_before;
+        world.SimulationRng().zone = zone_before;
         if (reason == EPlayerSpawnReason::Respawn) player.m_cp_stack = checkpoint_stack_before;
     };
     if (resume)

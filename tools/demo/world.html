@@ -3,17 +3,49 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FBT · World Replay</title>
+<link rel="stylesheet" href="../../web/replay.css">
 <style>
-*{box-sizing:border-box}body{margin:0;height:100dvh;background:#10221f;color:#eaf9ed;font:14px system-ui;display:flex;flex-direction:column}
-header,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,footer{padding:14px 4vw}header{border-bottom:1px solid #315249}
-b{color:#c0f590;letter-spacing:.14em}#title{flex:1}button,label,select{font:inherit;background:#24443b;border:1px solid #3a5c50;color:inherit;padding:7px 12px;border-radius:8px;cursor:pointer}button:hover,label:hover{background:#385947}#play{color:#162d24;background:#b6ed91;min-width:72px}
-main{position:relative;min-height:0;flex:1}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}aside,#hint{position:absolute;pointer-events:none;left:4vw;background:#112823ed;border-radius:9px;padding:9px 14px}aside{top:16px;font:13px/1.8 monospace;white-space:pre-line}#hint{bottom:12px;font-size:12px;color:#c7decc}
-#time{font:14px monospace;flex:1}#range{accent-color:#b6ed91;width:100%;margin:0}#marks button{color:#ffdb88}#marks{display:flex;gap:5px;max-width:45vw;overflow:auto}footer{padding-bottom:20px}
+:root {
+  --ui-font-family:"Ubuntu","Microsoft YaHei",sans-serif; --florr-ink:#202020;
+  --florr-blue-edge:#4b85ae; --florr-blue-surface:#5c9ed5;
+  --florr-purple-edge:#755086; --florr-purple-surface:#9867b2;
+  --florr-orange-edge:#b58148; --florr-orange-surface:#d99c58;
+}
+body { margin:0; background:#209e61; }
+canvas { width:100vw; height:100dvh; display:block; touch-action:none; cursor:grab; }
+#replay #all { position:absolute; top:0; right:0; --face:#72cd50; --edge:#59a541; }
+#replay:not(.ready) #all { display:none; }
+#replay.ready .replay-open { right:70px; }
+#replay output { white-space:pre-line; }
+#time { flex:auto; text-align:center; }
+@media(max-width:540px) {
+  #time { order:-2; flex:0 0 100%; }
+  #replay.ready .replay-status { max-width:calc(100% - 162px); }
+}
 </style>
-<header><b>FBT / REPLAY</b><span id="title">世界录像</span><label>打开 .fbtdemo<input hidden id="file" type="file" accept=".fbtdemo"></label><button id="reset">回到现场</button><button id="all">全图</button></header>
-<main><canvas></canvas><aside id="info">选择本地录像开始回放</aside><div id="hint">拖动平移 · 滚轮缩放 · 点击跟随 · 空格播放 · ← → 逐帧</div></main>
-<footer><input type="range" id="range" min="0" max="0" value="0"><button id="play">播放</button><button id="prev">−1</button><button id="next">+1</button><select id="speed"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option></select><span id="time"></span><nav id="marks"></nav></footer>
-<script src="world.js"></script>
+<canvas></canvas>
+<section id="replay">
+  <div class="replay-status">
+    <strong>录像回放</strong>
+    <span id="title">离线诊断 · 选择本地 .fbtdemo 文件</span>
+    <output id="info"></output>
+  </div>
+  <button class="replay-open" id="open">打开录像</button><input hidden id="file" type="file" accept=".fbtdemo">
+  <button id="all">全图</button>
+  <div class="replay-deck">
+    <div class="replay-track">
+      <input type="range" id="range" min="0" max="0" value="0" aria-label="录像进度">
+      <nav id="marks" aria-label="时间标记"></nav>
+    </div>
+    <button id="prev" data-action="back" title="上一帧" aria-label="上一帧"></button>
+    <button id="play" data-action="play">播放</button>
+    <button id="next" data-action="next" title="下一帧" aria-label="下一帧"></button>
+    <span id="time"></span>
+    <select id="speed" aria-label="播放速度"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option></select>
+    <button id="reset" data-action="home" title="回到现场" aria-label="回到现场"></button>
+  </div>
+</section>
+<script src="../../web/src/world_demo_codec.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), canvas=document.querySelector("canvas"), ctx=canvas.getContext("2d");
@@ -23,6 +55,7 @@ let W,H;
 const player=r=>r[2]===1&&r[3]===6;
 function load(text){
   const data=openWorldDemo(text);
+  $("replay").classList.add("ready");
   tape=data; focus=null; pause();
   // Bucket static geometry once. Garden contains over 40k wall polygons.
   const blocks=new Map();
@@ -47,11 +80,13 @@ function load(text){
     }
     if(closed)block.path.closePath();
   }
-  $("title").textContent=data.name+"  /  World "+data.world+"  ·  "+data.times.length+" 帧";
+  $("title").textContent=data.name+" · 世界 "+data.world+"  ·  "+data.times.length+" 帧";
   $("range").max=data.times.length-1;
   $("marks").replaceChildren();
   for(const t of data.markers){
-    const b=document.createElement("button");b.textContent="◆ "+data.times[t].toFixed(2)+"s";
+    const b=document.createElement("button");b.title="跳至 "+data.times[t].toFixed(2)+" 秒";
+    b.setAttribute("aria-label",b.title);
+    b.style.left=100*t/Math.max(1,data.times.length-1)+"%";
     b.onclick=()=>jump(t);$("marks").append(b);
   }
   jump(0); home();
@@ -108,14 +143,16 @@ function jump(t,manual=true){
   if(!tape)return;
   tick=Math.max(0,Math.min(tape.times.length-1,t));entities=tape.seek(tick);
   if(manual){pause();clock=tape.times[tick]}
-  $("range").value=tick;draw();
+  $("range").value=tick;
+  $("range").style.setProperty("--progress",100*tick/Math.max(1,tape.times.length-1)+"%");
+  draw();
 }
-function pause(){cancelAnimationFrame(animation);playing=false;$("play").textContent="播放"}
+function pause(){cancelAnimationFrame(animation);playing=false;$("play").classList.remove("playing");$("play").textContent="播放"}
 function toggle(){
   if(!tape)return;
   if(playing)return pause();
   if(tick===tape.times.length-1)jump(0);
-  playing=true;last=performance.now();$("play").textContent="暂停";animation=requestAnimationFrame(update);
+  playing=true;$("play").classList.add("playing");last=performance.now();$("play").textContent="暂停";animation=requestAnimationFrame(update);
 }
 function update(now){
   if(!playing)return;
@@ -124,6 +161,7 @@ function update(now){
   if(t!==tick)jump(t,false);
   if(clock>=tape.duration)pause();else animation=requestAnimationFrame(update);
 }
+$("open").onclick=()=>$("file").click();
 $("file").onchange=async e=>{
   const file=e.target.files[0];if(!file)return;pause();
   try{if(file.size>134217792)throw Error("文件超过限制");load(await file.text())}

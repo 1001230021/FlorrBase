@@ -106,15 +106,15 @@ bool RegisterWorldMobs(std::string& error)
         proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
         proto.m_base_stats.max_velocity = 0.f;
         proto.m_base_stats.acceleration = 0.f;
-        proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
+        proto.SetVariableStats([base_stats = proto.m_base_stats](ERarity rarity, std::mt19937* rng) {
             SMobStats stats = base_stats;
             float min_scale =
                 std::min(game_config::mob_leaf_piece_radius_scale_min, game_config::mob_leaf_piece_radius_scale_max);
             float max_scale =
                 std::max(game_config::mob_leaf_piece_radius_scale_min, game_config::mob_leaf_piece_radius_scale_max);
-            stats.radius *= GetLimitedRng(min_scale, max_scale);
+            stats.radius *= CMobPrototype::Sample(rng, min_scale, max_scale);
             return ScaleMobStats(stats, rarity);
-        };
+        });
         RegisterMobPrototype<EMobType::LeafPiece, CLeafPieceMob>(std::move(proto));
     }
 

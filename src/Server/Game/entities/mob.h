@@ -13,11 +13,14 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <type_traits>
 #include <vector>
 
 class CPlayer;
+class CGameWorld;
+std::mt19937& MobSpawnRng(CGameWorld* world);
 class CGameContext;
 class CSnapshotReader;
 class CSnapshotWriter;
@@ -303,7 +306,7 @@ template <typename TStats = SMobStats> class CMob : public CMobBase
         SetTickHorizon(std::max(0.f, stats.horizon));
         Health() = stats.max_health;
         Mass() = stats.mass;
-        FacingAngle() = GetLimitedRng(-game_config::pi, game_config::pi);
+        FacingAngle() = GetLimitedRng(MobSpawnRng(pworld), -game_config::pi, game_config::pi);
         HasFacing() = true;
     }
 
@@ -709,6 +712,17 @@ class CMobPrototype
     SFlowerStats m_base_flower_stats;
     int m_team = 2;
     stats_factory m_stats_factory;
+    // Queries use the midpoint. Only live construction samples the world.
+    std::function<SMobStats(ERarity, std::mt19937*)> m_spawn_stats;
+    template<class F> void SetVariableStats(F build)
+    {
+        m_stats_factory = [build](ERarity rarity) { return build(rarity, nullptr); };
+        m_spawn_stats = build;
+    }
+    static float Sample(std::mt19937* rng, float low, float high)
+    {
+        return rng ? GetLimitedRng(*rng, low, high) : low * .5f + high * .5f;
+    }
     flower_stats_factory m_flower_stats_factory;
     controller_factory m_controller_factory;
     after_create m_after_create;
@@ -716,6 +730,7 @@ class CMobPrototype
     mob_factory m_factory;
     // 非零体节数声明多节根；根为第 0 节，工厂为第 1 至 count 节返回已注册类型。
     int m_segment_count = 0;
+    std::function<int(std::mt19937&)> m_spawn_segment_count;
     segment_count_factory m_segment_count_factory;
     segment_type_factory m_segment_type_factory;
     // 服务端将体节序号与总数映射为紧凑视觉变体，客户端只按快照绘制及排序。
@@ -836,7 +851,13 @@ template <EMobType Type, typename TMob> bool RegisterMobPrototype(CMobPrototype 
                                     bool expensive) -> std::unique_ptr<CMobBase> {
         if (!world) return nullptr;
 
-        typename TMob::stats_type stats = raw_ptr->BuildTypedStats<typename TMob::stats_type>(rarity);
+        typename TMob::stats_type stats;
+        if (raw_ptr->m_spawn_stats)
+        {
+            static_cast<SMobStats&>(stats) = raw_ptr->m_spawn_stats(rarity, &MobSpawnRng(world));
+            CMobPrototype::ApplyBaseMassMultiplier(stats);
+        }
+        else stats = raw_ptr->BuildTypedStats<typename TMob::stats_type>(rarity);
         auto mob = std::make_unique<TMob>(world, pos, stats.radius, Type, rarity, stats);
         mob->MarkExpensive(expensive);
         mob->SetTeam(raw_ptr->m_team);

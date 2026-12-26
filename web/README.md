@@ -20,7 +20,12 @@
 隔离联网验收：`node tools/check_reference_client.mjs --live`。需要已构建的 Debug 服务端及 Playwright/Edge，
 脚本只复制静态地图素材，在 `artifacts/video-reference/session-*` 下创建测试账号与配置，退出时关闭本次进程。
 
-Run the bridge and static server:
+## 世界录像
+
+启动下方网关后，在登录页选择「录像回放」，或访问 [本机回放页](http://127.0.0.1:8080/?demo)。打开已停止录制的 .fbtdemo 文件。空格播放或暂停，左右方向键逐帧，滚轮缩放，拖动画布移动镜头，点击实体跟随，点击进度条上方的金色标记跳转。回放无需游戏服务端和账号。若本地缺少对应地图，可使用 [离线播放器](../tools/demo/world.html)。版本限制和录制命令见 [录像指南](../docs/REPLAY_AND_RANDOM.md)。
+
+## 本地启动
+
 
 ```powershell
 node tools/web_client_server.js

@@ -690,7 +690,9 @@ void PopulateMobSnapshot(ServerEntitySnap& snap, const CMobBase& mob, const CEnt
             if (const CMobPrototype* prototype = FindMobPrototype(root->GetMobType());
                 prototype && prototype->m_segment_visual_variant_factory)
             {
-                const int body_count = prototype->ResolveSegmentCount(root->GetRarity());
+                const auto* chain = dynamic_cast<const IMultiSegmentRootMob*>(root);
+                const int body_count = chain ? static_cast<int>(chain->GetSegmentReferences().size())
+                                             : prototype->ResolveSegmentCount(root->GetRarity());
                 variant = static_cast<std::uint8_t>(std::clamp<int>(
                     prototype->m_segment_visual_variant_factory(body->SegmentIndex(), body_count), 0, 7));
             }

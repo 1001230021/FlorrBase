@@ -604,11 +604,25 @@ const loadoutPreview = createLoadoutPreview();
 const slotSwapMotion = createSlotSwapMotion({ onSettled: () => renderInventoryPanel() });
 let craftMatrixUi = null;
 const gameRenderPasses = createSceneRenderPasses();
+const replayMode = new URLSearchParams(location.search).has("demo");
 const debugRenderPasses = createSceneRenderPasses();
 let devDebugUi = null;
 const devSpriteMotion=createSpriteMotionScope();
 const devPresentationScene=new PresentationScene();
 let devDebugRequestAt = -Infinity;
+
+// Both inspectors use the client drawing order without producing gameplay particles.
+function drawInspectionEntities(scale) {
+  withSpriteMotionScope(devSpriteMotion, () => {
+    const passes = collectSceneRenderPasses({
+      scale, isEntityInRenderView, isBoss: () => false, passes: debugRenderPasses,
+    });
+    prepareFrameRenderCaches(passes);
+    const options = { visualOnly: true, presentationScene: devPresentationScene };
+    for (const pass of [passes.ground, passes.underlay, passes.world, passes.petals, passes.overlays])
+      for (const entity of pass) drawEntity(entity, options);
+  });
+}
 
 function drawOutlinedText(text, x, y, options) {
   return drawSharedOutlinedText(text, x, y, options, ctx);
@@ -679,13 +693,7 @@ async function openDevDebug(ticket) {
       // 此临时上下文内禁止 await；地图加载维护独立状态。
       try {
         ctx = target; currentRenderTimeSeconds = now / 1000;
-        withSpriteMotionScope(devSpriteMotion,()=>withDebugRenderState(state, patch, () => {
-          const passes = collectSceneRenderPasses({ scale: scene.scale, isEntityInRenderView, isBoss: () => false,
-            passes: debugRenderPasses });
-          prepareFrameRenderCaches(passes);
-          for (const pass of [passes.ground, passes.underlay, passes.world, passes.petals, passes.overlays])
-            for (const entity of pass) drawEntity(entity, { visualOnly: true, presentationScene: devPresentationScene });
-        }));
+        withDebugRenderState(state, patch, () => drawInspectionEntities(scene.scale));
       } finally { ctx = originalContext; currentRenderTimeSeconds = originalTime; }
     },
   });
@@ -1443,6 +1451,7 @@ function logoutAccount() {
 }
 
 function ensureAccountSession({ openPanel = true } = {}) {
+  if (replayMode) return;
   if (state.authenticated || state.accountSession) return;
   const account = authRecovery.account(wsUrlField.getValue({ trim: true }));
   if (!account) return;
@@ -1491,6 +1500,7 @@ async function startConnection(automatic) {
 }
 
 function openConnection(wsUrl, automatic, generation) {
+  if (replayMode) return;
   mobInfo.reset();
   setStatus(
     t(automatic ? "status.reconnecting" : "status.connecting"),
@@ -9200,8 +9210,14 @@ function paintDeathPortrait(now) {
     },
   });
 }
+function drawMenuBackdrop(now) {
+  menuBackdrop.draw(ctx, { width: state.canvasWidth, height: state.canvasHeight, dpr: state.dpr,
+    scale: getGameUiLayout().scale, now });
+}
+
 export function drawScene(now = performance.now()) {
   if (!ctx || ctx.isContextLost?.()) return;
+  if (replayMode) return;
   if (sceneOccluded()) { paintDeathPortrait(now); return; }
   if (lastSceneFrame === now) return;
   applyPendingCanvasRecovery();
@@ -9218,8 +9234,7 @@ export function drawScene(now = performance.now()) {
     }
   }
   if (!state.authenticated && !benchRun) {
-    menuBackdrop.draw(ctx, { width: state.canvasWidth, height: state.canvasHeight, dpr: state.dpr,
-      scale: getGameUiLayout().scale, now });
+    drawMenuBackdrop(now);
     return;
   }
   currentRenderTimeSeconds = now / 1000;
@@ -10066,7 +10081,8 @@ installUiTextures(document.documentElement);
 state.locale = getLocale();
 applyDocumentTranslations();
 setAuthUiMode(AuthUiMode.Login);
-setupEvents();
+if (replayMode) window.addEventListener("resize", () => resizeCanvas());
+else setupEvents();
 updateQuickActionButtons();
 updatePlayUiVisibility();
 resizeCanvas();
@@ -10124,7 +10140,7 @@ initFreezeWatchdog({
     ws: state.ws ? state.ws.readyState : -1,
   }),
 });
-const loginMapPreparation = loadLoginMap();
+const loginMapPreparation = replayMode ? Promise.resolve() : loadLoginMap();
 criticalAssetsPromise.catch((error) => {
   console.warn("Critical startup preparation failed", error);
 }).then(() => { if(!state.mapLoadPromise)setLoadingScreenVisible(false); });
@@ -10133,7 +10149,7 @@ Promise.allSettled([criticalAssetsPromise, loginMapPreparation]).then(() => {
 });
 
 const startupParams = new URLSearchParams(window.location.search);
-if (startupParams.has("bench")) {
+if (!replayMode && startupParams.has("bench")) {
   const benchScale = startupParams.get("benchScale");
   if (benchScale) {
     // 自动化覆盖仅本次会话有效，不写入设置。
@@ -10161,6 +10177,26 @@ if (startupParams.has("bench")) {
   waitForBenchReady();
 }
 
-requestAnimationFrame(tick);
+if (replayMode) {
+  document.body.classList.add("world-replay");
+  const { startWorldReplay } = await import("./world_replay.js");
+  startWorldReplay({
+    canvas, state, loadMap, worldScale, flagDead, playerFlowerType, drawMenuBackdrop,
+    release(id) { clearSpriteMotion(id, devSpriteMotion); clearLadybugPattern(id); },
+    reset() { devPresentationScene.reset(); },
+    draw(seconds, now) {
+      sceneRasterBudget.beginFrame(now);
+      currentRenderFrameId = (currentRenderFrameId + 1) >>> 0;
+      setSpriteRasterFrameTime(now);
+      currentRenderTimeSeconds = seconds;
+      drawGrid(now);
+      drawInspectionEntities(worldScale());
+      ui.mapRenderer.drawShortcutSurface(now);
+      ui.mapRenderer.drawShortcutCover(now);
+    },
+  });
+} else {
+  requestAnimationFrame(tick);
+  if (!startupParams.has('bench')) ensureAccountSession({ openPanel: false });
+}
 document.documentElement.dataset.clientReady = "true";
-if (!startupParams.has('bench')) ensureAccountSession({ openPanel: false });

@@ -2,7 +2,7 @@ import {execFileSync} from "node:child_process";
 import {mkdirSync,readFileSync,statSync,writeFileSync} from "node:fs";
 import {resolve,join} from "node:path";
 import {fileURLToPath} from "node:url";
-import openWorldDemo from "./world.js";
+import "../../web/src/world_demo_codec.js";
 
 const [action,input,output] = process.argv.slice(2);
 const root = fileURLToPath(new URL("../../",import.meta.url));
@@ -11,7 +11,8 @@ function render(text,path) {
   const tape = openWorldDemo(text);
   const read = name => readFileSync(new URL(name,import.meta.url),"utf8");
   const html = read("world.html")
-    .replace('<script src="world.js"></script>',()=>"<script>"+read("world.js")+"</script>")
+    .replace('<link rel="stylesheet" href="../../web/replay.css">',()=>"<style>"+read("../../web/replay.css")+"</style>")
+    .replace('<script src="../../web/src/world_demo_codec.js"></script>',()=>"<script>"+read("../../web/src/world_demo_codec.js")+"</script>")
     .replace("/*EMBED*/",()=>"load("+JSON.stringify(text).replaceAll("<","\\u003c")+");");
   writeFileSync(path,html,{flag:"wx"});
   console.log(tape.name,tape.times.length,"frames",tape.markers.length,"markers",resolve(path));

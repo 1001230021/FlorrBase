@@ -45,7 +45,7 @@ function openWorldDemo(text) {
         check(!key && ids.delete(row[0]), i);
         continue;
       }
-      check(row.length === 13 && generation(row[1]) && row.slice(2,6).every(uint) &&
+      check(row.length === 13 && generation(row[1]) && row.slice(2,6).every(v=>uint(v) && v<=255) &&
         Number.isSafeInteger(row[6]) && row.slice(7,12).every(Number.isFinite) &&
         Math.abs(row[7]) <= 1e10 && Math.abs(row[8]) <= 1e10 && row[9] >= 0 && row[9] <= 1e10 && uint(row[12]) && row[12] <= 3, i);
       ids.add(row[0]);
@@ -76,4 +76,5 @@ function openWorldDemo(text) {
   }
   return {world, instance, name, width, height, walls, markers, times, duration, seek};
 }
-if (typeof module !== "undefined") module.exports = openWorldDemo;
+// A classic script for file:// playback and an ES module through the browser entry.
+Object.defineProperty(globalThis, "openWorldDemo", {value: openWorldDemo});

@@ -13,7 +13,7 @@ const browser = new Set([
   "detachment_render", "entity_detachment", "equipment_drag_browser", "ghost_flower_petal_scale",
   "leech_wasp_render", "mecha_missile_animation", "menu_death_integration", "mob_info_browser",
   "native_mob_render", "native_petal_fidelity", "panel_lifecycle", "reference_textures",
-  "room_config_ui", "start_menu", "virtual_rows_dom", "zoom_mecha_browser",
+  "room_config_ui", "start_menu", "virtual_rows_dom", "world_replay", "zoom_mecha_browser",
 ]);
 const optionalBrowser = new Set(["map_seams", "mobile_touch_layout", "scene_layers", "talent_rotation"]);
 const native = new Set(["bubble_behavior", "server_lifecycle"]);

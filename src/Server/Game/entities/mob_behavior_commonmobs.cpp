@@ -245,15 +245,15 @@ void RegisterCommonMobs()
         proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
         proto.m_base_stats.max_velocity = 0.f;
         proto.m_base_stats.acceleration = 0.f;
-        proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
+        proto.SetVariableStats([base_stats = proto.m_base_stats](ERarity rarity, std::mt19937* rng) {
             SMobStats stats = base_stats;
             float min_health = std::min(game_config::mob_rock_max_health_min, game_config::mob_rock_max_health_max);
             float max_health = std::max(game_config::mob_rock_max_health_min, game_config::mob_rock_max_health_max);
-            stats.max_health = GetLimitedRng(min_health, max_health);
+            stats.max_health = CMobPrototype::Sample(rng, min_health, max_health);
             stats.radius *=
-                GetLimitedRng(game_config::mob_rock_radius_random_min, game_config::mob_rock_radius_random_max);
+                CMobPrototype::Sample(rng, game_config::mob_rock_radius_random_min, game_config::mob_rock_radius_random_max);
             return ScaleMobStats(stats, rarity);
-        };
+        });
         proto.m_controller_factory = [](ERarity) { return std::make_unique<CRockAttackOnDamagedController>(); };
         RegisterMobPrototype<EMobType::Rock, CRockMob>(std::move(proto));
     }
@@ -270,12 +270,12 @@ void RegisterCommonMobs()
         proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
         proto.m_base_stats.max_velocity = 0.f;
         proto.m_base_stats.acceleration = 0.f;
-        proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
+        proto.SetVariableStats([base_stats = proto.m_base_stats](ERarity rarity, std::mt19937* rng) {
             SMobStats stats = base_stats;
-            stats.radius *= GetLimitedRng(game_config::mob_bubble_radius_random_min,
+            stats.radius *= CMobPrototype::Sample(rng, game_config::mob_bubble_radius_random_min,
                                           game_config::mob_bubble_radius_random_max);
             return ScaleMobStats(stats, rarity);
-        };
+        });
         // 障碍生物沿用岩石控制器，Super 及以上受击反击。
         proto.m_controller_factory = [](ERarity) { return std::make_unique<CRockAttackOnDamagedController>(); };
         RegisterMobPrototype<EMobType::Bubble, CBubbleMob>(std::move(proto));

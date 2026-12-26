@@ -1546,7 +1546,9 @@ template<EMobType Type> bool RegisterExpansion()
     proto.m_team = Type == EMobType::Digger ? 1 : 2;
     if (IsExpansionCentipede(Type) || Type == EMobType::Leech)
     {
-        proto.m_segment_count_factory = [](ERarity) { return Type == EMobType::Leech ? 9 : (CheckChance(.001f) ? 49 : 9); };
+        proto.m_segment_count = 9;
+        if constexpr (Type != EMobType::Leech)
+            proto.m_spawn_segment_count = [](std::mt19937& rng) { return CheckChance(rng, .001f) ? 49 : 9; };
         proto.m_segment_type_factory = [](int) {
             if constexpr(Type == EMobType::Centipede) return ToMobType(EModMobType::CentipedeBody);
             if constexpr(Type == EMobType::EvilCentipede) return ToMobType(EModMobType::EvilCentipedeBody);
@@ -1561,7 +1563,7 @@ template<EMobType Type> bool RegisterExpansion()
     }
     proto.m_after_create = [](CMobBase& mob, ERarity) {
         constexpr auto size = MobSpawnSize(Type);
-        if constexpr(size.minimum != size.maximum) static_cast<CExpansionMob&>(mob).SetInitialSize(GetLimitedRng(size.minimum, size.maximum));
+        if constexpr(size.minimum != size.maximum) static_cast<CExpansionMob&>(mob).SetInitialSize(GetLimitedRng(MobSpawnRng(mob.GameWorld()), size.minimum, size.maximum));
     };
     return RegisterMobPrototype<Type, CExpansionMob>(std::move(proto));
 }

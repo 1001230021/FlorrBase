@@ -124,3 +124,32 @@ TEST(WorldDemoStopsAtWorldDestruction)
     while (std::getline(file, line)) last = line;
     CHECK(last == "[3,1]");
 }
+
+TEST(WorldRngSpawnAndStatQueriesAreIndependent)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    const auto global = GetRng();
+    for (const auto type : {EMobType::Rock, EMobType::Bubble, EMobType::LeafPiece, EMobType::Centipede})
+    {
+        const auto* proto = FindMobPrototype(type);
+        CHECK(proto);
+        if (!proto) return;
+        world.SimulationRng() = SWorldRng(312);
+        const auto initial = world.SimulationRng();
+        const auto preview = proto->BuildStats(ERarity::Common);
+        CHECK(preview.radius == proto->BuildStats(ERarity::Common).radius);
+        if (type == EMobType::Centipede) CHECK(proto->ResolveSegmentCount(ERarity::Common) == 9);
+        CHECK(initial.zone == world.SimulationRng().zone);
+        auto first = CreateMob(type, &world, {512.f, 512.f}, ERarity::Common);
+        CHECK(world.SimulationRng().zone != initial.zone);
+        world.SimulationRng() = initial;
+        auto second = CreateMob(type, &world, {512.f, 512.f}, ERarity::Common);
+        CHECK(first && second);
+        if (!first || !second) return;
+        CHECK(first->FacingAngle() == second->FacingAngle());
+        CHECK(first->Radius() == second->Radius() && first->Health() == second->Health());
+        CHECK(initial.ai == world.SimulationRng().ai && initial.combat == world.SimulationRng().combat);
+        CHECK(GetRng() == global);
+    }
+}

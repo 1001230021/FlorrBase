@@ -4,7 +4,7 @@ import {readFileSync,mkdtempSync,rmSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {tmpdir} from "node:os";
 import {fileURLToPath} from "node:url";
-import openWorldDemo from "../demo/world.js";
+import {syncReplayEntities} from "../../web/src/world_replay.js";
 
 const dir=mkdtempSync(join(tmpdir(),"fbt-world-"));
 try {
@@ -31,6 +31,21 @@ try {
   assert.equal(reused.seek(1).size,0);
   assert.equal(reused.seek(2).get(a[0])[1],b[1]);
   assert.equal(reused.seek(0).get(a[0])[1],a[1]);
+  const actors=new Map(), released=[];
+  const show=t=>syncReplayEntities(actors,reused.seek(t),8,id=>released.push(id));
+  show(0);
+  const first=actors.get(a[0]);
+  show(2);
+  assert.notEqual(actors.get(a[0]),first);
+  assert.equal(actors.get(a[0]).snapshot.entityGeneration,b[1]);
+  show(1);
+  assert.equal(actors.size,0);
+  assert.deepEqual(released,[a[0],a[0]]);
+  const petal=[7,"2",2,101,1,1,2,35,45,12,0,0,2];
+  syncReplayEntities(actors,new Map([[7,petal]]),8,()=>assert.fail());
+  assert.equal(actors.get(7).snapshot.entityType,101);
+  assert.equal(actors.get(7).snapshot.flags,8);
+  assert.equal(actors.get(7).replayHealth,0);
   assert.throws(()=>openWorldDemo(mini([[1,1,.05,a,a]])));
   assert.throws(()=>openWorldDemo(mini([[1,1,.05,a],[1,0,.05,[891]] ])));
   console.log("PASS world demo: native export, seek, markers, generation reuse, invalid data");

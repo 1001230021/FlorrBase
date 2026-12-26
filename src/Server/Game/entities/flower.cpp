@@ -148,7 +148,7 @@ void CTitanFlower::ReplaceForgedUniquePetal(EPetalType type)
     ForceUnequipPetal(slot_index);
     if (candidates.empty()) return;
 
-    std::shuffle(candidates.begin(), candidates.end(), GetRng());
+    std::shuffle(candidates.begin(), candidates.end(), MobSpawnRng(GameWorld()));
     LoadPetalSlot(slot_index, candidates.front(), ERarity::Unique);
 }
 
@@ -173,7 +173,7 @@ void CTitanFlower::RefreshUniqueLoadout()
     }
 
     auto& slots = GetSlots();
-    std::shuffle(candidates.begin(), candidates.end(), GetRng());
+    std::shuffle(candidates.begin(), candidates.end(), MobSpawnRng(GameWorld()));
     const size_t equipped_count = std::min(slots.size(), candidates.size());
     for (size_t i = 0; i < slots.size(); ++i)
     {
