@@ -17,6 +17,14 @@ namespace fbs::mode
 enum class ETimeout { Unspecified, NextPhase, FinishRound };
 enum class EVictory { TimerOnly, TwoObjectives, ScoreRace };
 
+// One optional player_defeated rule. The window uses time left at step start.
+struct SEliminationBonus
+{
+    std::chrono::milliseconds remaining_at_most{};
+    std::uint32_t extra_points = 0;
+    bool operator==(const SEliminationBonus&) const = default;
+};
+
 struct SPhase
 {
     std::string id;
@@ -24,6 +32,7 @@ struct SPhase
     ETimeout on_timeout = ETimeout::Unspecified;
     EVictory victory = EVictory::TimerOnly;
     std::uint32_t score_limit = 0;
+    std::optional<SEliminationBonus> bonus{};
 };
 
 struct SModePack

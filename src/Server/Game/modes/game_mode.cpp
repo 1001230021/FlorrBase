@@ -72,6 +72,10 @@ bool CGameMode::Compile(std::span<const SModePack> packs, std::span<const std::s
             const bool last = i + 1 == pack.phases.size();
             if (phase.on_timeout != (last ? ETimeout::FinishRound : ETimeout::NextPhase))
                 return fail(field + "on_timeout: expected " + (last ? "finish_round" : "next_phase"));
+            if (phase.bonus && (phase.victory != EVictory::ScoreRace ||
+                phase.bonus->remaining_at_most < step || phase.bonus->remaining_at_most > phase.duration ||
+                !phase.bonus->extra_points || phase.bonus->extra_points > 100))
+                return fail(field + "bonus: expected score race, one step through phase duration, 1..100 extra points");
             if (phase.victory == EVictory::ScoreRace)
             {
                 if (!phase.score_limit || phase.score_limit > 1000000 || !last)
@@ -142,8 +146,13 @@ EAdvance CGameSession::CompleteStep(SWorldHandle source, std::uint64_t step,
             const auto [it, inserted] = credits.emplace(victim, scorer);
             if (!inserted && it->second != scorer) return EAdvance::InvalidFact;
         }
+        std::uint32_t points = 1;
+        if (const auto& bonus = Phase().bonus; bonus &&
+            m_remaining <= static_cast<std::uint64_t>(bonus->remaining_at_most / Mode().Step()))
+            points += bonus->extra_points;
+        // At most 4096 credits of 101 points on top of a running score below 1,000,000.
         for (const auto& [victim, scorer] : credits)
-            if (++m_scores[std::string(scorer)] >= Phase().score_limit) reached = true;
+            if ((m_scores[std::string(scorer)] += points) >= Phase().score_limit) reached = true;
     }
 
     m_completed = step;

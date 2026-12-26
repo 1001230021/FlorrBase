@@ -81,6 +81,10 @@ const auto result = session.CompleteStep(arena, step, {}, batch);
 - 先合计整步再决定胜负。唯一最高分产生 Winner，决定中的 winner 是获胜角色标识。最高分相同或全场无人得分产生 Draw。即使多人同一步达到目标也按最终总分比较。最后一步的击杀参与比较。
 - 规则测试见 [GameModeScoreRaceTimeoutAndResume 等用例](../tests/test_game_mode.cpp)。宿主应在队列接受后公布一次结果，不公开内部角色标识。核心不负责聊天、奖励或文件读写。
 
+### 击杀加分规则
+
+单阶段 ScoreRace 支持一个可选的 `SPhase::bonus`。例如 `SEliminationBonus{10s, 1}` 在最后 10 秒把每次有效击杀从 1 分提高到 2 分。条件按本步开始时剩余步数乘以固定步长判断，包含等于阈值的步。窗口至少一个模拟步且不超过阶段时长，加分范围为 1 到 100。去重与冲突检查发生在加分前，整步计分完毕后统一裁决。恢复时宿主必须使用原始规则及步长。
+
 ### 提交与重试
 
 CompleteStep 返回 Decided 后，Decision() 固定记录世界句柄、结果和模拟步号，后续推进返回 Closed。由宿主在安全边界调用 SubmitFinish(boundary, queue)。边界号从 1 递增，与局内模拟步号独立。队列同步执行 TryEnqueue，必须检查完整句柄和当前房间归属，只能复制请求，不得在回调中释放会话。

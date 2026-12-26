@@ -343,3 +343,38 @@ TEST(GameModeScoreRaceBatchLimitsAreAtomic)
     CHECK(game.CompleteStep(arena, 1, {}, batch) == EAdvance::Advanced);
     CHECK(game.Scores() == (TScores{{"a", 1}}));
 }
+
+TEST(GameModeEliminationBonusUsesStepStartAndSurvivesResume)
+{
+    auto pack = Race();
+    auto& play = pack.phases.front();
+    play.duration = 200ms;
+    play.score_limit = 6;
+    play.bonus = SEliminationBonus{100ms, 1};
+    const auto mode = Compile(pack);
+    CGameSession game(mode, arena);
+    const SElimination hits[]{{"a", "b"}, {"a", "b"}};
+    CHECK(game.CompleteStep(arena, 1, {}, hits) == EAdvance::Advanced);
+    CHECK(game.CompleteStep(arena, 2, {}, hits) == EAdvance::Advanced);
+    CHECK(game.Scores().at("a") == 2);
+    CGameSession resumed(mode, arena, game.CompletedSteps(), game.Scores());
+    CHECK(resumed.CompleteStep(arena, 3, {}, hits) == EAdvance::Advanced);
+    CHECK(resumed.Scores().at("a") == 4);
+    CHECK(resumed.CompleteStep(arena, 4, {}, hits) == EAdvance::Decided);
+    CHECK(resumed.Scores().at("a") == 6 && resumed.Decision() && resumed.Decision()->winner == "a");
+}
+
+TEST(GameModeEliminationBonusRejectsInvalidRules)
+{
+    auto pack = Race();
+    CGameMode::Catalog catalog;
+    std::string error;
+    for (const auto& rule : {SEliminationBonus{49ms, 1}, {101ms, 1}, {50ms, 0}, {50ms, 101}})
+    {
+        pack.phases.front().bonus = rule;
+        CHECK(!CGameMode::Compile({&pack, 1}, controllers, 50ms, catalog, error));
+    }
+    pack = Timed();
+    pack.phases.front().bonus = SEliminationBonus{50ms, 1};
+    CHECK(!CGameMode::Compile({&pack, 1}, controllers, 50ms, catalog, error));
+}
