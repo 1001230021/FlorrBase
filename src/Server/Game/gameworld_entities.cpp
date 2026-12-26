@@ -436,8 +436,7 @@ void CGameWorld::ClearEntitiesForRestore()
     m_detachment_conversions.clear();
     m_carried_entities.clear();
     m_wall_query_visited.clear();
-    m_combat_feedback.clear();
-    m_combat_feedback_indices.clear();
+    ClearCombatFeedback();
     m_tick_phase_telemetry = {};
     m_tick_telemetry = {};
     m_passive_deadlines.Clear();

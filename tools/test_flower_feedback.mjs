@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { drawFlowerDisc, drawFlowerFace, drawFlowerBandage, drawFlowerAntennae, drawTitanBody,
   getFlowerPalette, getTitanCoreRadius, stepFlowerFace, flowerGeometry, flowerAttachmentLayout,
-  magicEyeOutline, titanGeometry, getFlowerFrameLayout } from "../web/src/flower_renderer.js";
+  magicEyeOutline, magicCyan, titanGeometry, getFlowerFrameLayout } from "../web/src/flower_renderer.js";
 import { squareViewBox } from "../web/src/petal_svg.js";
 import { createCombatFeedback, formatCombatAmount, stepHealthTrail } from "../web/src/combat_feedback.js";
 import { drawMovementGuide } from "../web/src/movement_guide.js";
@@ -116,6 +116,25 @@ ctxCalls.length = 0;
 drawFlowerFace(context, 25, faceAt(60, { dead: true }), getFlowerPalette(), { magicEye: true });
 assert.ok(ctxCalls.filter(call => call[0] === "stroke").length >= 3,
   "Magic Eye decoration must remain around the dead-eye expression");
+
+// Charging changes the sockets but preserves the ordinary round pupils.
+function chargedEyes(seconds) {
+  ctxCalls.length = 0;
+  drawFlowerFace(context, 25, faceAt(60, { defending:true }), getFlowerPalette(),
+    { magicEye:true, magicEyeSeconds:seconds });
+  return ctxCalls.filter(call=>call[0]==="ellipse");
+}
+const idleEyes=chargedEyes(0), fullEyes=chargedEyes(1), heldEyes=chargedEyes(1.3);
+assert.equal(fullEyes.length,2);
+assert.ok(fullEyes[0][3]>idleEyes[0][3] && fullEyes[0][4]>idleEyes[0][4]);
+assert.ok(heldEyes[0][4]<idleEyes[0][4], "overcharged eyes droop");
+assert.equal(magicCyan,magicEyeOutline.color);
+for (const seconds of [.2, 1, 1.3]) {
+  chargedEyes(seconds);
+  const pupils = ctxCalls.filter(call=>call[0]==="arc");
+  assert.equal(pupils.length,2);
+  assert.ok(pupils.every(call=>call[3]===flowerGeometry.pupilRadius));
+}
 
 for (const radius of [4, 8, 18, 32, 100, 256]) {
   for (const scale of [0.6, 1, 1.4]) {

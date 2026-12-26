@@ -214,6 +214,14 @@ void CMissileBehavior::OnTick(CPetal* owner, ERarity, CFlower* flower, float dt)
     if (!flower->m_attacking) return;
 
     florrbt::Vector2f direction = owner->Pos() - GetOrbitCenter(owner, flower);
+    const bool magic = owner->GetPetalType() == ToPetalType(EModPetalType::MagicMissile);
+    // A freshly reloaded copy starts at its anchor. Use the slot's radial
+    // direction even when firing continuously from a fixed Yin Yang column.
+    if (magic)
+    {
+        if (const auto point = GetGlobalOrbitPosition(owner, flower, GetOrbitDistance(owner, flower), true))
+            direction = *point - GetOrbitCenter(owner, flower);
+    }
     float len = Length(direction);
     if (len <= game_config::entity_collision_epsilon)
     {
@@ -223,7 +231,12 @@ void CMissileBehavior::OnTick(CPetal* owner, ERarity, CFlower* flower, float dt)
     if (len <= game_config::entity_collision_epsilon) direction = { 1.f, 0.f };
     else direction /= len;
 
-    if (CEntity* target = FindMissileLaunchTarget(missile, flower, direction))
+    if (magic)
+    {
+        // Launch radially. Only cursor steering can turn this projectile in flight.
+        ClearPetalTarget(owner);
+    }
+    else if (CEntity* target = FindMissileLaunchTarget(missile, flower, direction))
     {
         florrbt::Vector2f to_target = target->Pos() - owner->Pos();
         float target_len = Length(to_target);
@@ -232,8 +245,10 @@ void CMissileBehavior::OnTick(CPetal* owner, ERarity, CFlower* flower, float dt)
 
     float flower_speed =
         flower->GetFinalStats() ? flower->GetFinalStats()->max_velocity : game_config::default_max_velocity;
-    missile->BeginThrow(direction, flower_speed * game_config::default_missile_speed_multiplier, 0.f, false, true,
-                        false);
+    // Keep the turn radius independent of movement talents.
+    const float speed = magic ? game_config::default_max_velocity * 4.f
+                              : flower_speed * game_config::default_missile_speed_multiplier;
+    missile->BeginThrow(direction, speed, 0.f, false, true, false);
     float fired_angle = std::atan2(direction.y, direction.x);
     owner->FacingAngle() = fired_angle;
     owner->HasFacing() = true;

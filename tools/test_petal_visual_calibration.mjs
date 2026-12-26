@@ -91,3 +91,10 @@ assert.match(game, /function petalCardIconImage[^]*?return proceduralPetalImage\
   'dropped Canvas cards use the same procedural art as DOM slots');
 
 console.log(`PASS ${rows.length} petal size calibrations (Basic 34.17, Cutter 52), rounded octagonal Clay`);
+
+// The first relative segment runs from tip to base, the next spans the base.
+const cyanSprite = readFileSync(new URL('../web/assets/petals/missile_cyan.svg', import.meta.url), 'utf8');
+const cyanPath = cyanSprite.match(/ d="m([^"]+)z"/)[1];
+const [, , dx, dy, bx, by] = cyanPath.match(/-?[0-9.]+/g).map(Number);
+const cyanAxis = Math.atan2(-dy - by / 2, -dx - bx / 2);
+assert.ok(Math.abs(petalAssetInfo(PETAL_IDS.magic_missile).sourceAngle - cyanAxis) < 1e-6);

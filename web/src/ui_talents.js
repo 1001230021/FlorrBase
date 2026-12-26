@@ -65,9 +65,8 @@ export function createTalentTree({ panel, viewport, points, getState, request })
   let suppressClickUntil = 0;
 
   function setHint(key = "ui.talents.panHint", params = {}) {
-    // Avoid advertising mouse/keyboard gestures on a touch-only layout.
-    hint.textContent = key === "ui.talents.panHint" && document.body.classList.contains("mobile-ui")
-      ? t("ui.talents.holdHint") : t(key, params);
+    // Gesture help stays on the accessible viewport label.
+    hint.textContent = key === "ui.talents.panHint" ? "" : t(key, params);
   }
   const reducedMotion = () => !!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   function applyView() {

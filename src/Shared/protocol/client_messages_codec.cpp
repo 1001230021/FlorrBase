@@ -1,4 +1,5 @@
 #include "client_messages.h"
+#include <bit>
 
 ClientOperate ClientOperate::parse(const uint8_t* data, size_t len)
 {
@@ -478,6 +479,14 @@ size_t ClientSnapshotAck::pack(const ClientSnapshotAck& ack, uint8_t* out)
     return client_snapshot_ack_packet_size;
 }
 
+namespace
+{
+bool ValidCursor(float coordinate)
+{
+    return std::isfinite(coordinate) && std::abs(coordinate) <= 16777216.f;
+}
+}
+
 size_t ClientInputFrame::GetPacketSize(const uint8_t* data, size_t len)
 {
     if (!data || len < client_input_frame_packet_size || !IsPacketStart(data[0])) return 0;
@@ -504,6 +513,16 @@ ClientInputFrame ClientInputFrame::parse(const uint8_t* data, size_t len, bool* 
     frame.is_attacking = ((flags >> attacking_bit) & bit_mask) != 0;
     frame.is_defending = ((flags >> defending_bit) & bit_mask) != 0;
     frame.is_digging = ((flags >> digging_bit) & bit_mask) != 0;
+    if (flags & 0xf0) return {};
+    ++offset;
+    const auto coordinate = [&]() {
+        uint32_t bits = 0;
+        for (unsigned i = 0; i < 4; ++i) bits |= uint32_t(data[offset++]) << (8 * i);
+        return std::bit_cast<float>(bits);
+    };
+    const florrbt::Vector2f point{coordinate(), coordinate()};
+    if (!ValidCursor(point.x) || !ValidCursor(point.y)) return {};
+    if (flags & (1u << cursor_bit)) frame.cursor = point;
     if (ok) *ok = true;
     return frame;
 }
@@ -511,6 +530,8 @@ ClientInputFrame ClientInputFrame::parse(const uint8_t* data, size_t len, bool* 
 size_t ClientInputFrame::pack(const ClientInputFrame& frame, uint8_t* out)
 {
     if (!out) return 0;
+    const auto point = frame.cursor.value_or(florrbt::Vector2f{});
+    if (!ValidCursor(point.x) || !ValidCursor(point.y)) return 0;
     size_t offset = 0;
     out[offset++] = client_input_frame_packet_type;
     for (uint8_t byte = 0; byte < 4; ++byte)
@@ -523,6 +544,12 @@ size_t ClientInputFrame::pack(const ClientInputFrame& frame, uint8_t* out)
     if (frame.is_attacking) flags |= bit_mask << attacking_bit;
     if (frame.is_defending) flags |= bit_mask << defending_bit;
     if (frame.is_digging) flags |= bit_mask << digging_bit;
+    if (frame.cursor) flags |= bit_mask << cursor_bit;
     out[offset++] = flags;
+    for (float value : {point.x, point.y})
+    {
+        const auto bits = std::bit_cast<uint32_t>(value);
+        for (unsigned i = 0; i < 4; ++i) out[offset++] = static_cast<uint8_t>(bits >> (8 * i));
+    }
     return offset;
 }

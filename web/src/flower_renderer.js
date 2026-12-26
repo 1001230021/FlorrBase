@@ -17,8 +17,9 @@ export const titanGeometry = Object.freeze({
   toothTipHalfSectorRatio: 0.125,
 });
 
+export const magicCyan = "#42e3f5";
 export const magicEyeOutline = Object.freeze({
-  color: "#42e3f5",
+  color: magicCyan,
   width: 3.2,
 });
 
@@ -123,9 +124,18 @@ export function drawTitanBody(ctx, radius, palette, heavyRim = false) {
   }
 }
 
-export function drawFlowerFace(ctx, radius, face, palette, { dummy = false, magicEye = false, detachment = null } = {}) {
+export function drawFlowerFace(ctx, radius, face, palette, { dummy = false, magicEye = false, magicEyeSeconds = 0, detachment = null } = {}) {
   if (!(radius > 0)) return;
   const g = flowerGeometry;
+  const held = magicEye && !face.dead && !dummy && Number.isFinite(magicEyeSeconds)
+    ? Math.max(0,magicEyeSeconds) : 0;
+  // Keep the flower's normal round pupils and gaze throughout the cast.
+  const excess = Math.min(1, Math.max(0, (held-1.1)/.2));
+  const opening = Math.min(1,held) * (1-excess);
+  const rx = g.eyeRX + .55*opening;
+  const ry = g.eyeRY + .75*opening - 1.1*excess;
+  const border = magicEyeOutline.width + .55*opening + (held>=.999 && held<=1.101 ? 1.45 : 0);
+  const eyeColor = magicEyeOutline.color;
   ctx.save();
   ctx.scale(radius / 25, radius / 25);
   ctx.lineCap = "round";
@@ -144,8 +154,8 @@ export function drawFlowerFace(ctx, radius, face, palette, { dummy = false, magi
       }
     };
     if (magicEye) {
-      ctx.strokeStyle = magicEyeOutline.color;
-      ctx.lineWidth = 3 + magicEyeOutline.width;
+      ctx.strokeStyle = eyeColor;
+      ctx.lineWidth = 3 + border;
       traceDeadEyes();
       ctx.stroke();
     }
@@ -157,12 +167,12 @@ export function drawFlowerFace(ctx, radius, face, palette, { dummy = false, magi
     ctx.save();
     ctx.beginPath();
     for (const x of [-g.eyeX, g.eyeX]) {
-      ctx.moveTo(x + g.eyeRX, g.eyeY);
-      ctx.ellipse(x, g.eyeY, g.eyeRX, g.eyeRY, 0, 0, Math.PI * 2);
+      ctx.moveTo(x + rx, g.eyeY);
+      ctx.ellipse(x, g.eyeY, rx, ry, 0, 0, Math.PI * 2);
     }
     if (magicEye) {
-      ctx.strokeStyle = magicEyeOutline.color;
-      ctx.lineWidth = magicEyeOutline.width;
+      ctx.strokeStyle = eyeColor;
+      ctx.lineWidth = border;
       ctx.stroke();
     }
     ctx.fillStyle = ink;
@@ -184,8 +194,8 @@ export function drawFlowerFace(ctx, radius, face, palette, { dummy = false, magi
   if (face.brow > 0.001 && !face.dead && !dummy) {
     ctx.fillStyle = palette.fill;
     const brow = Math.max(0, Math.min(flowerGeometry.attackBrow, face.brow));
-    const eyeTop = g.eyeY - g.eyeRY - 0.5;
-    const outerX = g.eyeX + g.eyeRX + 2;
+    const eyeTop = g.eyeY - ry - 0.5;
+    const outerX = g.eyeX + rx + 2;
     const top = eyeTop - 3 + brow * 8;
     ctx.beginPath();
     ctx.moveTo(-outerX, eyeTop - 6); ctx.lineTo(outerX, eyeTop - 6);
@@ -196,14 +206,14 @@ export function drawFlowerFace(ctx, radius, face, palette, { dummy = false, magi
     if (magicEye) {
       ctx.save();
       ctx.beginPath();
-      const expansion = magicEyeOutline.width * 0.5;
+      const expansion = border * 0.5;
       for (const x of [-g.eyeX, g.eyeX]) {
-        ctx.moveTo(x + g.eyeRX + expansion, g.eyeY);
-        ctx.ellipse(x, g.eyeY, g.eyeRX + expansion, g.eyeRY + expansion, 0, 0, Math.PI * 2);
+        ctx.moveTo(x + rx + expansion, g.eyeY);
+        ctx.ellipse(x, g.eyeY, rx + expansion, ry + expansion, 0, 0, Math.PI * 2);
       }
       ctx.clip();
-      ctx.strokeStyle = magicEyeOutline.color;
-      ctx.lineWidth = magicEyeOutline.width;
+      ctx.strokeStyle = eyeColor;
+      ctx.lineWidth = border;
       ctx.beginPath();
       ctx.moveTo(-outerX, top);
       ctx.lineTo(0, top + 6);

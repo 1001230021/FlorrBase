@@ -41,13 +41,16 @@ void DepositGroundBudget(CGameWorld& world, EWorldPlane plane, florrbt::Vector2f
     };
     const auto impact = center_of(end);
     const auto displacement = end - start;
-    const unsigned steps = static_cast<unsigned>(std::clamp(
-        std::ceil(Length(displacement) / (size * 0.5f)), 1.f, 256.f));
+    // Sample both halves equally. Roundoff near a cell multiple can otherwise
+    // produce an odd count and skip the cell crossed at the geometric midpoint.
+    const unsigned steps = 2u * static_cast<unsigned>(std::clamp(
+        std::ceil(Length(displacement) / size), 1.f, 128.f));
     std::vector<florrbt::Vector2f> trail;
     trail.reserve(steps);
     for (unsigned step = 0; step < steps; ++step)
     {
-        const auto center = center_of(start + displacement * (static_cast<float>(step) / steps));
+        const auto center = center_of(step == steps / 2 ? (start + end) * .5f
+            : start + displacement * (static_cast<float>(step) / steps));
         if (center != impact && (trail.empty() || trail.back() != center)) trail.push_back(center);
     }
     auto& field = world.DetachmentField();

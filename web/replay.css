@@ -1,12 +1,17 @@
 /* The replay page shares the menu palette and the in-world HUD typography. */
-.replay-link, #replay {
+#replay {
   font: 700 16px/1.25 var(--ui-font-family);
   color: white;
   -webkit-text-stroke: 2.5px var(--florr-ink);
   paint-order: stroke fill;
 }
-.replay-link { display:inline-block; text-decoration:none; margin-top:12px; padding:5px 12px; }
-.replay-link:hover { color:#ffe575; }
+.florr-ui .top-action.replay-link {
+  display: grid; place-items: center; background: #55adce; border-color: #4187a1; text-decoration: none;
+}
+.replay-link::after {
+  content: ""; display: block; width: 42%; height: 52%; margin: auto;
+  background: white; clip-path: polygon(8% 0, 100% 50%, 8% 100%);
+}
 body.world-replay > :not(#game):not(#replay) { display:none !important; }
 body.world-replay #game { pointer-events:auto; touch-action:none; cursor:grab; }
 #replay {

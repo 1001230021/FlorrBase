@@ -149,13 +149,14 @@ class LoadClient:
             move_y = round(math.sin(direction) * 127)
 
         self.send(struct.pack(
-            "<BIQbbB",
+            "<BIQbbBff",
             INPUT_FRAME_PACKET_TYPE,
             self.input_sequence,
             self.estimate_target_tick(),
             move_x,
             move_y,
             1 if attack else 0,
+            0.0, 0.0,  # no cursor
         ))
         self.input_sequence = (self.input_sequence + 1) & 0xFFFFFFFF
 

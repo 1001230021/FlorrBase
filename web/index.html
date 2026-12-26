@@ -49,7 +49,6 @@
         <button type="button" class="start-map-button" disabled>Jungle</button>
         <button type="button" class="start-map-button" disabled>Hel</button>
       </div>
-      <a href="?demo" class="replay-link">▶ 录像回放</a>
       <p id="startStatus" class="auth-status" role="status" aria-live="polite"></p>
     </main>
 
@@ -284,9 +283,6 @@
       class="top-left-actions ui hidden"
       aria-label="Top left actions"
     >
-      <button id="returnMenuBtn" class="top-action top-action-exit hidden" type="button"
-        title="Return to start" aria-label="Return to start"
-        data-i18n-title="ui.quick.returnMenu" data-i18n-aria-label="ui.quick.returnMenu">×</button>
       <button id="accountBtn" class="top-action top-action-account" type="button"
         title="Account" aria-label="Account" aria-pressed="false" aria-controls="accountPanel"
         data-i18n-title="ui.auth.account" data-i18n-aria-label="ui.auth.account">
@@ -316,6 +312,10 @@
       >
         <span class="top-action-icon" aria-hidden="true"></span>
       </button>
+      <a href="?demo" id="replayBtn" class="top-action replay-link" title="录像回放" aria-label="录像回放"></a>
+      <button id="returnMenuBtn" class="top-action top-action-exit hidden" type="button"
+        title="Return to start" aria-label="Return to start"
+        data-i18n-title="ui.quick.returnMenu" data-i18n-aria-label="ui.quick.returnMenu">×</button>
     </section>
 
     <section
@@ -358,7 +358,6 @@
         class="chat-hint"
         type="button"
       >
-        <span data-i18n="ui.chat.hint">Press [ENTER] or click here to chat</span>
         <span data-i18n="ui.mobile.chat">Chat</span>
       </button>
       <div

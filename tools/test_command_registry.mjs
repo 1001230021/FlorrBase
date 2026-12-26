@@ -72,6 +72,15 @@ same(
   packInputFrame(7, 0, 1, -1, true, false, false),
   'input.frame',
 );
+const aimed = encodeCommand(CommandId.inputFrame, {
+  sequence: 42, targetServerTick: 0x100000002, moveX: -1, moveY: 64 / 127,
+  attacking: true, cursor: { x: 1.5, y: -2 },
+});
+assert.deepEqual([...aimed], [0xf8,42,0,0,0,2,0,0,0,1,0,0,0,129,64,9,0,0,192,63,0,0,0,192]);
+for (const cursor of [null, { x: NaN, y: 2 }, { x: 1, y: Infinity }]) {
+  const neutral = packInputFrame(1, 0, 0, 0, false, false, false, cursor);
+  assert.deepEqual([...neutral.slice(13)], Array(11).fill(0));
+}
 // packChat 会截断超长文本（最多 180 字节），编码器必须保持同样的截断结果。
 const longChat = 'x'.repeat(400);
 assert.deepEqual(

@@ -333,7 +333,9 @@
         "healingPerHit": "每次命中 x0.8",
         "cosmeticOnly": "仅外观效果",
         "linkTwoMobs": "连接两个生物",
-        "halfCurrentMana": "当前魔力的 50%",
+        "chargeMana": "松开防御消耗当前魔力的 10–100%",
+        "missileCharge": "1–6倍 · 1.5–2.25秒达峰",
+        "eyeCharge": "1–4倍 · 蓄力1–1.1秒达峰",
         "forwardSpeedBoost": "沿移动方向加速"
       }
     },

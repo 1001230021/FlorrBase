@@ -491,7 +491,9 @@ const petalInfoValueKeys = Object.freeze({
   "x0.8 per hit": "healingPerHit",
   "Cosmetic only": "cosmeticOnly",
   "Link two mobs": "linkTwoMobs",
-  "50% current mana": "halfCurrentMana",
+  "10–100% on release": "chargeMana",
+  "1–6× · 1.5–2.25s": "missileCharge",
+  "1–4× · 1–1.1s": "eyeCharge",
   "Forward speed boost": "forwardSpeedBoost",
 });
 
@@ -704,11 +706,13 @@ export function buildPetalInfo(petalType, rarity) {
     case petalMagicMissileType:
       addCombat(35 * scale, 2 * scale, 0.1);
       addNumber("Mana cost", magicManaCost(5.4, rarity));
+      addRow("Effect", "1–6× · 1.5–2.25s");
       addSeconds("Lifetime", 5);
       break;
     case petalMagicEyeType:
       addSeconds("Trigger CD", 1);
-      addRow("Mana cost", "50% current mana");
+      addRow("Mana cost", "10–100% on release");
+      addRow("Effect", "1–4× · 1–1.1s");
       addNumber("Damage / mana", magicEyeDamagePerMana(rarity));
       addNumber("Chain", 7);
       break;

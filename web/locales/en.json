@@ -333,7 +333,9 @@
         "healingPerHit": "x0.8 per hit",
         "cosmeticOnly": "Cosmetic only",
         "linkTwoMobs": "Link two mobs",
-        "halfCurrentMana": "50% current mana",
+        "chargeMana": "Release defense · 10–100% of current mana",
+        "missileCharge": "1–6× · peak 1.5–2.25s",
+        "eyeCharge": "1–4× · peak 1–1.1s",
         "forwardSpeedBoost": "Forward speed boost"
       }
     },

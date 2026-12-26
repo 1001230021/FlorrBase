@@ -53,7 +53,7 @@ CommandSpec {
 
 | id | 线上格式 | 形状 | 参数 | 结果 |
 |---|---|---|---|---|
-| `input.frame` | 0xF8，16 字节 | sustained | `sequence:u32`、`target_tick:u64`（当前恒 0）、`move_x/move_y:int8`、`attack/defend/dig` 位 | 无直接回执；服务端延迟 1..8 tick 调度 |
+| `input.frame` | 0xF8，24 字节（1.2.6） | sustained | `sequence:u32`、`target_tick:u64`（当前恒 0）、`move_x/move_y:int8`、`attack/defend/dig/cursor_valid` 位、`cursor_x/cursor_y:float32 LE` | 无直接回执；服务端延迟 1..8 tick 调度 |
 | `chat.say` | `ClientChatRequest` | instant | 频道 flag、UTF-8 文本 ≤180 字节 | 聊天事件/回显 |
 | `skill.use` | `ClientSkillRequest` | instant | 技能序号 | 技能反馈；同刻只允许一个在途 |
 | `talent.allocate` | `ClientTalentRequest` | instant | 节点 id/rarity/rank 列表 | OwnerState（state_observed，不是事务回执） |

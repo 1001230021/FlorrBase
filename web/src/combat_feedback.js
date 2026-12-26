@@ -39,6 +39,7 @@ export function createCombatFeedback() {
   }
 
   return {
+    show: publish,
     add(hits, now) {
       settleDue(now);
       for (const hit of hits || []) {

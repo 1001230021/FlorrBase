@@ -198,6 +198,7 @@ class CMagicMissileBehavior final : public CMissileBehavior
 {
   public:
     float GetSpawnManaCost(ERarity rarity) const override { return MagicManaCost(5.4f, rarity); }
+    void OnPetalHit(CPetal* owner, ERarity rarity, CEntity* target, float& damage) override;
     SPetalStats GetPetalStats(ERarity rarity) const override;
 };
 

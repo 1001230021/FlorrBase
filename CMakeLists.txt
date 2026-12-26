@@ -5,7 +5,7 @@ if(POLICY CMP0091)
     # 旧子项目重设最低版本时也须沿用同一 CRT 策略。
     set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
 endif()
-project(FlorrBt VERSION 1.2.5)
+project(FlorrBt VERSION 1.2.6)
 include(cmake/MsvcIncludePrefix.cmake)
 
 set(CMAKE_CXX_STANDARD 20)

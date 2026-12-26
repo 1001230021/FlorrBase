@@ -201,7 +201,8 @@ class CGameWorld
     void QueuePsionicDamage(CMobBase* receiver, float damage, CEntity* attacker, EDamageType damage_type);
     void RecordCombatDamage(const CEntity& target, float amount, EDamageType kind, CEntity* source);
     const std::vector<SCombatFeedbackHit>& GetCombatFeedback() const { return m_combat_feedback; }
-    void ClearCombatFeedback() { m_combat_feedback.clear(); m_combat_feedback_indices.clear(); }
+    std::uint64_t CombatFeedbackBatch() const { return m_feedback_batch; }
+    void ClearCombatFeedback() { ++m_feedback_batch; m_combat_feedback.clear(); m_combat_feedback_indices.clear(); }
     CEntity* FindClosestEntity(const florrbt::Vector2f& center, float max_range,
                                std::function<bool(const CEntity*)> filter = nullptr) const;
     CEntity* FindClosestEntityByEdge(const florrbt::Vector2f& center, float max_edge_range,
@@ -470,6 +471,7 @@ class CGameWorld
     ETickPolicy m_tick_policy = ETickPolicy::FullSimulation;
     bool m_frame_dispatch_active = false;
     bool m_last_tick_passive = false;
+    std::uint64_t m_feedback_batch = 0; // Transient observer cursor, never persisted.
     std::vector<SCombatFeedbackHit> m_combat_feedback;
     std::unordered_map<std::uint64_t, size_t> m_combat_feedback_indices;
 };

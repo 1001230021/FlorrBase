@@ -489,3 +489,18 @@ TEST(WorldTransferCancelsSpatialSkillsAndQueuedInputWithoutResettingCooldowns)
     crab->Tick(0.05f);
     CHECK(crab->Pos() == arrival);
 }
+
+TEST(HornetMissileTurnStopsLocomotion)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    auto* hornet = Spawn(world, EMobType::Hornet);
+    hornet->SetController(std::make_unique<CPlayerController>());
+    hornet->Tick(0.f);
+    CHECK(dynamic_cast<IHornetMob*>(hornet)->TryCastMissileInDirection({1.f, 0.f}));
+    const auto start = hornet->Pos();
+    hornet->m_vel = {100.f, 30.f};
+    hornet->Tick(.01f);
+    CHECK_NEAR(Length(hornet->Pos() - start), 0.f, .001f);
+    CHECK_NEAR(Length(hornet->m_vel), 0.f, .001f);
+}

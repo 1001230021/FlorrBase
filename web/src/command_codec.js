@@ -20,6 +20,7 @@ export function encodeCommand(id, args = {}) {
         !!args.attacking,
         !!args.defending,
         !!args.digging,
+        args.cursor,
       );
     case CommandId.chatSay:
       return packChat(args.flag ?? 0, args.message ?? '');

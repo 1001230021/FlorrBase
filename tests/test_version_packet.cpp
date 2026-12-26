@@ -195,3 +195,36 @@ TEST(AuthRecoveryPacketsRoundTripAndRejectTruncatedCredentials)
     CHECK(reply.auth_recovery_expires_at == message.auth_recovery_expires_at);
     CHECK(ServerMessage::parse(bytes.data(), bytes.size() - 1).type == ServerMessage::Type::Unknown);
 }
+
+TEST(InputFrameHasIndependentWorldCursorAndFixedStride)
+{
+    ClientInputFrame frame;
+    frame.sequence = 42;
+    frame.target_server_tick = 0x100000002ULL;
+    frame.move_x = -127;
+    frame.move_y = 64;
+    frame.is_attacking = true;
+    frame.cursor = florrbt::Vector2f{1.5f, -2.f};
+    uint8_t bytes[48]{};
+    CHECK(ClientInputFrame::pack(frame, bytes) == 24);
+    CHECK(bytes[15] == 9 && bytes[18] == 0xc0 && bytes[19] == 0x3f && bytes[23] == 0xc0);
+    CHECK(ClientInputFrame::GetPacketSize(bytes, 48) == 24);
+    bool ok = false;
+    for (size_t n = 0; n < 24; ++n)
+    {
+        CHECK(ClientInputFrame::GetPacketSize(bytes, n) == 0);
+        ClientInputFrame::parse(bytes, n, &ok);
+        CHECK(!ok);
+    }
+    const auto decoded = ClientInputFrame::parse(bytes, 24, &ok);
+    CHECK(ok && decoded.sequence == 42 && decoded.target_server_tick == frame.target_server_tick);
+    CHECK(decoded.move_x == -127 && decoded.move_y == 64 && decoded.is_attacking);
+    CHECK(decoded.ToOperate().cursor == frame.cursor);
+    bytes[19] = 0x7f;
+    ClientInputFrame::parse(bytes, 24, &ok);
+    CHECK(!ok);
+    frame.cursor.reset();
+    CHECK(ClientInputFrame::pack(frame, bytes) == 24);
+    CHECK(!ClientInputFrame::parse(bytes, 24, &ok).cursor && ok);
+    CHECK(bytes[15] == 1 && bytes[19] == 0 && bytes[23] == 0);
+}

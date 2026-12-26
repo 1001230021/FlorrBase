@@ -82,6 +82,10 @@ const equipment = Object.freeze({
   paranormal_goggles: Object.freeze({ layer: 'over', offsetY: -.3, radiusScale: .85, rotationSpeed: 0 }),
   mecha_antennae: Object.freeze({ layer: 'over', offsetY: -.7, radiusScale: .85, rotationSpeed: 0 }),
 });
+// Tip minus the midpoint of the SVG base. The cyan sprite has a different axis.
+export const magicMissileSourceAngle = Math.atan2(26.446, 16.9805);
+export const missileSourceAngle = Math.atan2(20.55, 17.527);
+
 export function petalAssetInfo(type, rarity = 0) {
   const asset = petalAssetFor(type, rarity);
   if (!asset) return null;
@@ -91,7 +95,8 @@ export function petalAssetInfo(type, rarity = 0) {
     equipment: equipment[key] || null,
     // 原图机身/弹体朝向；调用方用 angle-sourceAngle 旋转，不能统一减 π/4。
     sourceAngle: key === 'mecha_missile' ? Math.atan2(26.922, 5.016) :
-      ['missile','magic_missile'].includes(key) ? Math.atan2(20.55,17.527) :
+      key === 'magic_missile' ? magicMissileSourceAngle :
+      key === 'missile' ? missileSourceAngle :
       key === 'laser' ? Math.atan2(664.866, 527.606) : null,
     beamAsset: key === 'laser' ? './assets/petals/laser_beam.svg' : null,
     singleAsset: key === 'peas' ? './assets/petals/pea_missile.svg' : null };

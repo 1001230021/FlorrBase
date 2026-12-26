@@ -179,6 +179,7 @@ export function updatePlayUiVisibility() {
   const topLeftActions = document.getElementById("topLeftActions");
   setAnimatedVisibility(topLeftActions, true, { duration: 220 });
   codexBtn?.classList.toggle("hidden", !visible);
+  document.getElementById("replayBtn")?.classList.toggle("hidden", visible);
   document.getElementById("returnMenuBtn")?.classList.toggle("hidden", !visible);
   ui.chatUi.setVisible(visible);
   ui.mobileControls?.setMode(state.mobileControlMode);

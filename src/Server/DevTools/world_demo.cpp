@@ -1,4 +1,9 @@
 #include "world_demo.h"
+#include "../Game/systems/snapshot_service.h"
+#include "../Game/systems/observer_snapshot.h"
+#include "../Game/game_services.h"
+#include "../Game/entities/mob.h"
+#include "../Game/entities/projectile.h"
 #include "../Game/gameworld.h"
 #include "../../Engine/logger.h"
 #include "../../Engine/map_types.h"
@@ -26,12 +31,158 @@ template<class T> void Number(std::string& out, T number)
     out.append(buf, result.ptr);
 }
 
+// Demo v2 carries only the presentation allowlist. Never serialize names or account data.
+template<class... T> void Tuple(std::string& out, T... values)
+{
+    out += '[';
+    auto append = [&](auto value) {
+        if (out.back() != '[') out += ',';
+        Number(out, value);
+    };
+    (append(values), ...);
+    out += ']';
+}
+
+void Reference(std::string& out, const SEntityHandle& h, int index = 0)
+{
+    if (!h.IsValid()) { out += "null"; return; }
+    out += '[';
+    Number(out, h.id);
+    out += ",\"";
+    Number(out, h.generation);
+    out += "\",";
+    Number(out, index);
+    out += ']';
+}
+
+std::string Visual(const CEntity& entity, const ServerEntitySnap& snap)
+{
+    std::string out;
+    out.reserve(96);
+    out += '[';
+    Number(out, snap.hp_percent);
+    out += ','; Number(out, snap.shield_percent);
+    out += ','; Number(out, snap.flags);
+    out += ',';
+    if (snap.runtime_value) Number(out, *snap.runtime_value);
+    else out += "null";
+    out += ',';
+    const auto& p = snap.presentation;
+    if (p.HasState()) Tuple(out, int(p.action), p.variant, p.sequence, p.elapsed, p.duration, p.aim_angle);
+    else out += "null";
+    out += ",[";
+    for (const auto& state : snap.states)
+    {
+        if (out.back() != '[') out += ',';
+        Tuple(out, int(state.type), state.rarity, state.value);
+    }
+    out += "],";
+    const auto* projectile = dynamic_cast<const CProjectile*>(&entity);
+    const auto* owner = projectile ? projectile->GetOwner() : nullptr;
+    Reference(out, owner ? owner->GetHandle() : SEntityHandle{});
+    out += ',';
+    if (const auto* body = dynamic_cast<const IMultiSegmentBodyMob*>(&entity))
+        Reference(out, body->RootHandle(), body->SegmentIndex());
+    else out += "null";
+    out += ',';
+    if (snap.pallid) Tuple(out, snap.pallid->plane, snap.pallid->phase, snap.pallid->detachment);
+    else out += "null";
+    out += ",[";
+    for (const auto& slot : snap.primary_slots)
+    {
+        if (out.back() != '[') out += ',';
+        out += '[';
+        Number(out, slot.petal_type);
+        out += ','; Number(out, slot.rarity);
+        out += ','; Number(out, int(slot.visual_type));
+        for (const auto& copy : slot.copies)
+        {
+            out += ',';
+            out += '[';
+            Number(out, int(copy.state));
+            out += ','; Number(out, copy.progress);
+            out += ',';
+            using VisualType = SOwnerPetalSlot::EVisualType;
+            switch (slot.visual_type)
+            {
+            case VisualType::Angle: Number(out, UnpackAngle(static_cast<int16_t>(copy.visual_value))); break;
+            case VisualType::Size: Number(out, copy.visual_value / 65535.f); break;
+            case VisualType::CounterFloat: Number(out, copy.visual_number); break;
+            default: Number(out, copy.visual_value); break;
+            }
+            out += ']';
+        }
+        out += ']';
+    }
+    out += "]]";
+    return out;
+}
+
+struct SSceneWriter final : IPlayerSceneWriter
+{
+    std::string tiles = "[", walls = "[";
+    bool TerrainTile(std::uint8_t layer, std::uint16_t row, std::uint16_t col, std::uint32_t gid) override
+    {
+        if (tiles.size() > queue_limit) return false;
+        if (tiles.size() > 1) tiles += ',';
+        Tuple(tiles, layer, row, col, gid);
+        return true;
+    }
+    bool RemoveWall(florrbt::Vector2f min, florrbt::Vector2f max) override
+    {
+        if (walls.size() > queue_limit) return false;
+        if (walls.size() > 1) walls += ',';
+        Tuple(walls, min.x, min.y, max.x, max.y);
+        return true;
+    }
+};
+
+// Network feedback is cumulative until its batch is cleared. Subtract only
+// the matching prefix of the same batch, including when recording starts mid-batch.
+struct SHitCursor
+{
+    std::uint64_t batch = 0;
+    std::vector<SCombatFeedbackHit> previous;
+
+    void Advance(const CGameWorld& world)
+    {
+        batch = world.CombatFeedbackBatch();
+        previous = world.GetCombatFeedback();
+    }
+
+    void Append(std::string& out, const CGameWorld& world)
+    {
+        out += '[';
+        const auto& hits = world.GetCombatFeedback();
+        for (size_t i = 0; i < hits.size(); ++i)
+        {
+            const auto& hit = hits[i];
+            float amount = hit.amount;
+            if (batch == world.CombatFeedbackBatch() && i < previous.size() &&
+                previous[i].target_generation == hit.target_generation && previous[i].target_id == hit.target_id &&
+                previous[i].kind == hit.kind)
+                amount -= previous[i].amount;
+            if (!(amount > 0)) continue;
+            if (out.back() != '[') out += ',';
+            out += '[';
+            Number(out, hit.target_id);
+            out += ",\""; Number(out, hit.target_generation); out += '"';
+            for (float v : {hit.pos.x, hit.pos.y, hit.radius, amount}) { out += ','; Number(out, v); }
+            for (int v : {hit.kind, hit.source_type, hit.source_rarity}) { out += ','; Number(out, v); }
+            out += ']';
+        }
+        out += ']';
+        Advance(world);
+    }
+};
+
 struct SRow
 {
     std::uint64_t generation;
     int family, type, projectile, rarity, team;
     float x, y, radius, health, angle;
     int flags;
+    std::string visual;
     bool operator==(const SRow&) const = default;
 
     void Append(std::string& out, int id) const
@@ -45,6 +196,7 @@ struct SRow
         for (float v : {x, y, radius, health, angle}) { out += ','; Number(out, v); }
         out += ',';
         Number(out, flags);
+        out += ','; out += visual;
         out += ']';
     }
 };
@@ -54,7 +206,7 @@ std::string Header(const CGameWorld& world)
     auto name = world.GetMapName();
     for (auto& ch : name)
         if (ch < 32 || ch == '"' || ch == '\\') ch = '_';
-    std::string out = "[\"FBT\",1," + std::to_string(world.GetId()) + ",\"" +
+    std::string out = "[\"FBT\",2," + std::to_string(world.GetId()) + ",\"" +
         std::to_string(world.GetInstanceGeneration()) + "\",\"" + name + "\",";
     const auto* map = world.GetMap();
     if (!map) return out + "0,0,[]]\n";
@@ -84,6 +236,8 @@ struct CWorldDemo::SSession
     std::uint64_t generation;
     unsigned frames = 0, last_marker = 0, markers = 0;
     size_t bytes = 0;
+    SHitCursor hits;
+    std::uint64_t revision = 0;
     struct SEntry { SRow row; unsigned seen; };
     std::unordered_map<int, SEntry> entities;
     std::unique_ptr<FILE, decltype(&std::fclose)> file{nullptr, &std::fclose};
@@ -147,6 +301,7 @@ bool CWorldDemo::Start(const CGameWorld& world, const std::filesystem::path& dir
     if (ec) return false;
     auto s = std::make_unique<SSession>();
     s->world_id = world.GetId();
+    s->hits.Advance(world);
     s->generation = world.GetInstanceGeneration();
     if (!s->Push(Header(world))) { m_status = "invalid or oversized map"; return false; }
     const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
@@ -208,18 +363,33 @@ void CWorldDemo::Capture(const CGameWorld& world, float dt)
     line += key ? "[1,1," : "[1,0,";
     Number(line, dt);
     bool valid = true;
+    line += ",[";
+    const auto& terrain = world.Terrain();
+    if (key || s.revision != terrain.Revision())
+    {
+        SSceneWriter writer;
+        valid = terrain.WritePlayerScene(writer) && terrain.WallBoard().WritePlayerScene(writer);
+        line += '['; line += writer.tiles; line += "],"; line += writer.walls; line += "]]";
+        s.revision = terrain.Revision();
+    }
+    else line += "null";
+    line += ',';
+    s.hits.Append(line, world);
+    line += ']';
+    const CSnapshotService snapshots;
     world.ForEachEntity([&](const CEntity* e) {
         if (!valid || e->IsMarkedForDes()) return;
         const auto h = e->GetHandle();
-        const SRow row{h.generation, int(e->GetEntityType()), e->GetNetworkType(), int(e->GetProjectileType()),
-            int(e->NetworkRarity()), e->Team(), e->Pos().x, e->Pos().y, e->Radius(), e->Health(),
-            e->HasFacing() ? e->FacingAngle() : 0.f, int(e->HasFacing()) | (int(e->IsDead()) << 1)};
+        const auto snap = BuildObserverSnapshot(snapshots, *e);
+        SRow row{h.generation, int(e->GetEntityType()), snap.entity_type, int(e->GetProjectileType()),
+            int(snap.rarity), e->GetEntityType() == EEntityType::Drop ? int(snap.team) : e->Team(), e->Pos().x, e->Pos().y, e->Radius(), e->Health(),
+            e->HasFacing() ? e->FacingAngle() : 0.f, int(e->HasFacing()) | (int(e->IsDead()) << 1), Visual(*e, snap)};
         if (!h.IsValid() || !std::isfinite(row.x) || !std::isfinite(row.y) || !std::isfinite(row.radius) ||
             !std::isfinite(row.health) || !std::isfinite(row.angle) || line.size() > queue_limit)
         { valid = false; return; }
-        auto [it, added] = s.entities.try_emplace(h.id, SSession::SEntry{row, s.frames});
+        auto [it, added] = s.entities.try_emplace(h.id);
         if (key || added || !(it->second.row == row)) row.Append(line, h.id);
-        it->second = {row, s.frames};
+        it->second = {std::move(row), s.frames};
     });
     for (auto it = s.entities.begin(); it != s.entities.end();)
     {

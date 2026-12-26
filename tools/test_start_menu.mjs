@@ -72,6 +72,13 @@ try {
     assert.equal(await page.locator("#accountPanel #authFields").count(), 1, "the account form stays in the account panel");
     assert.equal(await page.locator("#startMapPicker button:disabled").count(), 4, "unfinished maps are disabled");
     assert(await garden.isEnabled());
+    const replay = page.locator("#replayBtn");
+    assert(await replay.isVisible());
+    assert.equal(await replay.getAttribute("href"), "?demo");
+    for (const control of [replay, page.locator("#topSettingsBtn"), page.locator("#accountBtn")]) {
+      await control.focus();
+      assert.equal(await control.evaluate(el=>getComputedStyle(el).boxShadow), "none");
+    }
     const startBox = await start.boundingBox();
     assert(startBox.x + startBox.width <= viewport.width && startBox.y + startBox.height <= viewport.height);
     await page.screenshot({ path: resolve(output, viewport.width + "x" + viewport.height + "-landing.png") });
@@ -83,6 +90,7 @@ try {
     assert.deepEqual(modes, [], "opening the login panel cannot enter the game");
     await page.locator("#wsUrl").fill("ws://start-menu.local/ws");
     await page.locator("#account").fill(account);
+    assert.equal(await page.locator("#account").evaluate(el=>getComputedStyle(el).outlineStyle), "none");
     await page.locator("#password").fill("fixture-only-password");
     const loginMode = viewport.width === 390 ? AuthMode.AccountRegister : AuthMode.AccountLogin;
     if (loginMode === AuthMode.AccountRegister) await page.locator("#registerMode").check();
@@ -105,6 +113,8 @@ try {
     await start.click();
     await page.waitForFunction(async () => (await import("/src/app_context.js")).state.authenticated);
     assert.equal(modes.at(-1), AuthMode.EnterGame);
+    assert(await replay.isHidden());
+    assert(await page.locator("#chatHint span").isVisible());
     await page.locator("#returnMenuBtn").click();
     await page.waitForFunction(async () => {
       const { state } = await import("/src/app_context.js");

@@ -49,7 +49,7 @@ constexpr size_t client_extended_packet_size = 3;
 constexpr size_t client_auth_header_size = 8;
 constexpr size_t client_chat_header_size = 3;
 constexpr size_t client_snapshot_ack_packet_size = 5;
-constexpr size_t client_input_frame_packet_size = 16;
+constexpr size_t client_input_frame_packet_size = 24;
 constexpr size_t client_skill_packet_size = 2;
 constexpr size_t client_talent_header_size = 3;
 constexpr size_t talent_packet_item_size = 4;
@@ -93,6 +93,7 @@ struct ClientOperate
         Unknown = 0xff,
     } type = Type::Unknown;
 
+    std::optional<florrbt::Vector2f> cursor;
     std::optional<int8_t> move_x;
     std::optional<int8_t> move_y;
 
@@ -286,6 +287,8 @@ struct ClientSnapshotAck
 
 struct ClientInputFrame
 {
+    static constexpr uint8_t cursor_bit = 3;
+    std::optional<florrbt::Vector2f> cursor;
     static constexpr uint8_t attacking_bit = 0;
     static constexpr uint8_t defending_bit = 1;
     static constexpr uint8_t digging_bit = 2;
@@ -310,6 +313,7 @@ struct ClientInputFrame
     {
         ClientOperate op;
         op.type = ClientOperate::Type::Input;
+        op.cursor = cursor;
         op.move_x = move_x;
         op.move_y = move_y;
         op.is_attacking = is_attacking;

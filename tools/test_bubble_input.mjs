@@ -7,16 +7,17 @@ import { quantizeMoveIntent } from "../web/src/movement_input.js";
 
 const game = readFileSync(new URL("../web/src/game.js", import.meta.url), "utf8");
 const source = game.slice(game.indexOf("function flushInput("), game.indexOf("export function isOwnerDead("));
-const state = { connected: true, authenticated: true, devDebugOpen: false,
+const state = { mouse: { seen: false }, connected: true, authenticated: true, devDebugOpen: false,
   attacking: false, defending: false, holdAttack: false, holdDefense: false,
   sendTimer: 0, inputSequence: 0,
   lastInput: { x: 0, y: 0, attacking: false, defending: false, digging: false } };
 const touch = { attack: false, defend: false };
 const packets = [];
 const flush = vm.runInNewContext(`${source};flushInput`, {
-  state, returnMenuPending: false, ui: { mobileControls: { isAttacking: () => touch.attack, isDefending: () => touch.defend } },
+  state, returnMenuPending: false, ui: { mobileControls: { isMobileMode: () => false, isAttacking: () => touch.attack, isDefending: () => touch.defend } },
   performance: { now: () => 0 }, pruneStaleInputHolds() {}, releaseInputHolds() {}, isTyping: () => false,
   isOwnerDead: () => false, readMoveInput: () => ({ x: 0, y: 0 }), quantizeMoveIntent,
+  screenToWorld: point => ({ x: point.x + 50, y: point.y - 25 }),
   clamp, packInputFrame, packetInterval: .05, estimateInputTargetTick: () => 1,
   sendBytes(bytes) { packets.push(bytes); return true; },
 });
@@ -42,7 +43,11 @@ flush(.05);
 const before = packets.length;
 for (let frame = 0; frame < 120; frame++) flush(1 / 120);
 assert.ok(packets.length - before <= 21, "holding both does not create a packet/repeat storm");
+state.mouse = { seen: true, x: 10, y: 20 };
+flush(.05);
+assert.deepEqual(packets.at(-1), packInputFrame(state.inputSequence - 1, 0, 0, 0, true, true, false, { x: 60, y: -5 }));
 state.devDebugOpen = true; flush(.05);
+assert.equal(packets.at(-1)[15] & 8, 0);
 assert.equal(state.lastInput.attacking, false); assert.equal(state.lastInput.defending, false);
 
 const controller = readFileSync(new URL("../src/Server/Game/controllers/player_controller.cpp", import.meta.url), "utf8");

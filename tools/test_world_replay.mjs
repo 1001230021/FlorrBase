@@ -18,6 +18,23 @@ try {
     return route.fulfill({path:fileURLToPath(file)}).catch(()=>route.abort());
   });
   await page.goto(local?"http://127.0.0.1:8080/?demo":"http://replay.local/?demo");
+  // A fractional camera and diagonal flips must not expose the ground between water cells.
+  assert.equal(await page.evaluate(async()=>{
+    const {buildWaterTiles,drawWater}=await import("/src/water_surface.js");
+    const waterTiles=buildWaterTiles([{ref:{firstgid:1},tileset:{tiles:[{id:0,image:"water_c_1.svg"}]}}]);
+    const ctx=new OffscreenCanvas(400,240).getContext("2d");
+    ctx.scale(1.25,1.25);
+    const tiles=Array.from({length:24},(_,i)=>1|((i%8)<<29));
+    const map={tileWidth:128,tileHeight:128,width:6,height:4,waterTiles,
+      renderLayers:[{tiles,width:6,height:4,opacity:1}]};
+    for (const offset of [.3,1.2,3.75]) {
+      ctx.clearRect(0,0,320,192);
+      drawWater(ctx,map,{x:-offset,y:-.67},.736,320,192,offset*100);
+      const data=ctx.getImageData(0,0,400,240).data;
+      for(let i=3;i<data.length;i+=4) if(data[i]<250) return false;
+    }
+    return true;
+  }),true);
   const input=page.locator("#replay input[type=file]");
   // The browser-only job does not build the server. Exercise a player and
   // a visible Basic petal, then recycle its ID across a keyframe.
@@ -51,10 +68,35 @@ try {
     const {state}=await import("/src/app_context.js");
     return !!state.map && state.entities.size>0 && !state.authenticated && !state.ws;
   }),true);
+  // Exercise the same world-space trail on a v2 curved flight. A manual
+  // seek must discard the old actor even if id and generation are unchanged.
+  const arc = [["FBT",2,0,"1","garden",131072,131072,[]]];
+  for (let i=0;i<80;i++) {
+    const angle=i*.14;
+    arc.push([1,Number(!i),.05,[i ? null : [[],[]],[]],
+      [0,"1",1,6,0,1,1,10752,10752,36,55,0,1,
+        [1,0,0,Math.min(1.3,i*.05),null,[],null,null,null,[[77,1,0]]]],
+      [1,"2",2,176,1,1,1,10752+230*Math.sin(angle),10752-230*Math.cos(angle),10,2,angle,1,
+        [1,0,0,Math.min(1,i/30),[2,0,0,0,0,0],[],[0,"1",0],null,null,[]]]]);
+  }
+  arc.push([3,80]);
+  await input.setInputFiles(upload(arc));
+  await page.waitForFunction(()=>document.querySelector("#replay input[type=range]").max==="79");
+  await page.click('[data-action=play]');
+  await page.waitForFunction(async()=>{
+    const {state}=await import("/src/app_context.js");
+    const count=state.entities.get(1)?.missileTrail?.count;
+    return count>1 && count<=16 && state.entities.get(0)?.snapshot.runtimeValue>=.4;
+  },null,{timeout:6000});
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForFunction(async()=>{
+    const {state}=await import("/src/app_context.js");
+    return state.entities.get(1)?.missileTrail?.count===1;
+  },null,{timeout:3000});
   await input.setInputFiles(upload(records.slice(0,-1)));
   await page.waitForFunction(()=>document.querySelector("#demoTitle").textContent.includes("Invalid"));
   await input.setInputFiles(upload([["FBT",1,0,"1","../invalid",131072,131072,[]],...records.slice(1)]));
   await page.waitForFunction(()=>document.querySelector("#demoTitle").textContent.includes("名称无效"));
   assert.deepEqual(errors,[]);assert.deepEqual(sockets,[]);
-  console.log("PASS native client playback, seek and connection isolation");
+  console.log("PASS native client playback, charge feedback, trail reset, seek and connection isolation");
 } finally {await browser.close()}

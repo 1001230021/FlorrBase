@@ -19,7 +19,7 @@ export function syncReplayEntities(entities, rows, flagDead, release) {
       actor = {
         snapshot: {entityId:id, entityGeneration:generation, entityType:type, name:"", pos,
           primarySlots:[], states:[], hallucinations:[], shieldPercent:0},
-        renderPos:pos, renderAngle:angle, snapshotVelocity:{x:0,y:0}, motionBlend:0,
+        renderPos:{x,y}, renderAngle:angle, snapshotVelocity:{x:0,y:0}, motionBlend:0,
         playerPrimarySlotRarity:0, dying:false, deathAge:0, hurtFlashAge:Infinity,
         hurtFlashReadyAt:0, bloodSacrificeSweeps:[],
       };
@@ -32,17 +32,49 @@ export function syncReplayEntities(entities, rows, flagDead, release) {
     snap.flags = flags & 2 ? flagDead : 0;
     snap.hpPercent = flags & 2 ? 0 : 1;
     snap.team=team; snap.radius=radius; snap.rarity=rarity;
+    actor.renderPos.x=x; actor.renderPos.y=y;
     actor.replayHealth=hp;
+    const visual=row[13];
+    if (visual && actor.visual!==visual) {
+      actor.visual=visual;
+      const [health,shield,bits,runtime,p,states,owner,segment,pallid,slots]=visual;
+      snap.hpPercent=health; snap.shieldPercent=shield; snap.flags=bits;
+      snap.runtimeValue=runtime ?? undefined;
+      snap.presentation=p && {action:p[0],variant:p[1],sequence:p[2],elapsed:p[3],duration:p[4],aimAngle:p[5]};
+      snap.states=states.map(([type,rarity,value])=>({type,rarity,value}));
+      snap.owner=owner && {entityId:owner[0],entityGeneration:owner[1]};
+      snap.segment=segment && {rootId:segment[0],rootGeneration:segment[1],index:segment[2]};
+      snap.pallid=pallid && {plane:pallid[0],phase:pallid[1],detachment:pallid[2]/255};
+      snap.primarySlots=slots.map(([petalType,rarity,visualType,...copies])=>({
+        petalType,rarity,visualType,copies:copies.map(([state,progress,visual])=>({state,loading:state===1,progress:progress/255,visual}))
+      }));
+      if(row[2]===4) snap.dropPetalType=team;
+    }
   }
 }
 
-export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playerFlowerType,drawMenuBackdrop,release,reset,draw}) {
+// Interpolate only the visual pose. Never mutate decoded rows or cross a reuse/teleport.
+export function interpolateReplay(actors, next, alpha) {
+  if (!next) return;
+  for (const [id,actor] of actors) {
+    const row=next.get(id), snap=actor.snapshot;
+    if (!row || row[1]!==snap.entityGeneration || row[3]!==snap.entityType) continue;
+    const dx=row[7]-snap.pos.x, dy=row[8]-snap.pos.y;
+    if (dx*dx+dy*dy>512*512) continue;
+    actor.renderPos.x=snap.pos.x+dx*alpha;
+    actor.renderPos.y=snap.pos.y+dy*alpha;
+    const angle=row[11]-snap.angle;
+    actor.renderAngle=snap.angle+Math.atan2(Math.sin(angle),Math.cos(angle))*alpha;
+  }
+}
+
+export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playerFlowerType,drawMenuBackdrop,release,reset,draw,applyTerrain,hit}) {
   const panel = document.createElement("section");
   panel.id="replay";
   panel.innerHTML=`
     <div class="replay-status">
       <strong>录像回放</strong>
-      <span id="demoTitle">选择本地 .fbtdemo 文件</span>
+      <span id="demoTitle"></span>
       <output></output>
     </div>
     <button class="replay-open">打开录像</button>
@@ -67,7 +99,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
   const file=find('[type=file]'), range=find('[type=range]'), title=find("#demoTitle");
   const play=find('[data-action=play]'), speed=find("select"), info=find("output");
   let tape=null, tick=0, clock=0, last=0, running=false, follow=null, drag=null;
-  let previousInfo="";
+  let previousInfo="", previousTerrain=null;
   state.ownerEntityId=-1;
   state.renderViewZoomPercent=state.viewZoomPercent=100;
   state.deathViewFactor=1;
@@ -93,7 +125,16 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
     if (!tape) return;
     const next=Math.min(tape.times.length-1,Math.max(0,target));
     if (manual) {stop();clock=tape.times[next]}
-    if (next<tick || next>tick+1) clear();
+    if (manual) clear();
+    const first=manual ? next : Math.max(tick+1,next-20);
+    for(let i=first;i<=next;i++) {
+      tape.seek(i);
+      if (tape.hits.length) hit(tape.hits,tape.times[i]);
+    }
+    if (previousTerrain!==tape.terrain) {
+      applyTerrain(tape.terrain,previousTerrain);
+      previousTerrain=tape.terrain;
+    }
     tick=next;
     syncReplayEntities(state.entities,tape.seek(tick),flagDead,release);
     range.value=tick;
@@ -112,7 +153,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
     if (!input) return;
     panel.classList.remove("ready");
     open.disabled=file.disabled=true; file.value="";
-    stop(); clear(); tape=null; follow=null;
+    stop(); clear(); previousTerrain=null; tape=null; follow=null;
     range.value=0; range.max=0; find("#demoTime").textContent="";
     previousInfo=""; info.textContent="";
     canvas.getContext("2d").clearRect(0,0,state.canvasWidth,state.canvasHeight);
@@ -194,6 +235,10 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
         if (next!==tick) seek(next,false);
         if (clock>=tape.duration) stop();
       }
+      const end=tape.times[tick+1] ?? tape.duration;
+      const time=Math.min(clock,end);
+      if (time>tape.times[tick]) interpolateReplay(state.entities,tape.preview(tick),
+        (time-tape.times[tick])/(end-tape.times[tick]));
       const actor=follow && state.entities.get(follow.entityId);
       if (actor && actor.snapshot.entityGeneration===follow.entityGeneration)
         Object.assign(state.camera,actor.renderPos);
@@ -201,7 +246,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
       const description="帧 "+(tick+1)+"　"+state.entities.size+" 个实体　"+
         (follow?"#"+follow.entityId+"  HP "+actor.replayHealth.toFixed(1):"自由视角");
       if (description!==previousInfo) info.textContent=previousInfo=description;
-      draw(tape.times[tick],now);
+      draw(time,now);
     }
     last=now;
     requestAnimationFrame(frame);

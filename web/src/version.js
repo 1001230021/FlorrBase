@@ -2,6 +2,6 @@
 // 首包校验协议版本，须与服务端同步。
 export const appVersionMajor = 1;
 export const appVersionMinor = 2;
-export const appVersionPatch = 5;
+export const appVersionPatch = 6;
 export const appVersion = `${appVersionMajor}.${appVersionMinor}.${appVersionPatch}`;
 export const appDisplayName = `${appName} v${appVersion}`;

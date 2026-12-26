@@ -65,6 +65,6 @@ class CBubbleBehavior : public CPetalBehavior
 
         if (moon) moon->m_vel += delta / len * game_config::default_bubble_boost_speed *
                                std::max(0.f, game_config::default_bubble_moon_boost_multiplier);
-        else flower->m_vel += delta / len * game_config::default_bubble_boost_speed;
+        else flower->m_external_impulse += delta / len * game_config::default_bubble_boost_speed;
     }
 };

@@ -962,8 +962,9 @@ export function packInputFrame(
   attacking,
   defending,
   digging,
+  cursor = null,
 ) {
-  const out = new Uint8Array(16);
+  const out = new Uint8Array(24);
   const view = new DataView(out.buffer);
   const safeTick = Math.max(
     0,
@@ -980,6 +981,12 @@ export function packInputFrame(
     (attacking ? 1 << 0 : 0) |
     (defending ? 1 << 1 : 0) |
     (digging ? 1 << 2 : 0);
+  if (Number.isFinite(cursor?.x) && Number.isFinite(cursor?.y) &&
+      Math.abs(cursor.x) <= 2 ** 24 && Math.abs(cursor.y) <= 2 ** 24) {
+    out[15] |= 1 << 3;
+    view.setFloat32(16, cursor.x, true);
+    view.setFloat32(20, cursor.y, true);
+  }
   return out;
 }
 

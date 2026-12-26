@@ -188,6 +188,7 @@ void CPlayerController::MergeOperate(SPendingOperate& pending, const ClientOpera
     if (op.move_x.has_value() || op.move_y.has_value())
     {
         pending.movement.type = ClientOperate::Type::Input;
+        pending.movement.cursor = op.cursor;
         if (op.move_x.has_value()) pending.movement.move_x = op.move_x;
         if (op.move_y.has_value()) pending.movement.move_y = op.move_y;
         pending.has_movement = true;
@@ -217,6 +218,7 @@ void CPlayerController::MergeOperate(SPendingOperate& pending, const ClientOpera
 
 void CPlayerController::ClearPendingOperates()
 {
+    m_cursor.reset();
     m_manual_attack_held = false;
     m_skill_for_actions.reset();
     for (SPendingOperate& pending : m_pending_operates) pending = {};
@@ -244,11 +246,13 @@ void CPlayerController::ExecuteOperate(const ClientOperate& op, CMobBase* mob)
         }
         if (op.move_x.has_value() || op.move_y.has_value())
         {
-            float len_sq = LengthSq(m_move_dir);
+            m_cursor = op.cursor;
+            const auto aim = m_cursor ? *m_cursor - mob->Pos() : m_move_dir;
+            float len_sq = LengthSq(aim);
             if (len_sq > game_config::entity_collision_epsilon * game_config::entity_collision_epsilon)
             {
                 float len = std::sqrt(len_sq);
-                m_aim_dir = m_move_dir / len;
+                m_aim_dir = aim / len;
                 m_has_aim_dir = true;
             }
         }

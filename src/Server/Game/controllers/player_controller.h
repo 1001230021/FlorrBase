@@ -27,6 +27,7 @@ class CPlayerController : public IController
     void PushOperate(const ClientOperate& op);
     bool PushOperate(const ClientOperate& op, std::uint32_t delay_ticks, std::uint32_t sequence);
     void ResetOperate();
+    const std::optional<florrbt::Vector2f>& Cursor() const { return m_cursor; }
 
   private:
     struct SPendingOperate
@@ -51,6 +52,7 @@ class CPlayerController : public IController
     void ExecuteOperate(const ClientOperate& op, CMobBase* mob);
     void TryManualAttack(CMobBase* mob);
 
+    std::optional<florrbt::Vector2f> m_cursor;
     florrbt::Vector2f m_move_dir = { 0.f, 0.f };
     florrbt::Vector2f m_aim_dir = { 1.f, 0.f };
     bool m_has_aim_dir = false;

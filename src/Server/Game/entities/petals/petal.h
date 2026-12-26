@@ -285,6 +285,7 @@ class CMissilePetal : public CThrownPetal
     bool m_has_fired_angle = false;
     float m_fired_angle = 0.f;
     float m_fired_lifetime = 0.f;
+    float MagicCharge() const;
 };
 
 // 信息素不参与碰撞，投掷减速停止后向绑定分组报告位置；协议视觉使用 Honey。
@@ -370,6 +371,9 @@ class CMagicEyePetal final : public CMagicNoCollisionPetal
     using CMagicNoCollisionPetal::CMagicNoCollisionPetal;
 
     float m_trigger_cooldown = 0.f;
+    float m_charge_seconds = 0.f;
+    bool m_wait_for_release = false;
+    float Power() const;
 };
 
 class CShovelPetal : public CPetal

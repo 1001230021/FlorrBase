@@ -324,7 +324,13 @@ void RestorePetalRuntime(CPetal& petal, const CSnapshotReader& data, EPetalType 
     if (auto* yggdrasil = dynamic_cast<CYggdrasilPetal*>(&petal))
         yggdrasil->m_revive_timer = data.Float("revive_timer");
     if (auto* magic_eye = dynamic_cast<CMagicEyePetal*>(&petal))
+    {
         magic_eye->m_trigger_cooldown = std::max(0.f, data.Float("magic_eye_trigger_cooldown"));
+        // Cancel a held cast without spending mana or interpreting key-up as a shot.
+        magic_eye->m_charge_seconds = 0.f;
+        const auto* flower = dynamic_cast<const CFlower*>(petal.GetOwner());
+        magic_eye->m_wait_for_release = flower && flower->IsDefending();
+    }
     if (auto* linker = dynamic_cast<CLinkerPetal*>(&petal))
     {
         linker->m_first_target_ref = RestoreHandle(data, "first_target", petal.GameWorld());

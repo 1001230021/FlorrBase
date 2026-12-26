@@ -17,12 +17,13 @@ export function petalSlotMotionOffset(copy, slotSize, elapsedSeconds = 0) {
     return { x: 0, y: 0 };
   const scale = slotSize / SLOT_MOTION_REFERENCE_DISTANCE;
   const t = Math.max(0, Math.min(SLOT_MOTION_MAX_PREDICTION_SECONDS, elapsedSeconds));
-  let x = (residualX + residualVx * t) * scale;
-  let y = (residualY + residualVy * t) * scale;
-  const length = Math.hypot(x, y), maxLength = slotSize * SLOT_MOTION_MAX_FRACTION;
-  if (length > maxLength) {
-    const factor = maxLength / length;
-    x *= factor; y *= factor;
-  }
-  return { x, y };
+  const x = residualX + residualVx * t;
+  const y = residualY + residualVy * t;
+  const distance = Math.hypot(x, y);
+  if (!Number.isFinite(distance) || distance === 0) return { x: 0, y: 0 };
+  // Preserve the old slope near rest, then gradually compress larger contacts.
+  const length = Math.min(slotSize * SLOT_MOTION_MAX_FRACTION,
+    scale * 12 * Math.log1p(distance / 12));
+  const factor = length / distance;
+  return { x: x * factor, y: y * factor };
 }

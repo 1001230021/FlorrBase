@@ -15,7 +15,7 @@ export function calculateUiLayout({ width = 1910, height = 884, mobile = false,
     : clamp(Math.min(usableH / 884, usableW / 1280), 0.65, 1.6);
   const s = scale;
   const top = { x: safe.left + 6 * s, y: safe.top + 6 * s,
-    size: mobile ? Math.max(44, 48 * s) : 48 * s, gap: 7 * s };
+    size: mobile ? Math.max(44, 48 * s) : 48 * s, gap: 4 * s };
   const quick = { x: safe.left, bottom: safe.bottom,
     size: mobile ? Math.max(44, 64 * s) : 64 * s, gap: 10 * s };
   const pCount = clamp(Math.floor(number(primaryCount, 10)), 1, 32);

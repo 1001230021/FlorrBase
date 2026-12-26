@@ -764,10 +764,7 @@ button:active {
   pointer-events: auto;
 }
 
-.death-actions button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 3px;
-}
+
 
 .quick-actions {
   left: 6px;
@@ -829,18 +826,8 @@ button:active {
   transform: translateY(1px) scale(0.97);
 }
 
-.top-action.active {
-  border-color: #c9b13c;
-  background-color: #f9e15f;
-}
-
 .top-action-settings {
   border-color: #464a4f;
-  background-color: #8a8f94;
-}
-
-.top-action-settings.active {
-  border-color: #363b40;
   background-color: #8a8f94;
 }
 
@@ -1173,10 +1160,6 @@ button:active {
 
 .quick-action:active {
   transform: translateY(1px) scale(0.98);
-}
-
-.quick-action.active {
-  filter: brightness(1.12);
 }
 
 .quick-action kbd {
@@ -2295,7 +2278,7 @@ button:active {
 }
 .talent-node.owned, .talent-node.available { background-color: var(--talent-color); }
 .talent-node.available { background-image: linear-gradient(#7775, #7775); }
-.talent-node:hover, .talent-node:focus-visible { filter: brightness(1.1); transform: scale(1.06); }
+.talent-node:hover { filter: brightness(1.1); transform: scale(1.06); }
 .talent-node:active, .talent-node.holding { transform: scale(0.97); }
 .talent-root:active { transform: scale(0.97); }
 .talent-node.pending { opacity: 0.75; }

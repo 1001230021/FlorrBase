@@ -27,6 +27,18 @@ class LoadClientProtocolTests(unittest.TestCase):
     def client(self, writes=None):
         return load.LoadClient(index=0, name="offline", password="fixture", socket=FakeSocket(writes))
 
+    def test_input_frames_keep_fixed_stride_without_cursor(self):
+        client = self.client()
+        client.supports_input_frames = True
+        client.send_input(0, attack=True, move=True)
+        client.send_input(0, attack=False, move=False)
+        data = client.socket.output
+        self.assertEqual(len(data), 48)
+        self.assertEqual(data[0], load.INPUT_FRAME_PACKET_TYPE)
+        self.assertEqual(data[24], load.INPUT_FRAME_PACKET_TYPE)
+        self.assertEqual(data[15:24], bytes([1]) + bytes(8))
+        self.assertEqual(data[37:48], bytes(11))
+
     def test_version_precedes_auth_once_per_connection(self):
         client = self.client()
         client.send_auth(register=False)

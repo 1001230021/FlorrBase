@@ -237,7 +237,6 @@ body.mobile-ui.slots-collapsed .slot-row.secondary { max-height: 0; overflow: hi
 body.mobile-ui .slot-collapse-btn { left: calc(100% + 4px); width: 44px; height: 44px; }
 body.mobile-ui .mobile-action-cluster,
 body.mobile-ui.slots-collapsed .mobile-action-cluster { bottom: var(--touch-action-bottom); }
-body:not(.mobile-ui) #chatHint span:last-child, body.mobile-ui #chatHint span:first-child { display: none; }
 body.mobile-ui .chat-composer, body.mobile-ui .chat-hint { min-height: 44px; font-size: 14px; }
 body.mobile-ui.mobile-keyboard-open .chat-panel.open { bottom: calc(var(--mobile-keyboard-inset, 0px) + 8px); }
 body.mobile-ui .settings-row[data-setting-type="toggle"] { grid-template-columns: 44px minmax(0, 1fr); }

@@ -91,6 +91,8 @@ void CHornetMob::OnTickBegin(float dt)
 void CHornetMob::OnTickMotion(float dt)
 {
     m_skill_tick_owns_movement = m_skill_actions.TickMotion(this, dt);
+    // Stop steering during the turn. Recoil starts after the queued shot fires.
+    if (!m_skill_tick_owns_movement && m_attack_windup_timer > 0.f) m_vel = {};
     CSkillCasterBasicMob::OnTickMotion(dt);
 }
 

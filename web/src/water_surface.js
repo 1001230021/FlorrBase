@@ -120,12 +120,52 @@ function paint(ctx, tile, t, seed, detail, left, right) {
   }
 }
 
+// Cache local, unflipped animation frames. Camera and owner never enter the key.
+// A single active atlas is bounded to 48 x 192² pixels (~6.75 MiB RGBA).
+let atlas;
+function waterFrame(tiles, id, tile, seed, detail, left, right, now) {
+  if (!atlas || atlas.tiles !== tiles) atlas = { tiles, frames: new Map() };
+  const frames = atlas.frames;
+  const phase = detail ? seed % (tile.edge ? 2 : 8) : 0;
+  const key = id * 512 + (left?.depth < tile.depth ? left.depth * 64 : 0)
+    + (right?.depth < tile.depth ? right.depth * 16 : 0) + (detail ? 8 + phase : 0);
+  let entry = frames.get(key);
+  if (!entry) {
+    if (frames.size === 48) {
+      const oldest = frames.keys().next().value;
+      entry = frames.get(oldest);
+      frames.delete(oldest);
+      entry.frame = -1;
+    } else {
+      const canvas = new OffscreenCanvas(192,192);
+      entry = { canvas, brush:canvas.getContext("2d"), frame:-1 };
+    }
+    frames.set(key,entry);
+  }
+  const frame = Math.floor(now / 50);
+  if (entry.frame !== frame) {
+    const brush = entry.brush;
+    brush.clearRect(0,0,192,192);
+    brush.save();
+    brush.scale(.75,.75);
+    paint(brush,tile,frame*.05,phase*73,detail,left,right);
+    brush.restore();
+    entry.frame = frame;
+  }
+  return entry.canvas;
+}
+
 export function drawWater(ctx,map,origin,scale,width,height,now,owner) {
   const w=map.tileWidth*scale,h=map.tileHeight*scale;
   if (!(w>=8 && h>=8) || !map.waterTiles?.size) return;
   const x1=Math.min(map.width,Math.ceil((width-origin.x)/w));
   const y1=Math.min(map.height,Math.ceil((height-origin.y)/h));
   const x0=Math.max(0,Math.floor(-origin.x/w)),y0=Math.max(0,Math.floor(-origin.y/h));
+  // Round shared endpoints in backing pixels, including fractional camera and DPR.
+  let matrix, snap;
+  const gridX=x=>snap ? (Math.round(matrix.a*(origin.x+x*w)+matrix.e)-matrix.e)/matrix.a : origin.x+x*w;
+  const gridY=y=>snap ? (Math.round(matrix.d*(origin.y+y*h)+matrix.f)-matrix.f)/matrix.d : origin.y+y*h;
+  const cached=typeof OffscreenCanvas!=="undefined";
   const ripples=[];
   let wet=false;
   const point=owner && ctx.getTransform().transformPoint({
@@ -149,6 +189,10 @@ export function drawWater(ctx,map,origin,scale,width,height,now,owner) {
       if(!tile.shape) break;
     }
     if(bottom<0) continue;
+    if (!matrix) {
+      matrix=ctx.getTransform();
+      snap=matrix && !matrix.b && !matrix.c && matrix.a>0 && matrix.d>0;
+    }
     for(let i=bottom;i<=top;i++) {
       const l=map.renderLayers[i];
       if(l.visible===false||l.opacity===0||x>=l.width||y>=l.height) continue;
@@ -157,18 +201,19 @@ export function drawWater(ctx,map,origin,scale,width,height,now,owner) {
       const tile=map.waterTiles.get(raw&0x0fffffff);
       if(!tile) continue;
       ctx.save();
-      ctx.translate(origin.x+(x+.5)*w,origin.y+(y+.5)*h);
+      const px=gridX(x), py=gridY(y), tw=gridX(x+1)-px, th=gridY(y+1)-py;
+      ctx.translate(px+tw/2,py+th/2);
       if (exposed) {
         const base=ctx.getTransform();
-        ctx.scale(w/256,h/256);
+        ctx.scale(tw/256,th/256);
         ctx.translate(-128,-128);
         ctx.clip(exposed,"evenodd");
         ctx.setTransform(base);
       }
-      ctx.scale((raw&0x80000000?-w:w)/256,(raw&0x40000000?-h:h)/256);
+      ctx.scale((raw&0x80000000?-tw:tw)/256,(raw&0x40000000?-th:th)/256);
       if(raw&0x20000000)ctx.transform(0,1,1,0,0,0);
       ctx.translate(-128,-128);
-      ctx.beginPath();ctx.rect(0,0,256,256);ctx.clip();
+
       const at=y*l.width+x;
       const left=x>0 && map.waterTiles.get(l.tiles[at-1]&0x0fffffff);
       const right=x+1<l.width && map.waterTiles.get(l.tiles[at+1]&0x0fffffff);
@@ -177,22 +222,29 @@ export function drawWater(ctx,map,origin,scale,width,height,now,owner) {
         const dx=owner.x/map.tileWidth-x, dy=owner.y/map.tileHeight-y;
         const reach=owner.radius*3/Math.min(map.tileWidth,map.tileHeight);
         if (dx>=-reach && dx<1+reach && dy>=-reach && dy<1+reach) {
-          ripples.push({x,y,raw,tile,exposed});
+          ripples.push({px,py,tw,th,raw,tile,exposed});
           if (dx>=0 && dx<1 && dy>=0 && dy<1)
             wet ||= (!exposed || ctx.isPointInPath(exposed,point.x,point.y,"evenodd")) &&
               (!tile.shape || ctx.isPointInPath(tile.shape,point.x,point.y));
         }
       }
-      paint(ctx,tile,now*.001,x*73+y*173,w>=40,flip?right:left,flip?left:right);
+      const seed=x*73+y*173;
+      if (cached) {
+        const bitmap=waterFrame(map.waterTiles,raw&0x0fffffff,tile,seed,w>=40,flip?right:left,flip?left:right,now);
+        ctx.drawImage(bitmap,0,0,256,256);
+      } else {
+        ctx.beginPath();ctx.rect(0,0,256,256);ctx.clip();
+        paint(ctx,tile,now*.001,seed,w>=40,flip?right:left,flip?left:right);
+      }
       ctx.restore();
     }
   }
   if (!wet) return;
-  for (const {x,y,raw,tile,exposed} of ripples) {
+  for (const {px,py,tw,th,raw,tile,exposed} of ripples) {
     ctx.save();
     const transform=ctx.getTransform();
-    ctx.translate(origin.x+(x+.5)*w,origin.y+(y+.5)*h);
-    ctx.scale((raw&0x80000000?-w:w)/256,(raw&0x40000000?-h:h)/256);
+    ctx.translate(px+tw/2,py+th/2);
+    ctx.scale((raw&0x80000000?-tw:tw)/256,(raw&0x40000000?-th:th)/256);
     if(raw&0x20000000)ctx.transform(0,1,1,0,0,0);
     ctx.translate(-128,-128);
     ctx.beginPath(); ctx.rect(0,0,256,256); ctx.clip();

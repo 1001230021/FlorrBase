@@ -713,7 +713,26 @@ export function createMapRenderer({
     return true;
   }
 
+  // Each replay terrain record is cumulative relative to immutable map resources.
+  function applyReplayTerrain(scene, previous) {
+    const map=state.map;
+    if (!scene || !map) return;
+    const [tiles,walls]=scene;
+    const current=new Set(tiles.map(([l,r,c])=>l+":"+r+":"+c));
+    for(const [l,r,c] of previous?.[0] || []) {
+      if(current.has(l+":"+r+":"+c)) continue;
+      const layer=map.resource.layers[l];
+      if(layer) applyTerrainDelta(l,r,c,layer.tiles[r*layer.width+c]);
+    }
+    for(const [l,r,c,gid] of tiles) applyTerrainDelta(l,r,c,gid);
+    map.wallRemovals=walls.map(([minX,minY,maxX,maxY])=>({minX,minY,maxX,maxY}));
+    map.geometryRevision=(map.geometryRevision||0)+1;
+    map.terrainRevision++;
+    map.refreshGeometry?.();
+  }
+
   return {
+    applyReplayTerrain,
     drawGrid,
     drawShortcutSurface,
     drawShortcutCover,

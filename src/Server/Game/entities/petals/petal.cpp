@@ -1,8 +1,11 @@
 #include "petal.h"
+#include "petal_helpers.h"
+#include "behaviors/summon_and_healing.h"
 #include "../../../../Shared/petal_motion.h"
 #include "../../gamecontext.h"
 #include "../../gameworld.h"
 #include "../../player.h"
+#include "../../controllers/player_controller.h"
 #include "../../talent.h"
 #include "petal_slot.h"
 #include "expansion_petals.h"
@@ -425,10 +428,42 @@ void CThrownPetal::StopThrow(bool destroy)
     if (destroy) Health() = 0.f;
 }
 
+float CMissilePetal::MagicCharge() const
+{
+    // Flight age is already restored with the missile. No cumulative stat mutation.
+    const float rise = (m_fired_lifetime - .25f) / 1.25f;
+    const float fall = (3.5f - m_fired_lifetime) / 1.25f;
+    return m_fired ? std::clamp(std::min(rise, fall), 0.f, 1.f) : 0.f;
+}
+
+namespace
+{
+void GuideMagicMissile(CMissilePetal& missile, float dt)
+{
+    auto* flower = dynamic_cast<CFlower*>(missile.GetOwner());
+    const float speed = Length(missile.m_vel);
+    if (!flower || !missile.GameWorld() || !missile.m_fired || !(dt > 0.f) || speed <= game_config::entity_collision_epsilon) return;
+    const auto direction = missile.m_vel / speed;
+    const auto* controller = dynamic_cast<const CPlayerController*>(flower->GetController());
+    if (!controller || !controller->Cursor()) return;
+    const auto delta = *controller->Cursor() - missile.Pos();
+    if (LengthSq(delta) < 0.0001f) return;
+    constexpr float turn_rate = 3.2f;
+    const float limit = turn_rate * dt;
+    const float turn = std::clamp(SignedAngleBetween(direction, delta), -limit, limit);
+    const float angle = std::atan2(direction.y, direction.x) + turn;
+    missile.FacingAngle() = angle;
+    missile.m_throw_direction = {std::cos(angle), std::sin(angle)};
+    missile.m_vel = missile.m_throw_direction * speed;
+}
+}
+
 void CThrownPetal::OnTickMotion(float dt)
 {
     if (m_thrown)
     {
+        if (GetPetalType() == ToPetalType(EModPetalType::MagicMissile))
+            if (auto* missile = dynamic_cast<CMissilePetal*>(this)) GuideMagicMissile(*missile, dt);
         if (m_throw_decelerates)
         {
             float t = std::clamp(

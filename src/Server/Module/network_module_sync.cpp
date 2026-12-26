@@ -1,3 +1,4 @@
+#include <cmath>
 #include "network_module_internal.h"
 #include "../Game/gameworld.h"
 
@@ -352,6 +353,19 @@ void INetworkModule::BroadcastLightningChain(CGameWorld& world, const std::vecto
     msg.type = ServerMessage::Type::LightningChain;
     msg.lightning_points = points;
     msg.lightning_style = style;
+    // Bend the outgoing overload flash only in its wire representation.
+    // Gameplay and observers retain the original hit sequence.
+    if (style == 2 && points.size() >= 2 && points.size() < UINT8_MAX)
+    {
+        const auto span = points[1] - points[0];
+        const float length = std::hypot(span.x, span.y);
+        if (length > 1.f)
+        {
+            const float bend = std::min(.16f, 42.f / length);
+            const florrbt::Vector2f normal{-span.y, span.x};
+            msg.lightning_points.insert(msg.lightning_points.begin() + 1, points[0] + span * .42f + normal * bend);
+        }
+    }
     for (const auto& player : m_players)
     {
         if (!player || !player->IsConnected() || !player->IsAuthenticated()) continue;

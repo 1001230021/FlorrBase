@@ -710,6 +710,13 @@ void PopulateMobSnapshot(ServerEntitySnap& snap, const CMobBase& mob, const CEnt
     {
         // 花类生物同样下发槽位，客户端据此绘制触角、王冠等外观花瓣。
         snap.primary_slots = CSnapshotService::BuildPrimarySlots(*flower);
+        for (const auto& slot : flower->GetSlots())
+        {
+            if (slot.m_runtime_type != ToPetalType(EModPetalType::MagicEye)) continue;
+            for (const auto* copy : slot.m_p_petals)
+                if (const auto* eye = dynamic_cast<const CMagicEyePetal*>(copy); eye && eye->m_charge_seconds > 0.f)
+                    snap.runtime_value = eye->m_charge_seconds;
+        }
         if (const auto* player_flower = dynamic_cast<const CPlayerFlower*>(flower))
         {
             if (mob.GetMobType() == EMobType::PlayerFlower) snap.name = player_flower->m_name;
@@ -758,6 +765,12 @@ void PopulateProjectileSnapshot(ServerEntitySnap& snap, const CEntity& entity)
 {
     const auto* petal = entity.IsProjectileType(EProjectileType::Petal) ? dynamic_cast<const CPetal*>(&entity) : nullptr;
     if (petal) snap.rarity = static_cast<uint8_t>(petal->NetworkRarity());
+    if (petal && petal->GetPetalType() == ToPetalType(EModPetalType::MagicMissile))
+        if (const auto* missile = dynamic_cast<const CMissilePetal*>(petal); missile && missile->m_fired)
+        {
+            snap.presentation.action = EEntityAnimation::Attack;
+            snap.runtime_value = missile->MagicCharge();
+        }
     if (const auto* expansion = dynamic_cast<const CExpansionPetal*>(petal))
     {
         const auto visual = expansion->GetRuntimeVisual();

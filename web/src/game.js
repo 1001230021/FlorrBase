@@ -4,7 +4,7 @@ import { renderProfile } from './render_profile.js';
 import { enqueuePreparation, preparationQueue } from "./preparation_queue.js";
 import { createMobileEquipmentSelection } from "./mobile_equipment.js";
 import { PETAL_IDS, MOB_IDS } from './generated_ids.js';
-import { petalWorldRadiusScale, petalVisualSizeScale } from './petal_asset_catalog.js';
+import { petalWorldRadiusScale, petalVisualSizeScale, magicMissileSourceAngle, missileSourceAngle } from './petal_asset_catalog.js';
 import { LEGACY_PETAL_WORLD_CANVAS_SCALE } from './petal_geometry.js';
 import { proceduralPetalImage } from './procedural_petal_icons.js';
 import { mechaMissileFrame } from './mecha_missile_renderer.js';
@@ -47,7 +47,6 @@ import {
   mobTypeName,
   packAuth,
   packChores,
-  packInput,
   packInputFrame,
   packSnapshotAck,
   sameEntityIncarnation,
@@ -369,7 +368,7 @@ import { createTalentTree } from "./ui_talents.js";
 import { placeCraftReturns } from "./craft_slots.js";
 import { drawFlowerDisc, drawFlowerFace, drawFlowerBandage, drawFlowerAntennae, drawTitanBody,
   getFlowerPalette, getTitanCoreRadius, stepFlowerFace, flowerAttachmentLayout,
-  getFlowerFrameLayout, detachmentBarEndpoint } from "./flower_renderer.js";
+  getFlowerFrameLayout, detachmentBarEndpoint, magicCyan } from "./flower_renderer.js";
 import { createCombatFeedback, stepHealthTrail } from "./combat_feedback.js";
 import { drawMovementGuide } from "./movement_guide.js";
 import { beginEntityAppearance, beginEntityExit, resumeEntityAppearance, getEntityAppearance, getDropCardTilt } from "./entity_motion.js";
@@ -1621,7 +1620,12 @@ function closeSocket(sendDisconnect = true) {
 
 function sendNeutralGameplayState({ includeInput = false } = {}) {
   if (!state.connected || !state.authenticated) return false;
-  if (includeInput) sendBytes(packInput(0, 0));
+  if (includeInput) {
+    const sequence = state.inputSequence >>> 0;
+    if (!sendBytes(packInputFrame(sequence, 0, 0, 0, false, false, false))) return false;
+    state.inputSequence = (sequence + 1) >>> 0;
+    return true;
+  }
   return sendBytes(packChores(false, false, false, false, false));
 }
 
@@ -3151,6 +3155,9 @@ function flushInput(dt) {
         effectiveAttacking,
         effectiveDefending,
         digging,
+        state.mouse.seen && !state.mouse.inUi && !state.devDebugOpen &&
+          !state.roomConfigOpen && !ui.mobileControls?.isMobileMode()
+          ? screenToWorld(state.mouse) : null,
       ),
     );
     if (!sent) return;
@@ -4474,9 +4481,7 @@ function syncMobileEquipment(refresh=false) {
   if(document.body.classList.contains('mobile-inventory-open')!==active)document.body.classList.toggle('mobile-inventory-open',active);
   if(!active){mobileEquipment.reset();ui.mobileControls?.closeSlotActions?.();}
   const pending=mobileEquipment.pending;
-  const instruction=pending
-    ? `${getPetalDisplayName(pending.petalType)} — ${t('ui.mobile.chooseSlot',{}, {defaultValue:'Tap a slot to equip'})}`
-    : t('ui.mobile.choosePetal',{}, {defaultValue:'Select a petal, then tap a slot'});
+  const instruction=pending ? getPetalDisplayName(pending.petalType) : "";
   if(backpackPanel && backpackPanel.dataset.mobileInstruction!==instruction)backpackPanel.dataset.mobileInstruction=instruction;
 }
 function equipFromInventory(item) {
@@ -6765,6 +6770,13 @@ function drawLightningChains(now = performance.now()) {
         ctx.lineTo(m.x, m.y);
       }
       ctx.lineTo(b.x, b.y);
+      if (chain.style >= 2 && segment === chain.segments[0]) {
+        // One travelling facet per branch, batched with its lightning stroke.
+        const t = chain.style===2 ? Math.min(1,chain.age*2) : 1-chain.age;
+        const x=a.x+(b.x-a.x)*t, y=a.y+(b.y-a.y)*t;
+        const r=2+6*Math.sin(Math.PI*chain.age);
+        ctx.moveTo(x-r,y); ctx.lineTo(x,y-r); ctx.lineTo(x+r,y); ctx.lineTo(x,y+r); ctx.closePath();
+      }
     }
   }
   flushPath();
@@ -6899,7 +6911,7 @@ function drawFlower(snap, pos, radius, angle, isOwner, bodyKind, portrait = fals
     drawDetachmentTexture(ctx, pos, radius, snap.radius, currentRenderTimeSeconds,
       snap.entityId, entity || {}, face, detachment, palette, {
         dummy: snap.entityType === dummyType,
-        magicEye: hasMagicEye,
+        magicEye: hasMagicEye, magicEyeSeconds: snap.runtimeValue,
       });
     ctx.restore();
   }
@@ -6918,7 +6930,7 @@ function drawFlower(snap, pos, radius, angle, isOwner, bodyKind, portrait = fals
   if (hasBandage) drawDetachedAttachment(() => drawFlowerBandage(ctx, featureRadius, bandageOverlayImage(), drawSpriteImage));
   if (!drawDetachedFlower) drawFlowerFace(ctx, featureRadius, face, palette, {
     dummy: snap.entityType === dummyType,
-    magicEye: hasMagicEye,
+    magicEye: hasMagicEye, magicEyeSeconds: snap.runtimeValue,
   });
   if (hasAntennae) drawDetachedAttachment(() => drawFlowerAntennae(ctx, featureRadius, antennaeOverlayImage(), drawSpriteImage));
   if (hasThirdEye) drawDetachedAttachment(() => drawThirdEyeOverlay(featureRadius, face.dead));
@@ -6996,13 +7008,69 @@ function drawThirdEyeOverlay(radius, dead = false) {
   ctx.restore();
 }
 
+// Each actor owns a short ring of world positions. Camera movement cannot
+// bend the trail, and a replay seek drops the actor and its history together.
+function drawMissileTrail(actor, pos, radius, angle, time) {
+  const point = actor.renderPos || actor.snapshot.pos;
+  const trail = actor.missileTrail ??= { x:new Float32Array(16), y:new Float32Array(16),
+    at:new Float64Array(16), last:-Infinity, head:0, count:0 };
+  const elapsed = time - trail.last;
+  if (elapsed < 0 || elapsed > .15 ||
+      Math.hypot(point.x-trail.x[trail.head],point.y-trail.y[trail.head]) > 400)
+    trail.count = 0;
+  if (!trail.count || elapsed >= .016) {
+    trail.head = (trail.head+1)&15;
+    trail.x[trail.head] = point.x;
+    trail.y[trail.head] = point.y;
+    trail.count = Math.min(16,trail.count+1);
+    trail.at[trail.head] = trail.last = time;
+    while (trail.count > 1 && time-trail.at[(trail.head-trail.count+1)&15] > .26)
+      trail.count--;
+  }
+  const charge = clamp(actor.snapshot.runtimeValue || 0,0,1);
+  if (charge <= 0) return;
+  const scale = worldScale();
+  const width = radius * (1.08*charge + .12*charge*charge);
+  const count = Math.min(trail.count, 2+Math.floor(charge*14));
+  const forwardX = Math.cos(angle), forwardY = Math.sin(angle);
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, charge*1.15);
+  ctx.fillStyle = magicCyan;
+  ctx.beginPath();
+  // The round nose is part of the same silhouette as the taper. At full
+  // charge its radius encloses the entire painted area of the missile SVG.
+  ctx.arc(pos.x,pos.y,width,angle-Math.PI/2,angle+Math.PI/2);
+  if (count === 1) {
+    ctx.arc(pos.x,pos.y,width,angle+Math.PI/2,angle+Math.PI*1.5);
+  } else {
+    for (let side=1;side>=-1;side-=2) {
+      for (let n=1;n<count;n++) {
+        const age=side>0 ? n : count-n;
+        const i=(trail.head-age)&15, j=(i+1)&15;
+        const dx=trail.x[j]-trail.x[i], dy=trail.y[j]-trail.y[i];
+        const length=Math.hypot(dx,dy);
+        const r=side*width*(1-age/(count-1));
+        ctx.lineTo(pos.x+(trail.x[i]-point.x)*scale-(length>0 ? dy/length : forwardY)*r,
+          pos.y+(trail.y[i]-point.y)*scale+(length>0 ? dx/length : forwardX)*r);
+      }
+    }
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawLivePetal(petalType, rarity, pos, radius, angle, entityId = 0) {
   if (petalType === petalMissileType || petalType === PETAL_IDS.magic_missile) {
+    const actor = petalType === PETAL_IDS.magic_missile && state.entities.get(entityId);
     const icon = livePetalIconImage(petalType,rarity);
-    ctx.save(); ctx.translate(pos.x,pos.y); ctx.rotate((angle || 0) - Math.atan2(20.55,17.527));
+    const sourceAngle = petalType === PETAL_IDS.magic_missile ? magicMissileSourceAngle : missileSourceAngle;
+    ctx.save(); ctx.translate(pos.x,pos.y); ctx.rotate((angle || 0) - sourceAngle);
     const canvasScale = (petalType === petalMissileType ? LEGACY_PETAL_WORLD_CANVAS_SCALE : worldPetalSizeScale) * petalVisualSizeScale(petalType);
     if (imageReady(icon)) drawCenteredImage(icon, radius * canvasScale, 1);
-    ctx.restore();return;
+    ctx.restore();
+    if (actor && radius > 0 && actor.snapshot.presentation?.action === PresentationAction.Attack)
+      drawMissileTrail(actor, pos, radius, angle || 0, currentRenderTimeSeconds);
+    return;
   }
   if (drawRegisteredPetal(ctx, petalType, rarity, {
     pos, radius, angle, entityId, time: currentRenderTimeSeconds,
@@ -9752,8 +9820,6 @@ ui.panelManager.registerDismissable({id: 'dev-debug', root: () => document.query
   isOpen: () => !!devDebugUi?.isOpen(), dismiss: () => devDebugUi.dismiss(), priority: 1000});
 
 function setupEvents() {
-  const exitButton = document.getElementById('returnMenuBtn');
-  exitButton?.parentElement?.appendChild(exitButton);
   document.getElementById("returnMenuBtn")?.addEventListener("click", returnToStartMenu);
   window.addEventListener("keydown", () => ui.mysteryAudio.unlock(), {
     capture: true,
@@ -9963,7 +10029,9 @@ function setupEvents() {
   window.addEventListener("pointerup", equipmentDrag.finish);
 
   // 失焦和标签页隐藏时显式撤销全部按住来源。
+  document.addEventListener("mouseleave", () => { state.mouse.seen = false; });
   const releaseAllInput = () => {
+    state.mouse.seen = false;
     releaseInputHolds();
     state.digging = false;
     ui.mobileControls?.reset();
@@ -10183,7 +10251,12 @@ if (replayMode) {
   startWorldReplay({
     canvas, state, loadMap, worldScale, flagDead, playerFlowerType, drawMenuBackdrop,
     release(id) { clearSpriteMotion(id, devSpriteMotion); clearLadybugPattern(id); },
-    reset() { devPresentationScene.reset(); },
+    reset() { devPresentationScene.reset(); combatFeedback.clear(); },
+    applyTerrain: ui.mapRenderer.applyReplayTerrain,
+    hit(hits,seconds) {
+      for (const [targetId,targetGeneration,x,y,radius,amount,kind,sourceType,sourceRarity] of hits)
+        combatFeedback.show({targetId,targetGeneration,pos:{x,y},radius,amount,kind,sourceType,sourceRarity},seconds*1000);
+    },
     draw(seconds, now) {
       sceneRasterBudget.beginFrame(now);
       currentRenderFrameId = (currentRenderFrameId + 1) >>> 0;
@@ -10193,6 +10266,7 @@ if (replayMode) {
       drawInspectionEntities(worldScale());
       ui.mapRenderer.drawShortcutSurface(now);
       ui.mapRenderer.drawShortcutCover(now);
+      combatFeedback.draw(ctx,seconds*1000,worldToScreen,drawOutlinedText);
     },
   });
 } else {

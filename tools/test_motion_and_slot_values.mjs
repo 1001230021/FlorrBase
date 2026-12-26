@@ -15,10 +15,15 @@ assert.equal(petalCopyTookDamage({ progress: .9 }, { progress: .7 }), true);
 assert.equal(petalCopyTookDamage({ progress: .5 }, { progress: .7 }), false);
 assert.equal(petalCopyTookDamage({ progress: .5, loading: true }, { progress: .2 }), false);
 const driftOffset = petalSlotMotionOffset({ residualX: 18, residualY: -9 }, 100);
-near(driftOffset.x, 10); near(driftOffset.y, -5);
+near(driftOffset.x / driftOffset.y, -2);
+const lengths = [0,12,24,36,180].map(residualX=>petalSlotMotionOffset({residualX},100).x);
+near(lengths[1], 100/15*Math.log(2));
+assert(lengths[1] > lengths[2]-lengths[1] && lengths[2]-lengths[1] > lengths[3]-lengths[2]);
+assert(lengths[4]>lengths[3] && lengths[4]<24);
 const collision = { residualX: 9, residualY: -3, residualVx: 2, residualVy: -1 };
 const predictedOffset = petalSlotMotionOffset(collision, 100, .05);
-near(predictedOffset.x, 9.1 * 100 / 180); near(predictedOffset.y, -3.05 * 100 / 180);
+near(predictedOffset.x/predictedOffset.y, -9.1/3.05);
+near(Math.hypot(predictedOffset.x,predictedOffset.y),100/15*Math.log1p(Math.hypot(9.1,3.05)/12));
 assert.deepEqual(petalSlotMotionOffset(collision, 100, 10), petalSlotMotionOffset(collision, 100, .25),
   "stale snapshots cannot extrapolate indefinitely");
 assert.deepEqual(petalSlotMotionOffset({ ...collision, loading: true }, 100), { x: 0, y: 0 });
