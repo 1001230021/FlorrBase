@@ -1,19 +1,317 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "FlorrBase deathmatch preset v1",
-  "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "format",
-    "id",
-    "revision",
-    "worlds",
-    "phases"
-  ],
-  "properties": {
-    "format": {
-      "const": 1
+  "title": "FBT deathmatch mode packs",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "id",
+        "revision",
+        "worlds",
+        "phases"
+      ],
+      "properties": {
+        "format": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "worlds": {
+          "$ref": "#/$defs/worlds"
+        },
+        "phases": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "duration_ms",
+              "on_timeout"
+            ],
+            "properties": {
+              "id": {
+                "const": "play"
+              },
+              "duration_ms": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 86400000,
+                "multipleOf": 1000
+              },
+              "on_timeout": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "const": "finish_round"
+                  }
+                }
+              },
+              "victory": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "score_limit"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "score_race"
+                  },
+                  "score_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              "rules": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "when",
+                    "if",
+                    "then"
+                  ],
+                  "properties": {
+                    "when": {
+                      "const": "player_defeated"
+                    },
+                    "if": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "remaining_ms_lte"
+                      ],
+                      "properties": {
+                        "remaining_ms_lte": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 86400000
+                        }
+                      }
+                    },
+                    "then": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "action",
+                        "target",
+                        "value"
+                      ],
+                      "properties": {
+                        "action": {
+                          "const": "add_score"
+                        },
+                        "target": {
+                          "const": "attacker"
+                        },
+                        "value": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "dependentRequired": {
+              "rules": [
+                "victory"
+              ]
+            }
+          }
+        }
+      }
     },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "id",
+        "revision",
+        "worlds",
+        "phases",
+        "teams",
+        "zones",
+        "variables"
+      ],
+      "properties": {
+        "format": {
+          "const": 2
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "worlds": {
+          "$ref": "#/$defs/worlds"
+        },
+        "phases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "duration_ms",
+              "on_timeout",
+              "rules"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_-]+$",
+                "maxLength": 128
+              },
+              "duration_ms": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 86400000,
+                "multipleOf": 1000
+              },
+              "on_timeout": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "next_phase",
+                      "finish_round"
+                    ]
+                  }
+                }
+              },
+              "victory": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "score_limit"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "team_score"
+                  },
+                  "score_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000
+                  }
+                }
+              },
+              "rules": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/rule"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              }
+            }
+          },
+          "minItems": 2,
+          "maxItems": 8
+        },
+        "teams": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "count",
+            "respawn_ms"
+          ],
+          "properties": {
+            "count": {
+              "const": 2
+            },
+            "respawn_ms": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 60000
+            }
+          }
+        },
+        "zones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "x",
+              "y",
+              "radius"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_-]+$",
+                "maxLength": 128
+              },
+              "x": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "radius": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "variables": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "round",
+            "player"
+          ],
+          "properties": {
+            "round": {
+              "$ref": "#/$defs/variables"
+            },
+            "player": {
+              "$ref": "#/$defs/variables"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
     "id": {
       "type": "string",
       "maxLength": 128,
@@ -48,117 +346,129 @@
         }
       }
     },
-    "phases": {
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 1,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "duration_ms",
-          "on_timeout"
-        ],
-        "properties": {
-          "id": {
-            "const": "play"
-          },
-          "duration_ms": {
-            "type": "integer",
-            "minimum": 1000,
-            "maximum": 86400000,
-            "multipleOf": 1000
-          },
-          "on_timeout": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "action"
-            ],
-            "properties": {
-              "action": {
-                "const": "finish_round"
-              }
-            }
-          },
-          "victory": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "type",
-              "score_limit"
-            ],
-            "properties": {
-              "type": {
-                "const": "score_race"
-              },
-              "score_limit": {
-                "type": "integer",
-                "minimum": 1,
-                "maximum": 1000000
-              }
-            }
-          },
-          "rules": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 1,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "when",
-                "if",
-                "then"
-              ],
-              "properties": {
-                "when": {
-                  "const": "player_defeated"
-                },
-                "if": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "remaining_ms_lte"
-                  ],
-                  "properties": {
-                    "remaining_ms_lte": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 86400000
-                    }
-                  }
-                },
-                "then": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "action",
-                    "target",
-                    "value"
-                  ],
-                  "properties": {
-                    "action": {
-                      "const": "add_score"
-                    },
-                    "target": {
-                      "const": "attacker"
-                    },
-                    "value": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 100
-                    }
-                  }
-                }
-              }
+    "variables": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]+$",
+        "maxLength": 32
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -1000000,
+        "maximum": 1000000
+      }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "variable",
+        "value"
+      ],
+      "properties": {
+        "variable": {
+          "type": "string",
+          "pattern": "^[a-z0-9_-]+$",
+          "maxLength": 32
+        },
+        "value": {
+          "type": "integer",
+          "minimum": -1000000,
+          "maximum": 1000000
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "when",
+        "if",
+        "then"
+      ],
+      "properties": {
+        "when": {
+          "enum": [
+            "phase_start",
+            "second",
+            "zone_held",
+            "player_defeated"
+          ]
+        },
+        "if": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "zone": {
+              "type": "string",
+              "pattern": "^[a-z0-9_-]+$",
+              "maxLength": 128
+            },
+            "remaining_ms_lte": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400000
+            },
+            "round_gte": {
+              "$ref": "#/$defs/test"
+            },
+            "player_gte": {
+              "$ref": "#/$defs/test"
             }
           }
         },
-        "dependentRequired": {
-          "rules": [
-            "victory"
+        "then": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action",
+                "value"
+              ],
+              "properties": {
+                "action": {
+                  "const": "add_team_score"
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action",
+                "variable",
+                "value"
+              ],
+              "properties": {
+                "action": {
+                  "enum": [
+                    "add_round",
+                    "set_round",
+                    "add_player",
+                    "set_player"
+                  ]
+                },
+                "variable": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_-]+$",
+                  "maxLength": 32
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": -1000000,
+                  "maximum": 1000000
+                }
+              }
+            }
           ]
         }
       }

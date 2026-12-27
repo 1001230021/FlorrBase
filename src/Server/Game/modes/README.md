@@ -10,7 +10,11 @@
 
 ### 第一个适配实例
 
-从 [死斗参数](../controllers/deathmatch/deathmatch_controller.cpp)、[宿主绑定](../../Module/world_module_modes.cpp)、[房间模块](../../Module/world_module.cpp) 和[运行时测试](../../../../tests/runtime/test_timed_deathmatch.cpp) 阅读限时死斗。测试筛选词为 `TimedDeathmatch`。时长 0 不创建会话。编写新模式时保留既有控制器键，单独为模式定义 id 和修订。[模式包](../../../../docs/MODE_PACK.md)通过等待房应用。当前续局构造器接受单阶段计时和积分，复杂目标应先定义快照与恢复校验。
+从 [死斗参数](../controllers/deathmatch/deathmatch_controller.cpp)、[宿主绑定](../../Module/world_module_modes.cpp)、[房间模块](../../Module/world_module.cpp) 和[运行时测试](../../../../tests/runtime/test_timed_deathmatch.cpp) 阅读限时死斗。测试筛选词为 `TimedDeathmatch`。时长 0 不创建会话。编写新模式时保留既有控制器键，单独为模式定义 id 和修订。[模式包](../../../../docs/MODE_PACK.md)通过等待房应用。续局支持单阶段计时、个人积分和格式 2 团队赛。
+
+### 团队规则接入
+
+`PrepareTeamStep` 在原世界模拟前将会话分队写入实体。世界模拟后 `CompleteModeStep` 只提交在场玩家的位置分类、死亡和击杀事实。区域索引从 0 开始，-1 表示不占点，-2 表示死亡。会话负责阶段、队分、变量与复活计时，宿主执行复活和聊天广播。新规则需同步修改编译器、目录解析和序列化、Schema、快照校验和模式包文档。运行 `GameModeTeamControlPhasesVariablesAndDraw` 与 `ModePackTeamControlDemo` 验证时序与无目录续局。
 
 ## Controller 开发规范
 

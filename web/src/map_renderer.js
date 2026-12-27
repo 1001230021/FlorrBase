@@ -157,6 +157,7 @@ export function createMapRenderer({
         path,width:tmj.width||layers[0]?.width||0,height:tmj.height||layers[0]?.height||0,
         tileWidth:tmj.tilewidth||512,tileHeight:tmj.tileheight||512,backgroundColor:tmj.backgroundcolor||'#1ea761',
         layers,tileImages,minimapTileDefinitions,decorations:[],collisionGids:new Set(resource.collisionDefs.keys()),
+        controlPoints:tmj.layers?.find(layer=>layer.name==="control_points")?.objects || [],
         collisionWalls:[],checkpointZones:buildMapCheckpointZones(tmj),minimapCollisionCells:[],spawnDifficultyCells:[],
         minimapSubdivisions:Math.max(1,Math.floor(minimapTileSubdivisions)),minimapTileMasks:new Map(),
         chunkCache:new Map(),chunkBuildQueue:[],terrainRevision:0,geometryReady:false,
@@ -440,6 +441,17 @@ export function createMapRenderer({
           pos && { ...pos, radius: owner.renderRadius || owner.snapshot?.radius || 25 });
       }
       drawMapDecorations(map);
+      for (const zone of map.controlPoints || []) {
+        const center = worldToScreen({x:zone.x+zone.width/2,y:zone.y+zone.height/2});
+        const radius = zone.width*worldScale()/2;
+        ctx.beginPath();
+        ctx.arc(center.x,center.y,radius,0,Math.PI*2);
+        ctx.fillStyle="rgba(255,235,145,.15)";
+        ctx.fill();
+        ctx.strokeStyle="rgba(255,236,162,.85)";
+        ctx.lineWidth=Math.max(2,radius*.032);
+        ctx.stroke();
+      }
       ctx.restore();
     } finally { ctx = output; }
     if (composite) {

@@ -1,4 +1,5 @@
 #include "world_module.h"
+#include "../Game/controllers/deathmatch/deathmatch_controller.h"
 #include "../../Engine/logger.h"
 #include "../../Shared/game_config.h"
 #include "../../Shared/tools.h"
@@ -143,10 +144,15 @@ IWorldModule::STopologySnapshot IWorldModule::CaptureTopology() const
             const auto& session = it->second.session;
             const auto& pack = session.Mode().Pack();
             room.mode = SModeProgress{pack.id, pack.revision, it->second.arena.generation,
-                static_cast<int>(session.Phase().duration.count() / 1000),
+                pack.Seconds(),
                 static_cast<int>(session.Mode().Step().count()), static_cast<int>(session.CompletedSteps()),
-                static_cast<int>(session.Phase().score_limit), session.Scores(),
+                static_cast<int>(pack.phases.back().score_limit), session.Scores(),
                 pack.id == timed_deathmatch ? 0 : static_cast<int>(pack.format), session.Phase().bonus};
+            if (pack.format == 2)
+            {
+                room.mode->team_mode = it->second.definition;
+                room.mode->teams = session.Teams();
+            }
         }
         result.rooms.push_back(room);
     }
@@ -231,7 +237,7 @@ bool IWorldModule::RestoreTopology(const STopologySnapshot& snapshot, std::strin
         auto definition = CompileTimer(*room.mode, error);
         if (!definition) return false;
         modes.try_emplace(room.active_world, SWorldHandle{room.active_world, room.mode->generation},
-                          std::move(definition), room.mode->completed, room.mode->scores);
+                          std::move(definition), room.mode->completed, room.mode->scores, room.mode->teams);
     }
     CGameContext* context = GetMainWorld() ? GetMainWorld()->GameContext() : nullptr;
     // 先加载全部缺失地图，再移除旧世界；消费者解析当前主世界句柄，不固定对象地址。
@@ -274,7 +280,7 @@ bool IWorldModule::RestoreTopology(const STopologySnapshot& snapshot, std::strin
     {
         auto& events = world->GameplayEvents();
         auto it = m_modes.find(world->GetId());
-        events.TrackPlayerDefeats(it != m_modes.end() && it->second.session.Phase().score_limit);
+        events.TrackPlayerDefeats(it != m_modes.end() && it->second.session.Mode().Pack().phases.back().score_limit);
     }
     m_rooms.clear();
     m_finished_games.clear();
@@ -311,6 +317,12 @@ void IWorldModule::Tick(const SFrameTime& frame)
         {
             auto* world = m_worlds[i].get();
             if (!world) continue;
+            if (frame.simulation_dt > 0 && !world->IsRecovering() && !m_modes.empty())
+            {
+                auto it = m_modes.find(world->GetId());
+                if (it != m_modes.end() && it->second.definition->Pack().format == 2)
+                    PrepareTeamStep(*world, it->second.session);
+            }
             world->Tick(frame);
             if (m_demo.Recording() && frame.simulation_dt > 0 && !world->IsRecovering() &&
                 !world->WasLastTickPassive() && m_demo.Matches(*world))
@@ -595,8 +607,10 @@ CGameWorld* IWorldModule::CreateRoomGameWorld(int room_code)
     {
         const SWorldHandle handle{game_world->GetId(), game_world->GetInstanceGeneration()};
         auto& mode = m_modes.try_emplace(handle.id, handle, std::move(definition), 0).first->second;
+        if (mode.definition->Pack().format == 2)
+            dynamic_cast<CDeathmatchController&>(*game_world->GetController()).EnableTeamRound();
         auto& events = game_world->GameplayEvents();
-        events.TrackPlayerDefeats(mode.session.Phase().score_limit != 0);
+        events.TrackPlayerDefeats(mode.session.Mode().Pack().phases.back().score_limit != 0);
     }
     m_rooms[room_code] = MakeWorldRef(game_world);
     LOG_INFO("world", "Room " + std::to_string(room_code) + " started: game world " +

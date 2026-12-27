@@ -7,7 +7,7 @@
 
 using namespace runtime_test;
 
-static void PrintWorldDemoTrace(const std::filesystem::path& path)
+void PrintWorldDemoTrace(const std::filesystem::path& path)
 {
 #ifdef _MSC_VER
     size_t length = 0;

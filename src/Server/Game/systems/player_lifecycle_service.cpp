@@ -1,4 +1,5 @@
 #include "player_lifecycle_service.h"
+#include "../controllers/deathmatch/deathmatch_controller.h"
 #include "../../../Engine/map_geometry.h"
 #include "../../../Engine/logger.h"
 #include "../../../Shared/config/mob_config.h"
@@ -462,6 +463,8 @@ bool CPlayerLifecycleService::RespawnPlayer(CPlayer& player, CGameWorld& world,
                                            IPlayerLifecycleNotifier& notifier) const
 {
     const auto* previous_world = player.GetWorld();
+    if (const auto* match = dynamic_cast<const CDeathmatchController*>(world.GetController());
+        match && match->TeamRound() && player.GetEntity() && player.GetEntity()->IsDead()) return false;
     const auto previous_generation = previous_world ? previous_world->GetInstanceGeneration() : 0;
     if (!SpawnPlayer(player, world, EPlayerSpawnReason::Respawn)) return false;
     if (player.IsConnected())

@@ -248,6 +248,7 @@ CJsonOwner CaptureWorldTopology(CServer& server, std::string& error)
             saved.Field("id", mode.id);
             saved.Field("revision", mode.revision);
             if (mode.pack_format) saved.Field("pack_format", mode.pack_format);
+            if (mode.team_mode) CModeCatalog::WriteTeamRound(*mode.team_mode, mode.teams, saved);
             if (mode.bonus)
             {
                 saved.Field("bonus_window_ms", static_cast<int>(mode.bonus->remaining_at_most.count()));
@@ -332,10 +333,17 @@ bool ReadWorldTopology(const json_t* data, IWorldModule::STopologySnapshot& resu
             auto& progress = *result.rooms.back().mode;
             if (saved.Has("pack_format"))
             {
-                if (!json_is_integer(saved.Node("pack_format")) || saved.Int("pack_format") != 1)
+                if (!json_is_integer(saved.Node("pack_format")) || (saved.Int("pack_format") != 1 && saved.Int("pack_format") != 2))
                 { error = "Invalid frozen mode format"; return false; }
-                progress.pack_format = 1;
+                progress.pack_format = saved.Int("pack_format");
             }
+            if (progress.pack_format == 2)
+            {
+                try { progress.team_mode = CModeCatalog::ReadTeamRound(saved,progress.teams); }
+                catch (const std::invalid_argument& e) { error = e.what(); return false; }
+            }
+            else if (saved.Has("roster") || saved.Has("definition") || saved.Has("round_vars"))
+            { error = "Team data requires format 2"; return false; }
             if (saved.Has("bonus_window_ms") || saved.Has("bonus_points"))
             {
                 if (!progress.pack_format || !json_is_integer(saved.Node("bonus_window_ms")) ||
@@ -403,7 +411,7 @@ bool ReadWorldTopology(const json_t* data, IWorldModule::STopologySnapshot& resu
 bool RestoreWorldTopology(CServer& server, const json_t* data, std::uint32_t version,
                           ESnapshotRestorePhase phase, std::string& error)
 {
-    if (version != 1 && version != 2 && version != 3 && version != 4 && version != 5) { error = "Unsupported world topology version"; return false; }
+    if (version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6) { error = "Unsupported world topology version"; return false; }
     if (phase != ESnapshotRestorePhase::CreateObjects) return true;
     IWorldModule::STopologySnapshot topology;
     return server.GetWorldModule() && ReadWorldTopology(data, topology, error) &&
@@ -412,6 +420,14 @@ bool RestoreWorldTopology(CServer& server, const json_t* data, std::uint32_t ver
 
 bool MigrateWorldTopology(std::uint32_t version, json_t* data, std::string& error)
 {
+    if (version == 5 && json_is_object(data))
+    {
+        const auto* rooms = json_object_get(data,"rooms");
+        for (size_t i = 0; i < json_array_size(rooms); ++i)
+            if (json_integer_value(json_object_get(json_object_get(json_array_get(rooms,i),"mode"),"pack_format")) == 2)
+            { error = "Team modes require topology v6"; return false; }
+        return true;
+    }
     // v2 already carries mounts. Absence of mode means an unbound legacy room.
     if (version >= 1 && version <= 4 && json_is_object(data))
     {
@@ -430,7 +446,7 @@ void EnsureBuiltinSections()
 {
     static std::once_flag once;
     std::call_once(once, []() {
-        RegisterSnapshotSection({ "world_topology", 5, false, CaptureWorldTopology, RestoreWorldTopology, MigrateWorldTopology });
+        RegisterSnapshotSection({ "world_topology", 6, false, CaptureWorldTopology, RestoreWorldTopology, MigrateWorldTopology });
         RegisterSnapshotSection({ "rng", 1, true, CaptureRng, RestoreRng, {} });
         RegisterSnapshotSection(
             { "titan_forge_cooldowns", 2, false, CaptureTitanForgeCooldowns, RestoreTitanForgeCooldowns, MigrateTitanForgeCooldowns });

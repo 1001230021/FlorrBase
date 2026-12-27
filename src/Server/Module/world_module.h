@@ -90,6 +90,8 @@ class IWorldModule : public IModule
         fbs::mode::TScores scores{};
         int pack_format = 0;
         std::optional<fbs::mode::SEliminationBonus> bonus{};
+        fbs::mode::CGameMode::Definition team_mode{};
+        fbs::mode::STeamState teams{};
         fbs::mode::SModePack Pack() const;
     };
     struct SRoomBlueprint
@@ -128,13 +130,15 @@ class IWorldModule : public IModule
     struct SActiveMode
     {
         SWorldHandle arena;
+        fbs::mode::CGameMode::Definition definition;
         fbs::mode::CGameSession session;
         SActiveMode(SWorldHandle handle, fbs::mode::CGameMode::Definition mode, int completed,
-                    fbs::mode::TScores scores = {})
-            : arena(handle), session(std::move(mode), handle, completed, std::move(scores)) {}
+                    fbs::mode::TScores scores = {}, fbs::mode::STeamState teams = {})
+            : arena(handle), definition(mode), session(std::move(mode), handle, completed, std::move(scores), std::move(teams)) {}
     };
     static constexpr auto timed_deathmatch = CModeCatalog::manual_id;
     static fbs::mode::CGameMode::Definition CompileTimer(const SModeProgress&, std::string& error);
+    void PrepareTeamStep(CGameWorld&, fbs::mode::CGameSession&);
     void CompleteModeStep(CGameWorld& world);
     std::unordered_map<std::uint32_t, SActiveMode> m_modes;
     void DestroyRoom(int room_code);

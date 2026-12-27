@@ -13,12 +13,55 @@ try {
   const local=process.env.FBT_REPLAY_LOCAL==="1";
   if(!local) await page.route("**/*",async route=>{
     const url=new URL(route.request().url());
-    if(url.hostname!=="replay.local")return route.abort();
+    if(url.hostname!=="localhost")return route.abort();
     const path=url.pathname==="/"?"/index.html":url.pathname;
     const file=new URL((path.startsWith("/data/")?"..":"../web")+path,import.meta.url);
     return route.fulfill({path:fileURLToPath(file)}).catch(()=>route.abort());
   });
-  await page.goto(local?"http://127.0.0.1:8080/?demo":"http://replay.local/?demo");
+  await page.goto(local?"http://127.0.0.1:8080/?demo":"http://localhost/?demo");
+  if (!local) {
+    const library=page.locator(".demo-library");
+    await library.locator(".watch:enabled").waitFor();
+    assert.equal(await library.locator(".folder-bar span").textContent(),"Demos");
+    assert.match(await library.locator(".demo-detail b").textContent(),/团队占点赛/);
+    assert.ok(await library.locator("canvas").isVisible());
+    await library.locator(".watch").click();
+    await page.waitForSelector("#replay.ready");
+    await page.locator(".replay-open").click();
+    await library.locator(".watch:enabled").waitFor();
+    const choose=page.waitForEvent("filechooser");
+    await library.locator(".import").click();
+    await (await choose).setFiles({name:"world-1-17770000000000000.fbtdemo",mimeType:"application/octet-stream",
+      buffer:readFileSync(new URL("../web/assets/control.jsonl",import.meta.url))});
+    await library.getByText("录制时间").waitFor();
+    await page.reload();
+    await library.getByText("录制时间").waitFor();
+    assert.equal(await library.locator(".demo-list button").count(),1);
+    await library.locator(".folder-bar button").click();
+    await library.locator(".watch:enabled").waitFor();
+    // Use a real, structured-cloneable directory handle without opening an OS dialog.
+    await page.evaluate(async()=>{
+      const root=await navigator.storage.getDirectory();
+      const dir=await root.getDirectoryHandle("Fixtures",{create:true});
+      const source=await (await fetch("/assets/control.jsonl")).blob();
+      for (const name of ["second.fbtdemo","first.fbtdemo","ignore.txt"]) {
+        const handle=await dir.getFileHandle(name,{create:true});
+        await source.stream().pipeTo(await handle.createWritable());
+      }
+      window.showDirectoryPicker=async()=>dir;
+    });
+    await library.locator(".choose").click();
+    await library.getByText("Fixtures",{exact:true}).waitFor();
+    await library.locator(".watch:enabled").waitFor();
+    assert.equal(await library.locator(".demo-list button").count(),2);
+    await library.locator(".demo-list button").last().click();
+    await library.locator(".watch:enabled").waitFor();
+    await page.reload();
+    await library.getByText("Fixtures",{exact:true}).waitFor();
+    await library.locator(".watch:enabled").waitFor();
+    await library.locator(".builtin").click();
+    await library.getByText("录制时间").waitFor();
+  }
   // A fractional camera and diagonal flips must not expose the ground between water cells.
   assert.equal(await page.evaluate(async()=>{
     const {buildWaterTiles,drawWater}=await import("/src/water_surface.js");

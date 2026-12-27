@@ -47,6 +47,25 @@ try {
   check([".", "50"], 1, /bonus/);
   check([".", "20"], 0, /ci:sprint/);
   for (const step of ["0", "-1", "20ms", "86400001"]) check([".", step], 2, /Usage/);
+  const control=JSON.parse(readFileSync(join(modes,"control.json"),"utf8"));
+  const arena=JSON.parse(readFileSync(join(modes,"../maps/control.tmj"),"utf8"));
+  const circles=arena.layers.find(layer=>layer.name==="control_points").objects;
+  assert.deepEqual(circles.map(o=>({id:o.name,x:o.x+o.width/2,y:o.y+o.height/2,radius:o.width/2})),control.zones);
+  for (const change of [
+    p=>p.zones[1].x=p.zones[0].x,
+    p=>p.phases[1].rules[4].if.zone="missing",
+    p=>p.phases[1].rules[2].then.variable="unknown",
+    p=>p.phases[1].rules[2].when="second",
+    p=>p.phases[1].rules[4].then.value=101,
+    p=>p.phases[0].on_timeout.action="finish_round",
+    p=>p.teams.count=3,
+    p=>p.variables.player.kills=1000001
+  ]) {
+    const invalid=JSON.parse(JSON.stringify(control));
+    change(invalid);
+    writeFileSync(file,JSON.stringify(invalid));
+    check(["."],1,/./);
+  }
   assert.deepEqual(readdirSync(scratch), ["sample.json"], "unexpected runtime files");
   console.log("PASS packaged modes, custom directory, bad input, size limits and exit codes");
 } finally {

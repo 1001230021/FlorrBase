@@ -1059,9 +1059,9 @@ REGISTER_CONSOLE_COMMAND_USAGE(modes, "modes [list|active|check|reload]", {}, {
     for (const auto& entry : entries)
     {
         const auto& pack = entry.second->Pack();
-        const auto& phase = pack.phases.front();
+        const auto& phase = pack.phases.back();
         LOG_INFO("modes", pack.id + " r" + std::to_string(pack.revision) + " " +
-                 std::to_string(phase.duration.count() / 1000) + "s score_limit=" +
+                 std::to_string(pack.Seconds()) + "s score_limit=" +
                  std::to_string(phase.score_limit));
     }
 })

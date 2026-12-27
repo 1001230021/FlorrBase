@@ -378,3 +378,31 @@ TEST(GameModeEliminationBonusRejectsInvalidRules)
     pack.phases.front().bonus = SEliminationBonus{50ms, 1};
     CHECK(!CGameMode::Compile({&pack, 1}, controllers, 50ms, catalog, error));
 }
+
+TEST(GameModeTeamControlPhasesVariablesAndDraw)
+{
+    auto pack = Timed();
+    pack.format = 2;
+    pack.respawn_ms = 5000;
+    pack.zones = {{"a", 100,100,30}, {"b",200,100,30}};
+    pack.round = {{"seconds",0}};
+    pack.player = {{"kills",0}};
+    pack.phases = {{"ready",1s,ETimeout::NextPhase}, {"play",2s,ETimeout::FinishRound,EVictory::TeamScore,2}};
+    pack.phases.back().rules = {
+        {ETrigger::Second,{},0,{},{},0,0,EAction::AddRound,"seconds",1},
+        {ETrigger::PlayerDefeated,{},0,{},{},0,0,EAction::AddPlayer,"kills",1},
+        {ETrigger::ZoneHeld,{},0,"seconds",{},1,0,EAction::AddTeamScore,{},1}};
+    const auto mode = Compile(pack, 1s);
+    CGameSession match(mode, arena);
+    CHECK(match.Join("one")==1 && match.Join("two")==2 && match.Join("one")==1);
+    const SPresence tied[]{{"one",0},{"two",0}}, split[]{{"one",0},{"two",1}};
+    CHECK(match.CompleteStep(arena,1,{},{},split) == EAdvance::PhaseChanged);
+    CHECK(match.Scores().empty());
+    const SElimination kills[]{{"one","two"},{"one","two"}};
+    CHECK(match.CompleteStep(arena,2,{},kills,tied) == EAdvance::Advanced);
+    CHECK(match.Scores().empty() && match.Teams().players.at("one").variables.at("kills")==1);
+    CGameSession resumed(mode, arena, 2, match.Scores(), match.Teams());
+    CHECK(resumed.CompleteStep(arena,3,{},{},split)==EAdvance::Decided);
+    CHECK(resumed.Decision()->outcome==EOutcome::Draw && resumed.Scores().at("A")==1);
+    CHECK(resumed.Teams().round.at("seconds")==2);
+}

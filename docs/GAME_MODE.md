@@ -1,6 +1,6 @@
 # GameMode 裁决与宿主接入
 
-第一阶段已在 FBS 实现并提供独立测试。入口为 [game_mode.h](../src/Server/Game/modes/game_mode.h)，实现见 [game_mode.cpp](../src/Server/Game/modes/game_mode.cpp)，可运行用法见 [test_game_mode.cpp](../tests/test_game_mode.cpp)。FBT 已接入可选的限时死亡竞赛。等待房支持[加载 JSON 死斗预设](MODE_PACK.md)，只接受当前宿主能执行的单阶段规则。
+第一阶段已在 FBS 实现并提供独立测试。入口为 [game_mode.h](../src/Server/Game/modes/game_mode.h)，实现见 [game_mode.cpp](../src/Server/Game/modes/game_mode.cpp)，可运行用法见 [test_game_mode.cpp](../tests/test_game_mode.cpp)。FBT 已接入可选的限时死亡竞赛。等待房支持[加载 JSON 死斗预设](MODE_PACK.md)，支持单阶段死斗和多阶段团队占点。
 
 ## 一个控制器，多个模式
 
@@ -49,7 +49,7 @@ CGameSession session(catalog.front(), SWorldHandle{7, 1});
 2. 阶段按数组顺序执行。非末阶段只允许 NextPhase，末阶段只允许 FinishRound。没有任意跳转字段，因此无法表达回边。正整数毫秒按固定模拟步长向上取整，编译时检查累计步数溢出。不要把分数毫秒截断后接入。每一步最多切换一次，新阶段从下一步开始消耗。
 3. 每局新建一个不可复制的 CGameSession。空定义、零代际或保留的最大世界 ID 会抛出 std::invalid_argument。构造时只验证句柄形状，宿主仍需核对活跃世界实例和房间绑定。所有调用在模拟线程串行执行。
 
-构造器第三个参数为已完成步数，第四个为 TScores。非零进度支持未结束的单阶段 TimerOnly 和 ScoreRace。宿主负责先校验定义版本、时长、步长与世界代际，不能通过回放历史 Tick 恢复进度。
+构造器第三个参数为已完成步数，第四个为 TScores。格式 1 支持未结束的单阶段 TimerOnly 和 ScoreRace。格式 2 第五个参数为 STeamState，按已完成步数定位阶段并恢复剩余步数。宿主负责先校验定义版本、时长、步长与世界代际，不能通过回放历史 Tick 恢复进度。
 
 ### 模拟步与裁决
 
@@ -129,7 +129,7 @@ CompleteStep 返回 Decided 后，Decision() 固定记录世界句柄、结果�
 
 ### 续局与版本
 
-`world_topology` 分节升级到 v5。仅限时局写入 `rooms[].mode`，包含 id、revision、generation、seconds、step_ms、completed。控制器快照键仍是 `world_controller.deathmatch`，控制器版本不变。等待房的 controller_params 保存原始时长和目标。修订 2 必须包含 score_limit 和 scores 数组，每行是 character 和 points。重复角色、空键、非法分值、达到目标的未结束局均拒绝恢复。未消费的击杀阻止快照，请在下一完整模拟步后重试。
+`world_topology` 分节当前为 v6。团队局保存规则、分队、变量、队分和复活计时，详见[格式 2](MODE_PACK.md#格式-2)。仅限时局写入 `rooms[].mode`，包含 id、revision、generation、seconds、step_ms、completed。控制器快照键仍是 `world_controller.deathmatch`，控制器版本不变。等待房的 controller_params 保存原始时长和目标。修订 2 必须包含 score_limit 和 scores 数组，每行是 character 和 points。重复角色、空键、非法分值、达到目标的未结束局均拒绝恢复。未消费的击杀阻止快照，请在下一完整模拟步后重试。
 
 - 恢复前交叉核对活动世界、等待房、控制器键、配置、代际、模式修订、步长和已完成步数。单阶段时钟直接从进度恢复，不重放 Tick。已交给迁移队列的未完成结算由现有快照屏障阻止保存。
 - 无模式的 v1、v2 旧房间仍按旧规则恢复。v1 缺失 mounts 时补空数组，v2 保留挂载信息。v3 的计时局继续以修订 1 恢复。v4 的手动计分规则继续可用。v5 的[选包记录](MODE_PACK.md#热重载与快照)绑定真实 ID 和修订。旧程序不认识 v5，回退程序时须使用旧快照。

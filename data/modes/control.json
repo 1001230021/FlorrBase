@@ -1,0 +1,115 @@
+{
+  "format": 2,
+  "id": "garden:control",
+  "revision": 1,
+  "worlds": {
+    "arena": {
+      "controller": "world_controller.deathmatch"
+    }
+  },
+  "teams": {
+    "count": 2,
+    "respawn_ms": 5000
+  },
+  "zones": [
+    {
+      "id": "west",
+      "x": 2560,
+      "y": 4096,
+      "radius": 420
+    },
+    {
+      "id": "center",
+      "x": 4096,
+      "y": 4096,
+      "radius": 420
+    },
+    {
+      "id": "east",
+      "x": 5632,
+      "y": 4096,
+      "radius": 420
+    }
+  ],
+  "variables": {
+    "round": {
+      "seconds": 0,
+      "points": 0
+    },
+    "player": {
+      "kills": 0
+    }
+  },
+  "phases": [
+    {
+      "id": "ready",
+      "duration_ms": 10000,
+      "on_timeout": {
+        "action": "next_phase"
+      },
+      "rules": []
+    },
+    {
+      "id": "control",
+      "duration_ms": 120000,
+      "on_timeout": {
+        "action": "finish_round"
+      },
+      "victory": {
+        "type": "team_score",
+        "score_limit": 60
+      },
+      "rules": [
+        {
+          "when": "phase_start",
+          "if": {},
+          "then": {
+            "action": "set_round",
+            "value": 0,
+            "variable": "seconds"
+          }
+        },
+        {
+          "when": "second",
+          "if": {},
+          "then": {
+            "action": "add_round",
+            "value": 1,
+            "variable": "seconds"
+          }
+        },
+        {
+          "when": "player_defeated",
+          "if": {},
+          "then": {
+            "action": "add_player",
+            "value": 1,
+            "variable": "kills"
+          }
+        },
+        {
+          "when": "zone_held",
+          "if": {},
+          "then": {
+            "action": "add_round",
+            "value": 1,
+            "variable": "points"
+          }
+        },
+        {
+          "when": "zone_held",
+          "if": {
+            "round_gte": {
+              "variable": "seconds",
+              "value": 1
+            }
+          },
+          "then": {
+            "action": "add_team_score",
+            "value": 1
+          }
+        }
+      ]
+    }
+  ]
+}

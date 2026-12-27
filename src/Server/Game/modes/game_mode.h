@@ -15,7 +15,44 @@
 namespace fbs::mode
 {
 enum class ETimeout { Unspecified, NextPhase, FinishRound };
-enum class EVictory { TimerOnly, TwoObjectives, ScoreRace };
+enum class EVictory { TimerOnly, TwoObjectives, ScoreRace, TeamScore };
+enum class ETrigger { PhaseStart, Second, ZoneHeld, PlayerDefeated };
+enum class EAction { AddTeamScore, AddRound, SetRound, AddPlayer, SetPlayer };
+struct SRule
+{
+    ETrigger when{};
+    std::string zone;
+    int remaining_ms_lte = 0;
+    std::string round_gte, player_gte;
+    int round_min = 0, player_min = 0;
+    EAction action{};
+    std::string variable;
+    int value = 0;
+    bool operator==(const SRule&) const = default;
+};
+struct SZone
+{
+    std::string id;
+    int x = 0, y = 0, radius = 0;
+    bool operator==(const SZone&) const = default;
+};
+using TVars = std::map<std::string, int, std::less<>>;
+struct SParticipant
+{
+    int side = 0;
+    int respawn_steps = 0;
+    TVars variables;
+};
+struct STeamState
+{
+    TVars round;
+    std::map<std::string, SParticipant, std::less<>> players;
+};
+struct SPresence
+{
+    std::string_view id;
+    int zone = -1; // -1 outside, -2 defeated
+};
 
 // One optional player_defeated rule. The window uses time left at step start.
 struct SEliminationBonus
@@ -33,6 +70,7 @@ struct SPhase
     EVictory victory = EVictory::TimerOnly;
     std::uint32_t score_limit = 0;
     std::optional<SEliminationBonus> bonus{};
+    std::vector<SRule> rules{};
     bool operator==(const SPhase&) const = default;
 };
 
@@ -43,6 +81,15 @@ struct SModePack
     std::string controller;
     std::vector<SPhase> phases;
     std::uint32_t format = 1;
+    std::vector<SZone> zones{};
+    TVars round{}, player{};
+    int respawn_ms = 0;
+    int Seconds() const
+    {
+        int seconds = 0;
+        for (const auto& phase : phases) seconds += static_cast<int>(phase.duration.count() / 1000);
+        return seconds;
+    }
     bool operator==(const SModePack&) const = default;
 };
 
@@ -100,9 +147,12 @@ enum class EStatus { Running, Pending, Submitting, Accepted, Invalidated };
 class CGameSession final
 {
   public:
-    // Resume only an unfinished single-phase timer or score race.
+    // Legacy timers and compiled team rounds resume only at complete step boundaries.
     CGameSession(CGameMode::Definition mode, SWorldHandle arena, std::uint64_t completed_timer_steps = 0,
-                 TScores scores = {});
+                 TScores scores = {}, STeamState teams = {});
+    const STeamState& Teams() const { return m_teams; }
+    int Join(std::string_view id);
+    static bool ValidTeamState(const SModePack&, const STeamState&, int step_ms);
     const TScores& Scores() const { return m_scores; }
     std::uint64_t CompletedSteps() const { return m_completed; }
     CGameSession(const CGameSession&) = delete;
@@ -111,7 +161,8 @@ class CGameSession final
     // One complete batch per simulated step, numbered from 1 within this session.
     [[nodiscard]] EAdvance CompleteStep(SWorldHandle source, std::uint64_t step,
                                          std::span<const EFact> facts = {},
-                                         std::span<const SElimination> eliminations = {});
+                                         std::span<const SElimination> eliminations = {},
+                                         std::span<const SPresence> participants = {});
     // Independent monotonic host boundary, starting at 1. Never retries in the same boundary.
     [[nodiscard]] EStatus SubmitFinish(std::uint64_t boundary, IFinishQueue& queue) noexcept;
 
@@ -122,6 +173,8 @@ class CGameSession final
     const std::optional<SFinishRequest>& Decision() const { return m_decision; }
 
   private:
+    bool ApplyTeamRules(std::span<const SPresence>, std::span<const SElimination>);
+    STeamState m_teams;
     TScores m_scores;
     CGameMode::Definition m_mode;
     SWorldHandle m_arena;

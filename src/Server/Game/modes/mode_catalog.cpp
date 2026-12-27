@@ -3,6 +3,7 @@
 #include "../controllers/deathmatch/deathmatch_controller.h"
 #include "../../HotReload/snapshot_archive.h"
 #include "../../../Shared/game_config.h"
+#include <array>
 #include <cmath>
 #include <algorithm>
 #include <fstream>
@@ -58,11 +59,166 @@ SModePack Read(const fs::path& file)
     return Parse(root.get());
 }
 
+constexpr std::array triggers{"phase_start", "second", "zone_held", "player_defeated"};
+constexpr std::array actions{"add_team_score", "add_round", "set_round", "add_player", "set_player"};
+
+template<class E, size_t N>
+E Choice(const std::array<const char*, N>& values, const std::string& value)
+{
+    const auto it = std::find(values.begin(), values.end(), value);
+    if (it == values.end()) throw std::invalid_argument("unknown event or action: " + value);
+    return static_cast<E>(it - values.begin());
+}
+
+int SignedValue(const json_t* obj, const char* key)
+{
+    auto* value = json_object_get(obj, key);
+    if (!json_is_integer(value) || json_integer_value(value) < -1000000 || json_integer_value(value) > 1000000)
+        throw std::invalid_argument(std::string(key) + ": expected integer within +/-1000000");
+    return static_cast<int>(json_integer_value(value));
+}
+
+TVars Variables(json_t* obj)
+{
+    if (!json_is_object(obj) || json_object_size(obj) > 16) throw std::invalid_argument("invalid variables");
+    TVars vars;
+    const char* key;
+    json_t* item;
+    json_object_foreach(obj,key,item) vars.emplace(key,SignedValue(obj,key));
+    return vars;
+}
+
+SRule ParseRule(json_t* rule)
+{
+    Fields(rule,"rule",{"when","if","then"});
+    auto* condition = json_object_get(rule,"if");
+    auto* action = json_object_get(rule,"then");
+    Fields(condition,"if",{"zone","remaining_ms_lte","round_gte","player_gte"});
+    Fields(action,"then",{"action","variable","value"});
+    SRule r;
+    r.when = Choice<ETrigger>(triggers,Text(rule,"when"));
+    if (json_object_get(condition,"zone")) r.zone = Text(condition,"zone");
+    if (json_object_get(condition,"remaining_ms_lte"))
+        r.remaining_ms_lte = Number(condition,"remaining_ms_lte",86400000);
+    const auto read_test = [&](const char* key, std::string& name, int& minimum) {
+        if (auto* test = json_object_get(condition,key))
+        {
+            Fields(test,key,{"variable","value"});
+            name = Text(test,"variable");
+            minimum = SignedValue(test,"value");
+        }
+    };
+    read_test("round_gte",r.round_gte,r.round_min);
+    read_test("player_gte",r.player_gte,r.player_min);
+    r.action = Choice<EAction>(actions,Text(action,"action"));
+    if (json_object_get(action,"variable")) r.variable = Text(action,"variable");
+    r.value = SignedValue(action,"value");
+    return r;
+}
+
+void ReadTeamPack(json_t* root, SModePack& pack)
+{
+    auto* teams = json_object_get(root,"teams");
+    Fields(teams,"teams",{"count","respawn_ms"});
+    if (Number(teams,"count",2) != 2) throw std::invalid_argument("expected two teams");
+    pack.respawn_ms = Number(teams,"respawn_ms",60000);
+    auto* vars = json_object_get(root,"variables");
+    Fields(vars,"variables",{"round","player"});
+    pack.round = Variables(json_object_get(vars,"round"));
+    pack.player = Variables(json_object_get(vars,"player"));
+    auto* zones = json_object_get(root,"zones");
+    auto* phases = json_object_get(root,"phases");
+    if (!json_is_array(zones) || json_array_size(zones)>8 || !json_is_array(phases) || json_array_size(phases)>8)
+        throw std::invalid_argument("expected up to eight zones and phases");
+    size_t i;
+    json_t* item;
+    json_array_foreach(zones,i,item)
+    {
+        Fields(item,"zone",{"id","x","y","radius"});
+        pack.zones.push_back({Text(item,"id"),SignedValue(item,"x"),SignedValue(item,"y"),Number(item,"radius",10000)});
+    }
+    json_array_foreach(phases,i,item)
+    {
+        Fields(item,"phase",{"id","duration_ms","on_timeout","victory","rules"});
+        auto* timeout = json_object_get(item,"on_timeout");
+        Fields(timeout,"on_timeout",{"action"});
+        const auto action = Text(timeout,"action");
+        SPhase phase{Text(item,"id"),std::chrono::milliseconds(Number(item,"duration_ms",86400000)),
+            action == "next_phase" ? ETimeout::NextPhase :
+            action == "finish_round" ? ETimeout::FinishRound : ETimeout::Unspecified};
+        if (auto* victory = json_object_get(item,"victory"))
+        {
+            Fields(victory,"victory",{"type","score_limit"});
+            if (Text(victory,"type") != "team_score") throw std::invalid_argument("expected team_score");
+            phase.victory = EVictory::TeamScore;
+            phase.score_limit = Number(victory,"score_limit",1000000);
+        }
+        auto* rules = json_object_get(item,"rules");
+        if (!json_is_array(rules) || json_array_size(rules)>16) throw std::invalid_argument("invalid rules");
+        for (size_t j=0; j<json_array_size(rules); ++j) phase.rules.push_back(ParseRule(json_array_get(rules,j)));
+        pack.phases.push_back(std::move(phase));
+    }
+}
+
+CJsonOwner WriteVariables(const TVars& vars)
+{
+    auto obj = MakeJsonObject();
+    for (const auto& [key,value] : vars) CSnapshotWriter(obj.get()).Field(key,value);
+    return obj;
+}
+
+CJsonOwner WriteTeamPack(const SModePack& pack)
+{
+    auto data = MakeJsonObject();
+    CSnapshotWriter root(data.get());
+    root.Field("format",2);
+    root.Field("id",pack.id);
+    root.Field("revision",pack.revision);
+    root.Node("worlds",json_pack("{s:{s:s}}","arena","controller",pack.controller.c_str()));
+    root.Node("teams",json_pack("{s:i,s:i}","count",2,"respawn_ms",pack.respawn_ms));
+    root.Node("variables",json_pack("{s:o,s:o}","round",WriteVariables(pack.round).release(),
+                                   "player",WriteVariables(pack.player).release()));
+    auto zones = MakeJsonArray();
+    for (const auto& z : pack.zones)
+        AppendJson(zones.get(),json_pack("{s:s,s:i,s:i,s:i}","id",z.id.c_str(),"x",z.x,"y",z.y,"radius",z.radius));
+    root.Node("zones",zones.release());
+    auto phases = MakeJsonArray();
+    for (const auto& phase : pack.phases)
+    {
+        auto item = MakeJsonObject();
+        CSnapshotWriter out(item.get());
+        out.Field("id",phase.id);
+        out.Field("duration_ms",static_cast<int>(phase.duration.count()));
+        out.Node("on_timeout",json_pack("{s:s}","action",phase.on_timeout == ETimeout::NextPhase ? "next_phase" : "finish_round"));
+        if (phase.score_limit) out.Node("victory",json_pack("{s:s,s:i}","type","team_score","score_limit",int(phase.score_limit)));
+        auto rules = MakeJsonArray();
+        for (const auto& r : phase.rules)
+        {
+            auto condition = MakeJsonObject(), action = MakeJsonObject();
+            CSnapshotWriter test(condition.get()), then(action.get());
+            if (!r.zone.empty()) test.Field("zone",r.zone);
+            if (r.remaining_ms_lte) test.Field("remaining_ms_lte",r.remaining_ms_lte);
+            if (!r.round_gte.empty()) test.Node("round_gte",json_pack("{s:s,s:i}","variable",r.round_gte.c_str(),"value",r.round_min));
+            if (!r.player_gte.empty()) test.Node("player_gte",json_pack("{s:s,s:i}","variable",r.player_gte.c_str(),"value",r.player_min));
+            then.Field("action",actions.at(static_cast<size_t>(r.action)));
+            then.Field("value",r.value);
+            if (!r.variable.empty()) then.Field("variable",r.variable);
+            AppendJson(rules.get(),json_pack("{s:s,s:o,s:o}","when",triggers.at(static_cast<size_t>(r.when)),
+                       "if",condition.release(),"then",action.release()));
+        }
+        out.Node("rules",rules.release());
+        AppendJson(phases.get(),item.release());
+    }
+    root.Node("phases",phases.release());
+    return data;
+}
+
 SModePack Parse(json_t* root)
 {
-    Fields(root, "pack", {"format", "id", "revision", "worlds", "phases"});
     SModePack pack;
-    pack.format = Number(root, "format", 1);
+    pack.format = Number(root, "format", 2);
+    if (pack.format == 2) Fields(root,"pack",{"format","id","revision","worlds","phases","teams","zones","variables"});
+    else Fields(root, "pack", {"format", "id", "revision", "worlds", "phases"});
     pack.id = Text(root, "id");
     if (pack.id == CModeCatalog::manual_id) throw std::invalid_argument("id: reserved for manual settings");
     pack.revision = Number(root, "revision", 2147483647);
@@ -71,6 +227,7 @@ SModePack Parse(json_t* root)
     auto* arena = json_object_get(worlds, "arena");
     Fields(arena, "worlds.arena", {"controller"});
     pack.controller = Text(arena, "controller");
+    if (pack.format == 2) { ReadTeamPack(root,pack); return pack; }
     auto* phases = json_object_get(root, "phases");
     if (!json_is_array(phases) || json_array_size(phases) != 1)
         throw std::invalid_argument("phases: deathmatch requires one play phase");
@@ -179,15 +336,21 @@ int CModeCatalog::StepMs()
 
 bool CModeCatalog::Matches(const CGameMode& mode, std::string_view controller, const CControllerParams& params)
 {
-    const auto& phase = mode.Pack().phases.front();
+    const auto& phase = mode.Pack().phases.back();
     return mode.Pack().controller == controller && mode.Step().count() == StepMs() &&
-           params.Get("round_seconds") == std::to_string(phase.duration.count() / 1000) &&
+           params.Get("round_seconds") == std::to_string(mode.Pack().Seconds()) &&
            params.Get("score_limit") == std::to_string(phase.score_limit);
 }
 
 void CModeCatalog::CaptureSelection(const CGameMode& mode, CSnapshotWriter& writer)
 {
     const auto& pack = mode.Pack();
+    if (pack.format == 2)
+    {
+        writer.Node("mode_pack",WriteTeamPack(pack).release());
+        writer.Field("mode_step_ms",static_cast<int>(mode.Step().count()));
+        return;
+    }
     const auto& phase = pack.phases.front();
     CJsonOwner data(json_pack("{s:i,s:s,s:i,s:{s:{s:s}},s:[{s:s,s:i,s:{s:s}}]}",
         "format", static_cast<int>(pack.format), "id", pack.id.c_str(), "revision", static_cast<int>(pack.revision),
@@ -229,4 +392,37 @@ bool CModeCatalog::ReadSelection(const CSnapshotReader& data, std::uint32_t vers
         return true;
     }
     catch (const std::invalid_argument& e) { error = std::string("Invalid waiting mode: ") + e.what(); return false; }
+}
+
+void CModeCatalog::WriteTeamRound(const CGameMode& mode, const STeamState& state, CSnapshotWriter& out)
+{
+    out.Node("definition",WriteTeamPack(mode.Pack()).release());
+    out.Node("round_vars",WriteVariables(state.round).release());
+    auto roster = MakeJsonArray();
+    for (const auto& [id,player] : state.players)
+        AppendJson(roster.get(),json_pack("{s:s,s:i,s:i,s:o}", "character",id.c_str(),"side",player.side,
+            "respawn_steps",player.respawn_steps,"vars",WriteVariables(player.variables).release()));
+    out.Node("roster",roster.release());
+}
+
+CModeCatalog::Definition CModeCatalog::ReadTeamRound(const CSnapshotReader& saved, STeamState& state)
+{
+    const auto pack = Parse(const_cast<json_t*>(saved.Node("definition")));
+    std::string error;
+    auto mode = Compile(pack,std::chrono::milliseconds(StepMs()),error);
+    if (!mode || pack.format != 2) throw std::invalid_argument("invalid team definition " + error);
+    state.round = Variables(const_cast<json_t*>(saved.Node("round_vars")));
+    auto* roster = saved.Node("roster");
+    if (!json_is_array(roster) || json_array_size(roster)>256) throw std::invalid_argument("invalid roster");
+    for (size_t i=0; i<json_array_size(roster); ++i)
+    {
+        auto* row = json_array_get(roster,i);
+        Fields(row,"participant",{"character","side","respawn_steps","vars"});
+        auto* id = json_object_get(row,"character");
+        if (!json_is_string(id) || json_string_length(id)>256 || json_string_length(id)!=std::string_view(json_string_value(id)).size() ||
+            !state.players.emplace(json_string_value(id),SParticipant{Number(row,"side",2),SignedValue(row,"respawn_steps"),
+                Variables(json_object_get(row,"vars"))}).second) throw std::invalid_argument("invalid or duplicate participant");
+    }
+    if (!CGameSession::ValidTeamState(pack,state,StepMs())) throw std::invalid_argument("invalid team progress");
+    return mode;
 }

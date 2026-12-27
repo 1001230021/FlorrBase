@@ -1,4 +1,5 @@
 import "./world_demo_codec.js";
+import {createReplayLibrary} from "./replay_library.js";
 
 // Replay rows carry a wire type (including the petal offset) and raw HP.
 // No network baseline, simulated input, account data or invented slot layout.
@@ -77,7 +78,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
       <span id="demoTitle"></span>
       <output></output>
     </div>
-    <button class="replay-open">打开录像</button>
+    <button class="replay-open">录像库</button>
     <input type="file" hidden accept=".fbtdemo">
     <a class="replay-exit" href="./" title="返回主菜单" aria-label="返回主菜单"></a>
     <div class="replay-deck">
@@ -104,7 +105,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
   state.renderViewZoomPercent=state.viewZoomPercent=100;
   state.deathViewFactor=1;
   const open=find(".replay-open");
-  open.onclick=()=>file.click();
+
   const stop=()=>{running=false;play.textContent="播放";play.classList.remove("playing")};
   const format=seconds=>Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0");
   function clear() {
@@ -148,9 +149,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
     if (tick===tape.times.length-1) seek(0);
     running=true; last=performance.now(); play.textContent="暂停"; play.classList.add("playing");
   }
-  file.onchange=async()=>{
-    const input=file.files[0];
-    if (!input) return;
+  async function loadRecording(input,cover) {
     panel.classList.remove("ready");
     open.disabled=file.disabled=true; file.value="";
     stop(); clear(); previousTerrain=null; tape=null; follow=null;
@@ -167,7 +166,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
       if (!map || map.width*map.tileWidth!==data.width || map.height*map.tileHeight!==data.height)
         throw Error("本地地图缺失或尺寸不符，请使用离线播放器");
       tape=data;
-      panel.classList.add("ready");
+      if (!cover) panel.classList.add("ready");
       title.textContent=data.name[0].toUpperCase()+data.name.slice(1)+"  ·  世界 "+data.world+"  ·  "+data.times.length+" 帧";
       range.max=data.times.length-1;
       for (const marker of data.markers) {
@@ -178,11 +177,39 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
         b.onclick=()=>seek(marker);
         find("nav").append(b);
       }
+      if (cover) {
+        const sample=Math.min(data.times.length-1,data.markers[0] ?? Math.floor(data.times.length*.4));
+        seek(sample);home();
+        draw(clock,performance.now());
+        const ratio=Math.min(canvas.width/cover.width,canvas.height/cover.height);
+        const w=cover.width*ratio,h=cover.height*ratio;
+        cover.getContext("2d").drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,cover.width,cover.height);
+      }
       seek(0);home();
+      return data;
     } catch(error) {
+      tape=null;
+      if (cover) throw error;
       title.textContent=error.message;
       info.textContent="请选择有效的 .fbtdemo 文件";
     } finally {open.disabled=file.disabled=false}
+  };
+  const library=createReplayLibrary(panel,()=>file.click(),loadRecording,()=>{
+    if (!tape) return;
+    panel.classList.add("ready");
+    toggle();
+  },format);
+  open.onclick=()=>{
+    stop();
+    panel.classList.remove("ready");
+    library.reopen();
+  };
+  file.onchange=async()=>{
+    const input=file.files[0];
+    if (!input) return;
+    library.cancel();
+    await loadRecording(input);
+    if (!tape) panel.querySelector(".demo-cover span").textContent=title.textContent;
   };
   play.onclick=toggle;
   find('[data-action=back]').onclick=()=>seek(tick-1);
@@ -190,7 +217,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
   find('[data-action=home]').onclick=home;
   range.oninput=()=>seek(+range.value);
   window.addEventListener("keydown",e=>{
-    if (e.target===speed || e.ctrlKey || e.metaKey || !tape) return;
+    if (e.target===speed || e.ctrlKey || e.metaKey || !panel.classList.contains("ready") || !tape) return;
     e.stopImmediatePropagation();
     if (!["Space","ArrowLeft","ArrowRight"].includes(e.code)) return;
     e.preventDefault();
@@ -226,7 +253,7 @@ export function startWorldReplay({canvas,state,loadMap,worldScale,flagDead,playe
     drag=null;
   });
   function frame(now) {
-    if (!tape) drawMenuBackdrop(now);
+    if (!tape || !panel.classList.contains("ready")) drawMenuBackdrop(now);
     else {
       if (running) {
         clock+=Math.max(0,now-last)*.001*parseFloat(speed.value);

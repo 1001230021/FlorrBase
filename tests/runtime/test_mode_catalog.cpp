@@ -331,3 +331,111 @@ TEST(ModePackFinalSprintRestoresBonusWithoutFiles)
     const auto after = rooms->CaptureTopology().rooms.at(0).mode;
     CHECK(after && after->id == "garden:final_sprint" && after->bonus && after->scores.at("a") == 3);
 }
+
+void PrintWorldDemoTrace(const std::filesystem::path& path);
+
+TEST(ModePackTeamControlDemo)
+{
+    const auto file = Session().directory / "control.json";
+    std::string error;
+    {
+        CServerTestAccess fixture;
+        auto* rooms = fixture.server.GetWorldModule();
+        CHECK(rooms->Init());
+        auto* waiting = rooms->CreateRoomWorld("data/maps/control.tmj", world_controller_keys::deathmatch, 7837);
+        CHECK(waiting); if (!waiting) return;
+        auto* host = fixture.Player(*waiting,45,"ctrl-a");
+        auto* other = fixture.Player(*waiting,46,"ctrl-b");
+        auto* config = dynamic_cast<CWaitingController*>(waiting->GetController());
+        CHECK(config); if (!config) return;
+        CHECK(config->HandlePlayerCommand(*waiting,*host,{"/setting","mode_pack","garden:control"}));
+        config->RequestStart();
+        rooms->Tick(.05f);
+        auto* game = rooms->FindRoomWorld(7837);
+        CHECK(game && game != waiting); if (!game || game == waiting) return;
+        auto& demo = rooms->Demo();
+        CHECK(demo.Start(*game,Session().directory / "control-demo"));
+        auto* a = host->GetEntity();
+        auto* b = other->GetEntity();
+        CHECK(a && b); if (!a || !b) return;
+        const auto initial = rooms->CaptureTopology().rooms.at(0).mode;
+        CHECK(initial && initial->pack_format == 2); if (!initial) return;
+        const int hz = 1000 / initial->step_ms;
+        auto advance = [&](int ticks, float from, float to) {
+            for (int i=1; i<=ticks; ++i)
+            {
+                a->Pos() = a->PrevPos() = {3940.f,4096.f};
+                b->Pos() = b->PrevPos() = {from + (to-from)*i/ticks,4096.f};
+                rooms->Tick(.05f);
+            }
+        };
+        advance(10*hz-initial->completed,5632,4252);
+        CHECK(demo.Mark());
+        advance(hz,4252,4252);
+        const auto contested = rooms->CaptureTopology().rooms.at(0).mode;
+        CHECK(contested && contested->teams.players.size()==2 && contested->teams.round.at("points")==0);
+        advance(hz,4252,4900);
+        const auto held = rooms->CaptureTopology().rooms.at(0).mode;
+        CHECK(held && held->teams.round.at("points")==1 && held->teams.round.at("seconds")==2);
+        CHECK(demo.Mark());
+        advance(hz,4900,5632);
+        CHECK(demo.Stop());
+        PrintWorldDemoTrace(demo.Path());
+        auto* flower = dynamic_cast<CPlayerFlower*>(b);
+        CHECK(flower); if (!flower) return;
+        flower->EnterDeathState();
+        rooms->Tick(.05f);
+        CHECK(flower->IsDead());
+        CHECK(CHotReloadSnapshotService::Capture(fixture.server,file,error));
+        auto root = LoadJsonFile(file,error);
+        CHECK(root); if (!root) return;
+        auto* section=json_object_get(json_object_get(root.get(),"sections"),"world_topology");
+        auto* room=json_array_get(json_object_get(json_object_get(section,"data"),"rooms"),0);
+        auto* row=json_array_get(json_object_get(json_object_get(room,"mode"),"roster"),0);
+        CHECK(row); if (!row) return;
+        json_object_set_new(row,"side",json_integer(3));
+        const auto bad=Session().directory / "bad-control.json";
+        CHECK(WriteJsonAtomically(bad,root.get(),error));
+        CHECK(!CHotReloadSnapshotService::Restore(fixture.server,bad,error));
+        CHECK(rooms->FindRoomWorld(7837)==game);
+    }
+    CServerTestAccess fresh;
+    const bool ok=CHotReloadSnapshotService::Restore(fresh.server,file,error);
+    CHECK(ok); if (!ok) return;
+    auto* rooms=fresh.server.GetWorldModule();
+    rooms->Tick(.05f);
+    const auto restored=rooms->CaptureTopology().rooms.at(0).mode;
+    CHECK(restored && restored->teams.players.size()==2 && restored->teams.round.at("points")==3);
+    if (!restored) return;
+    auto* game = rooms->FindRoomWorld(7837);
+    CHECK(game); if (!game) return;
+    const auto dead = [&] {
+        int count = 0;
+        for (auto* player : game->Players())
+            if (player && player->GetEntity() && player->GetEntity()->IsDead()) ++count;
+        return count;
+    };
+    CHECK(dead()==1);
+    for (int i=1; i<5000/restored->step_ms-1; ++i) rooms->Tick(.05f);
+    CHECK(dead()==1);
+    rooms->Tick(.05f);
+    CHECK(dead()==0);
+    const auto players=game->Players();
+    CHECK(players.size()==2);
+    if (players.size()!=2) return;
+    const auto waiting_id=rooms->CaptureTopology().rooms.at(0).waiting_world;
+    // Hold opposite zones. The leader retains its advantage after the respawn.
+    const int limit=60*1000/restored->step_ms;
+    for (int i=0; i<limit && rooms->FindRoomWorld(7837)==game; ++i)
+    {
+        for (size_t j=0; j<players.size(); ++j)
+        {
+            auto* body=players[j]->GetEntity();
+            CHECK(body); if (!body) return;
+            body->Pos()=body->PrevPos()={j ? 5632.f : 2560.f,4096.f};
+        }
+        rooms->Tick(.05f);
+    }
+    CHECK(rooms->FindRoomWorld(7837)==rooms->FindWorldById(waiting_id));
+    CHECK(!rooms->CaptureTopology().rooms.at(0).mode);
+}

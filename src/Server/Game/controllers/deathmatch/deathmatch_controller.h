@@ -14,6 +14,8 @@ class CDeathmatchController : public IGameController
     static constexpr int max_round_seconds = 86400;
     static constexpr int max_score_limit = 1000000;
     static bool ValidRoundSeconds(const std::string& value);
+    void EnableTeamRound() { m_team_round = true; }
+    bool TeamRound() const { return m_team_round; }
     void OnTick(CGameWorld&, float) override {}
     void OnPlayerArrivalCommitted(CGameWorld&, CPlayer&) override;
     void OnPlayerEntityReady(CGameWorld&, CPlayer&, CPlayerFlower&, EPlayerSpawnReason) override;
@@ -30,5 +32,6 @@ class CDeathmatchController : public IGameController
         return false;
     }
 
+    bool m_team_round = false;
     std::string m_map_path;
 };

@@ -16,6 +16,8 @@ class CModeCatalog
     static int StepMs();
     static Definition Compile(const fbs::mode::SModePack&, std::chrono::milliseconds, std::string& error);
     static void CaptureSelection(const fbs::mode::CGameMode&, CSnapshotWriter&);
+    static Definition ReadTeamRound(const CSnapshotReader&, fbs::mode::STeamState&);
+    static void WriteTeamRound(const fbs::mode::CGameMode&, const fbs::mode::STeamState&, CSnapshotWriter&);
     static bool ReadSelection(const CSnapshotReader&, std::uint32_t version, const CControllerParams&,
                               Definition& result, std::string& error);
     static bool Matches(const fbs::mode::CGameMode&, std::string_view controller, const CControllerParams&);

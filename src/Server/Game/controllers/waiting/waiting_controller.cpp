@@ -411,8 +411,8 @@ bool CWaitingController::HandlePlayerCommand(CGameWorld& world, CPlayer& player,
         std::advance(it, (page - 1) * page_size);
         for (int i = 0; i < page_size && it != catalog->Entries().end(); ++i, ++it)
         {
-            const auto& phase = it->second->Pack().phases.front();
-            SendSystemMessage(world, player, it->first + " " + std::to_string(phase.duration.count() / 1000) +
+            const auto& phase = it->second->Pack().phases.back();
+            SendSystemMessage(world, player, it->first + " " + std::to_string(it->second->Pack().Seconds()) +
                 "s score_limit=" + std::to_string(phase.score_limit));
         }
         return true;
@@ -468,16 +468,16 @@ bool CWaitingController::HandleSettingCommand(CGameWorld& world, CPlayer& player
             return true;
         }
         // Copy both values in one validated transaction. Existing rooms have no file dependency.
-        const auto& phase = mode->Pack().phases.front();
+        const auto& phase = mode->Pack().phases.back();
         const auto result = ApplyConfigChanges(player, {
-            {"controller.round_seconds", std::to_string(phase.duration.count() / 1000), false},
+            {"controller.round_seconds", std::to_string(mode->Pack().Seconds()), false},
             {"controller.score_limit", std::to_string(phase.score_limit), false}});
         if (result.ok) m_config.selected_mode = mode;
         if (!result.ok)
             SendSystemMessage(world, player, result.errors.empty() ? "setting rejected" : result.errors.front().message);
         else
             SendSystemMessage(world, player, mode->Pack().id + " r" + std::to_string(mode->Pack().revision) +
-                " applied, " + std::to_string(phase.duration.count() / 1000) + "s, score_limit=" +
+                " applied, " + std::to_string(mode->Pack().Seconds()) + "s, score_limit=" +
                 std::to_string(phase.score_limit) + (phase.bonus ? " (last " +
                 std::to_string(phase.bonus->remaining_at_most.count()) + "ms: +" +
                 std::to_string(phase.bonus->extra_points) + " per kill)" : ""));
