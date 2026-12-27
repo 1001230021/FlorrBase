@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -34,7 +35,8 @@ function reject(file, edit, pattern) {
   write(file,original);
 }
 try {
-  cpSync(source,root,{recursive:true});
+  // Run bundled fixtures independently of local administrator choices.
+  cpSync(source,root,{recursive:true,filter:path=>!/[\\/]\.selection\./.test(path)});
   mkdirSync(join(scratch,"data/maps"));
   writeFileSync(join(scratch,"data/maps/garden.tmj"),"");
   const expected = check();
@@ -109,6 +111,75 @@ try {
   assert.match(tools(["export"],true),/conflict/);
   assert.match(tools(["list"]),/peer/);
   write("peer/overrides.json",original);
+  const hash = () => tools(["fingerprint"]).trim();
+  const initial = hash();
+  const selection = join(root,".selection.json");
+  const state = () => readFileSync(selection,"utf8");
+  assert.match(initial,/^fbt1-blake2b512:[0-9a-f]{128}$/);
+  assert.match(tools(["validate"]),/validated disk/);
+  assert.match(tools(["diff"],true),/no loaded baseline/);
+  assert.match(tools(["fingerprint","--loaded"],true),/no loaded baseline/);
+  assert.match(tools(["preset","save","full"]),/saved disk/);
+  assert.match(tools(["preset","list"]),/full \[matches\]/);
+  assert.equal(initial,hash());
+  const saved = state();
+  for (const args of [["disable","base"],["disable","traits"],["enable","missing"],
+                      ["preset","save","full"],["preset","save","../invalid"],["preset","use","missing"]]) {
+    tools(args,true);
+    assert.equal(state(),saved);
+  }
+  mkdirSync(join(root,".selection.lock"));
+  assert.match(tools(["disable","ahigh"],true),/locked/);
+  assert.equal(state(),saved);
+  rmSync(join(root,".selection.lock"),{recursive:true});
+  writeFileSync(join(root,".selection.json.tmp"),"preserve");
+  assert.match(tools(["disable","ahigh"],true),/interrupted write/);
+  assert.equal(state(),saved);
+  assert.equal(readFileSync(join(root,".selection.json.tmp"),"utf8"),"preserve");
+  rmSync(join(root,".selection.json.tmp"));
+  tools(["disable","ahigh"]);
+  assert.match(tools(["list"]),/ahigh \[disabled\]/);
+  assert.doesNotMatch(tools(["tree"]),/ahigh/);
+  assert.match(tools(["diff","full"]),/mobs\/base:beetle\/stats\/damage: 18 -> 12/);
+  assert.equal(tools(["fingerprint","full"]).trim(),initial);
+  assert.notEqual(initial,hash());
+  tools(["preset","save","light"]);
+  assert.match(tools(["validate","full"]),/validated preset full/);
+  const inactive = state();
+  const validPatch = read("ahigh/overrides.json");
+  write("ahigh/overrides.json",{format:1,mobs:{"base:beetle":{stats:{damage:-5}}}});
+  tools(["validate"]);
+  tools(["enable","ahigh"],true);
+  tools(["preset","use","full"],true);
+  assert.equal(state(),inactive);
+  write("ahigh/overrides.json",validPatch);
+  tools(["enable","ahigh"]);
+  assert.equal(hash(),initial);
+  tools(["preset","use","light"]);
+  assert.match(tools(["diff","light"]),/no changes/);
+  tools(["preset","use","full"]);
+  assert.equal(hash(),initial);
+  tools(["preset","delete","light"]);
+  assert.doesNotMatch(tools(["preset","list"]),/light/);
+  const flipped = Object.fromEntries(Object.entries(validPatch).reverse());
+  writeFileSync(join(root,"ahigh/overrides.json"),JSON.stringify(flipped));
+  assert.equal(hash(),initial);
+  flipped.mobs["base:beetle"].stats.damage = 22;
+  write("ahigh/overrides.json",flipped);
+  assert.notEqual(hash(),initial);
+  write("ahigh/overrides.json",validPatch);
+  write(".selection.json",{format:1,enabled:[],presets:{}});
+  assert.match(tools(["validate"]),/validated disk/);
+  assert.match(check(null,"--check-petals"),/Basic static/);
+  assert.match(check(null,"--check-mobs"),/Bee static/);
+  const empty = JSON.parse(tools(["export"]));
+  assert.deepEqual(empty.modes,{});
+  const digest = createHash("blake2b512").update(JSON.stringify(empty)).digest("hex");
+  assert.equal(hash(),"fbt1-blake2b512:"+digest);
+  assert.equal(check(null,"--content-manifest"),manifest);
+  write(".selection.json",{format:1,enabled:["base","base"],presets:{}});
+  assert.match(tools(["validate"],true),/duplicate namespace/);
+  rmSync(selection);
   const trace = check(null,"--trace-packs");
   assert.equal(trace,check(null,"--trace-packs"));
   assert.ok(trace.indexOf("load zlow ") < trace.indexOf("load ahigh "));

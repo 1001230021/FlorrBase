@@ -87,20 +87,69 @@ void Directory(const fs::path& dir)
     if (!fs::is_directory(fs::symlink_status(dir))) throw Error("expected directory: " + dir.string());
 }
 
-std::vector<Pack> Discover(const fs::path& root)
+Names ParseNames(json_t* values)
+{
+    if (!json_is_array(values) || json_array_size(values) > 64) throw Error("expected up to 64 namespaces");
+    Names result;
+    size_t i;
+    json_t* value;
+    json_array_foreach(values,i,value)
+    {
+        if (!json_is_string(value)) throw Error("expected namespace string");
+        const std::string name(json_string_value(value),json_string_length(value));
+        Name(name);
+        if (!result.insert(name).second) throw Error("duplicate namespace: " + name);
+    }
+    return result;
+}
+
+Selection ReadSelection(const fs::path& root)
+{
+    Directory(root);
+    Selection state;
+    for (const auto& item : fs::directory_iterator(root))
+    {
+        const auto ns = item.path().filename().string();
+        if (ns == ".selection.json" || ns == ".selection.json.tmp" || ns == ".selection.lock") continue;
+        if (state.installed.size() >= 64) throw Error("too many packs");
+        Directory(item.path());
+        Name(ns);
+        state.installed.insert(ns);
+    }
+    if (state.installed.empty()) throw Error("empty pack directory");
+    const auto file = root / ".selection.json";
+    if (fs::symlink_status(file).type() == fs::file_type::not_found)
+    {
+        state.enabled = state.installed;
+        return state;
+    }
+    auto doc = Document(file);
+    Fields(doc.get(),{"format","enabled","presets"});
+    state.enabled = ParseNames(json_object_get(doc.get(),"enabled"));
+    auto* presets = json_object_get(doc.get(),"presets");
+    if (!json_is_object(presets) || json_object_size(presets) > 12) throw Error("expected up to 12 presets");
+    const char* key;
+    json_t* values;
+    json_object_foreach(presets,key,values)
+    {
+        Name(key);
+        state.presets.emplace(key,ParseNames(values));
+    }
+    return state;
+}
+
+std::vector<Pack> Discover(const fs::path& root, const Names& enabled)
 {
     Directory(root);
     std::map<std::string,Pack> packs;
-    for (const auto& item : fs::directory_iterator(root))
+    for (const auto& ns : enabled)
     {
-        if (packs.size() >= 64) throw Error("too many packs");
-        Directory(item.path());
-        const auto ns = item.path().filename().string();
+        const auto dir = root / ns;
         Name(ns);
-        try { packs.emplace(ns,Manifest(item.path())); }
+        Directory(dir);
+        try { packs.emplace(ns,Manifest(dir)); }
         catch (const Error& ex) { throw Error(ns + ": " + ex.what()); }
     }
-    if (packs.empty()) throw Error("empty pack directory");
     std::set<std::string> visiting, done;
     std::vector<Pack> ordered;
     auto visit = [&](auto& self, const std::string& name) -> void {
@@ -124,6 +173,17 @@ std::vector<Pack> Discover(const fs::path& root)
         return a.priority < b.priority;
     });
     return ordered;
+}
+
+std::vector<Pack> Discover(const fs::path& root)
+{
+    return Discover(root,ReadSelection(root).enabled);
+}
+
+const std::vector<Pack>& StartupPacks()
+{
+    static const auto packs = Discover("data/packs");
+    return packs;
 }
 
 // Copy only modified object branches. Arrays and scalar values replace the parent.
@@ -445,7 +505,7 @@ content_json::Json Input(const fs::path& path, Kind kind) try
         return Catalog(Discover(path)).Get(kind);
     }
     // Native definitions are immutable until restart. Live mode reloads discover their own files.
-    static const Catalog startup(Discover(path));
+    static const Catalog startup(StartupPacks());
     return startup.Get(kind);
 }
 catch (const fs::filesystem_error& ex) { throw Error(ex.what()); }
@@ -468,7 +528,7 @@ ModeFiles detail::ReadModes(const fs::path& directory, const std::vector<Pack>& 
             return a.file < b.file;
         });
     };
-    const bool unified = !packs.empty();
+    const bool unified = !packs.empty() || directory.empty();
     if (!unified) collect(directory,"");
     for (const auto& pack : packs)
         if (pack.content.contains("modes")) collect(pack.dir/"modes",pack.dir.filename().string());
@@ -492,7 +552,17 @@ ModeFiles detail::ReadModes(const fs::path& directory, const std::vector<Pack>& 
 
 ModeFiles Modes(const fs::path& directory, bool unified, std::ostream* trace)
 {
-    return ReadModes(directory,unified ? Discover(directory) : std::vector<Pack>{},trace);
+    if (!unified) return ReadModes(directory,{},trace);
+    const auto selection = ReadSelection(directory);
+    // Bind reload to the same selection that produced the immutable native tables.
+    // Use the checked set below even if another process publishes a selection meanwhile.
+    if (directory == "data/packs")
+    {
+        Names startup;
+        for (const auto& pack : StartupPacks()) startup.insert(pack.dir.filename().string());
+        if (startup != selection.enabled) throw Error("Pack selection changed: restart before reloading modes");
+    }
+    return ReadModes({},Discover(directory,selection.enabled),trace);
 }
 
 void Trace(const fs::path& directory, std::ostream& output)

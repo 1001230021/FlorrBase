@@ -6,6 +6,8 @@
 
 使用 `packs inspect modes garden:score_race` 检查磁盘配置。用 `modes list` 核对当前加载版本，用 `modes active` 核对已开局会话。详见[数据包调试命令](DATA_PACKS.md#管理与调试命令)。
 
+启用集合改变后请先重启再重载模式。在线 `packs diff` 使用最后一次成功发布的模式内容，校验失败或被拒绝的重载不会更新基准。
+
 ## 试跑
 
 从服务器工作目录启动，确保 `data/packs/garden/modes/` 可读。服务端控制台输入 `modes list` 查看目录。死亡竞赛等待房内输入下面的聊天命令。

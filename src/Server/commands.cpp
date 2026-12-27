@@ -1021,8 +1021,11 @@ REGISTER_CONSOLE_COMMAND_USAGE(demo, "demo start <world_id> | mark | status | st
     LOG_INFO("demo", demo.Status());
 })
 
-REGISTER_CONSOLE_COMMAND_USAGE(packs, "packs [list|inspect|conflicts|tree|export]", "packs_action", {
-    const auto result = pack_tools::Run("data/packs", args, true);
+REGISTER_CONSOLE_COMMAND_USAGE(packs, "packs [list|inspect|conflicts|tree|export|enable|disable|preset|diff|validate|fingerprint]", "packs_action", {
+    const auto* server = CServer::GetInstance();
+    const auto* worlds = server ? server->GetWorldModule() : nullptr;
+    const auto result = pack_tools::Run("data/packs", args, true,
+                                        worlds ? worlds->ModeCatalog().LoadedSources() : nullptr);
     std::istringstream lines(result.text);
     std::string line;
     for (int i = 0; std::getline(lines,line); ++i)

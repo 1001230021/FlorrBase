@@ -77,6 +77,39 @@ TEST(ModePackConsoleToolsReadFreshDiskAndLeaveRegistryAlone)
     CHECK(pack_tools::Run(root,{"list"},true).ok);
 }
 
+TEST(ModePackDiffUsesPublishedSourcesAndIgnoresRejectedReload)
+{
+    Session();
+    CModeCatalog catalog;
+    std::string error;
+    const auto step = std::chrono::milliseconds(CModeCatalog::StepMs());
+    CHECK(catalog.Load("data/packs",step,error,true));
+    const auto* live = catalog.LoadedSources();
+    CHECK(live); if (!live) return;
+    const auto initial = pack_tools::Run("data/packs",{"fingerprint","--loaded"},true,live);
+    CHECK(initial.ok && initial.text == pack_tools::Run("data/packs",{"fingerprint"},true).text);
+    const auto same = pack_tools::Run("data/packs",{"diff"},true,live);
+    CHECK(same.ok && same.text.find("no changes") != std::string::npos);
+    const auto root = Session().directory / "mode-pack-diff";
+    std::filesystem::create_directories(root / "garden/modes");
+    Save(root / "garden/pack.json",R"({"format":1,"namespace":"garden","revision":1,
+        "dependencies":{},"content":["modes"]})");
+    const auto file = root / "garden/modes/race.json";
+    Save(file,Replace(PackText(),R"("revision": 1)",R"("revision": 99)"));
+    const auto diff = pack_tools::Run(root,{"diff"},true,live);
+    CHECK(diff.ok && diff.text.find("modes/garden:score_race/revision: 1 -> 99") != std::string::npos);
+    Save(file,"{}");
+    CHECK(!catalog.Load(root,step,error,true));
+    CHECK(catalog.LoadedSources() == live);
+    Save(file,Replace(PackText(),R"("revision": 1)",R"("revision": 99)"));
+    CHECK(catalog.Load(root,step,error,true));
+    const auto updated = pack_tools::Run(root,{"fingerprint","--loaded"},true,catalog.LoadedSources());
+    CHECK(updated.ok && updated.text != initial.text);
+    const auto accepted = pack_tools::Run(root,{"diff"},true,catalog.LoadedSources());
+    CHECK(accepted.ok && accepted.text.find("modes/garden:score_race/revision") == std::string::npos);
+    CHECK(accepted.text.find("mobs/base:beetle") != std::string::npos);
+}
+
 TEST(ModePackDependencyFailurePreservesPublishedRules)
 {
     const auto root = Session().directory / "mode-pack-graph";

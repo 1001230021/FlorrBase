@@ -18,7 +18,7 @@ node tools/ci/check_packs.mjs build/mode/Release/FlorrBt_Server.exe data/packs
 
 ## 管理与调试命令
 
-控制台输入 `packs help` 查看用法，输入 `packs ` 后按 Tab 补全子命令。命令按请求读取工作目录下的 `data/packs`。输出中的 disk 指磁盘候选配置，可能与当前进程、冻结对局不同。所有查询均不发布原型，不重载模式。没有新目录的旧部署请先迁移。
+控制台输入 `packs help` 查看用法，输入 `packs ` 后按 Tab 补全子命令。命令按请求读取工作目录下的 `data/packs`。输出中的 disk 指磁盘候选配置，可能与当前进程、冻结对局不同。所有查询均不发布原型，不重载模式。变更启用集合的命令只写本地选择文件。没有新目录的旧部署请先迁移。
 
 | 服务端控制台 | 用途 |
 |---|---|
@@ -51,6 +51,51 @@ if ($LASTEXITCODE -eq 0) { $config | Set-Content -Encoding utf8 effective.json }
 `--root` 只用于离线命令，路径直接指向包含各命名空间的目录。失败返回非零退出码，诊断写入标准错误。离线 export 成功时标准输出只包含 JSON。使用新文件名保存，避免覆盖本地数据。
 
 导出 format 1 包含 source、load_order、petals、mobs、mob_drops、modes 和 static_defaults。继承与覆盖已展开，模板和继承元数据已移除。static_defaults 按显示名列出已开放但本次回退至原生默认值的花瓣和生物槽位。未配置的 C++ 内部默认参数、纯代码注册表、派生掉落、账号和服务器 cfg 不在导出范围。文件用于排查与版本对比，不可直接用作启动包或续局快照。导出上限 32 MiB。
+
+## 启用管理与配置预设
+
+控制台输入下表中的命令，离线时将开头的 `packs` 替换为 `FlorrBt_Server --packs`。使用自定义目录时写作 `FlorrBt_Server --packs --root <目录> validate`。
+
+| 命令 | 作用 |
+|---|---|
+| `packs list` | 按加载顺序列出启用包，末尾列出带 disabled 标记的停用包 |
+| `packs enable <包名>` | 启用已安装的包。先启用它所依赖的包 |
+| `packs disable <包名>` | 停用包并保留文件。先停用直接依赖它的包 |
+| `packs preset save <名称>` | 保存当前磁盘选择，不覆盖已有名称 |
+| `packs preset list` | 列出预设与成员，matches 表示与当前磁盘选择一致 |
+| `packs preset use <名称>` | 校验整个预设，通过后一次切换所有成员 |
+| `packs preset delete <名称>` | 删除命名预设，不删除内容文件，不改变已选成员 |
+| `packs validate [预设名]` | 预检所选清单、依赖、继承、覆盖、具体原型、Builder、掉落概率及模式规则，输出指纹 |
+| `packs diff` | 在线比较本进程启动时的原生内容及最近一次成功发布的模式与磁盘候选 |
+| `packs diff <预设名>` | 比较指定预设与当前磁盘候选，支持离线使用。箭头从预设指向当前选择 |
+| `packs fingerprint [预设名]` | 输出磁盘选择或预设的有效内容指纹 |
+| `packs fingerprint --loaded` | 在控制台输出本次加载基准的指纹，可与磁盘候选直接比较 |
+
+### 切换示例
+
+假设已经安装 base、garden 和可选的 balance，三者都已启用。
+
+```text
+packs preset save balanced
+packs disable balance
+packs preset save vanilla
+packs diff balanced
+packs validate balanced
+packs preset use balanced
+packs fingerprint
+```
+
+未创建本地选择文件时，默认启用全部已安装的包。首次成功保存选择或预设后，[本地选择文件](pack_selection.schema.json) `data/packs/.selection.json` 记录明确的启用集合。新增目录需要显式 enable。允许空集合，此时走静态默认注册且没有数据包模式。即使包被停用，根目录中仍应使用合法的目录名称。只校验已选择包的清单和内容。停用不会删除数据。旧部署无 packs 目录时仍走旧路径。
+
+预设只保存包名集合，最多 12 组，每组最多 64 个包。名称规则与命名空间相同。修改 JSON 后所有引用该包的预设都会看到新内容。如需复现旧数值，请同时保存导出文件和对应 Git 版本。选择文件、写锁和临时文件已加入 .gitignore。不要将本地选择文件复制到公共发布包。
+
+编辑时先取得目录写锁，重新读取磁盘配置并预检候选，最后原子替换选择文件。失败时保留原配置。若进程异常退出留下 `.selection.lock` 或 `.selection.json.tmp`，请先确认没有正在写入的进程，再备份并移走残留项。不要在写入过程中手工编辑文件。切换启用集合后需要重启进程。当前进程保持原有注册和会话，启用集合不一致时拒绝单独重载模式。
+
+### 差异和指纹范围
+
+diff 按具体原型 ID 和字段路径报告变化，数组按索引比较，最多展示 200 处。控制台仍有 100 行显示上限。在线基准来自冻结的原生注册输入和成功发布的模式目录，不包含正在运行的房间各自冻结的旧规则。离线进程没有已加载基准，需指定预设。预检只检查数据包可编译性，不模拟账号、地图加载或完整对局。未使用模板的行为语义仍由实例化时校验。
+
+`fbt1-blake2b512` 使用项目随附的 BLAKE2b 对有效导出的 Jansson 排序紧凑 JSON 计算 64 字节摘要。包含加载顺序、包版本与优先级、具体原型、掉落、模式和静态回退槽位名。对象键排列和缩进不影响结果。预设名称、停用内容、服务器 cfg、纯 C++ 实现和地图不参与计算。它用于版本对照，不提供签名验证，不写入网络协议、录像或快照。
 
 ## 清单
 

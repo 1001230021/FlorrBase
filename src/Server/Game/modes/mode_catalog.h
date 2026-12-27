@@ -1,6 +1,9 @@
 #pragma once
 #include "game_mode.h"
 #include <filesystem>
+#include <memory>
+
+namespace pack_catalog { struct LoadedModes; }
 
 class CSnapshotReader;
 class CSnapshotWriter;
@@ -23,8 +26,10 @@ class CModeCatalog
     static bool Matches(const fbs::mode::CGameMode&, std::string_view controller, const CControllerParams&);
     bool Load(const std::filesystem::path& directory, std::chrono::milliseconds step, std::string& error, bool unified = false);
     Definition Find(std::string_view id) const;
+    const pack_catalog::LoadedModes* LoadedSources() const { return m_loaded_sources.get(); }
     const auto& Entries() const { return m_entries; }
 
   private:
+    std::shared_ptr<const pack_catalog::LoadedModes> m_loaded_sources;
     std::map<std::string, Definition, std::less<>> m_entries;
 };

@@ -1,5 +1,5 @@
 #include "pack_tools.h"
-#include "pack_internal.h"
+#include "pack_profiles.h"
 #include <chrono>
 #include <fstream>
 #include <sstream>
@@ -11,7 +11,7 @@ namespace
 using namespace pack_catalog::detail;
 using namespace content_json;
 
-constexpr auto usage = "packs list | tree [namespace] | inspect <namespace> | inspect <petals|mobs|mob_drops|modes> <namespace:id> | conflicts | export";
+constexpr auto usage = "packs list | tree [namespace] | inspect <namespace> | inspect <petals|mobs|mob_drops|modes> <namespace:id> | conflicts | export | enable|disable <namespace> | preset list|save|use|delete [name] | diff|validate [preset] | fingerprint [preset|--loaded]";
 
 std::string Dump(json_t* root)
 {
@@ -89,10 +89,17 @@ std::string Describe(const std::vector<Pack>& packs, const std::string& action, 
     return out.str();
 }
 
-Json Effective(const std::vector<Pack>& packs, std::ostream* trace, const std::string& kind = {})
+}
+
+Json Effective(const std::vector<Pack>& packs, std::ostream* trace, const std::string& kind,
+               const pack_catalog::LoadedModes* loaded)
 {
-    auto native = Resolve(packs,kind == "modes" ? nullptr : trace);
-    const auto files = ReadModes({},packs,kind == "modes" ? trace : nullptr);
+    using namespace pack_catalog;
+    auto native = loaded ? Native{Input("data/packs",Kind::Petals),Input("data/packs",Kind::Mobs),
+                                  Input("data/packs",Kind::Drops)}
+                         : Resolve(packs,kind == "modes" ? nullptr : trace);
+    const auto candidate = loaded ? ModeFiles{} : ReadModes({},packs,kind == "modes" ? trace : nullptr);
+    const auto& files = loaded ? loaded->files : candidate;
     Json result(json_pack("{s:i,s:s,s:[],s:{s:[],s:[]},s:{}}","format",1,"source","disk",
                           "load_order","static_defaults","petals","mobs","modes"),json_decref);
     if (!result) throw std::bad_alloc();
@@ -113,6 +120,8 @@ Json Effective(const std::vector<Pack>& packs, std::ostream* trace, const std::s
     return result;
 }
 
+namespace
+{
 std::string Inspect(const std::vector<Pack>& packs, const std::string& kind, const std::string& id)
 {
     if (kind != "mobs" && kind != "petals" && kind != "mob_drops" && kind != "modes") throw Error(usage);
@@ -139,12 +148,23 @@ std::string Inspect(const std::vector<Pack>& packs, const std::string& kind, con
 }
 }
 
-Result Run(const fs::path& root, const std::vector<std::string>& args, bool console) try
+Result Run(const fs::path& root, const std::vector<std::string>& args, bool console,
+           const pack_catalog::LoadedModes* loaded) try
 {
     const std::string action = args.empty() ? "list" : args[0];
     if (action == "help") return {true,usage};
-    const auto packs = Discover(root);
-    if ((action == "list" && args.size() <= 1) || (action == "tree" && args.size() <= 2) ||
+    if (action == "enable" || action == "disable" || action == "preset" || action == "diff" ||
+        action == "fingerprint" || action == "validate") return Profiles(root,args,loaded);
+    const auto state = ReadSelection(root);
+    const auto packs = Discover(root,state.enabled);
+    if (action == "list" && args.size() <= 1)
+    {
+        auto text = Describe(packs,action,"");
+        for (const auto& ns : state.installed)
+            if (!state.enabled.contains(ns)) text += "\n" + ns + " [disabled]";
+        return {true,std::move(text)};
+    }
+    if ((action == "tree" && args.size() <= 2) ||
         (action == "inspect" && args.size() == 2))
         return {true,Describe(packs,action,args.size() == 2 ? args[1] : "")};
     if (action == "inspect" && args.size() == 3) return {true,Inspect(packs,args[1],args[2])};

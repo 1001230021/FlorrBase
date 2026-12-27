@@ -415,3 +415,8 @@ GEMINI.md
 # Local server recordings
 demos/
 *.fbtdemo
+
+# Machine-local server pack selection and presets
+/data/packs/.selection.json
+/data/packs/.selection.json.tmp
+/data/packs/.selection.lock/

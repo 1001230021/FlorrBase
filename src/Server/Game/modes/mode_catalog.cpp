@@ -300,7 +300,10 @@ bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds ste
     error.clear();
     try
     {
-        auto next = CompileModes(pack_catalog::Modes(directory,unified),step,this);
+        auto sources = std::make_shared<pack_catalog::LoadedModes>();
+        sources->files = pack_catalog::Modes(directory,unified);
+        auto next = CompileModes(sources->files,step,this);
+        m_loaded_sources = std::move(sources);
         m_entries.swap(next);
         return true;
     }

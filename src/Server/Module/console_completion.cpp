@@ -235,7 +235,7 @@ std::vector<std::string> CompletionCandidates(std::string_view kind, std::string
     if (kind == "world_or_map") return snapshot.world_ids_and_maps;
     if (kind == "bool") return { "0", "1" };
     if (kind == "channel") return { "global", "local", "server", "whisper" };
-    if (kind == "packs_action") return { "list", "inspect", "conflicts", "tree", "export", "help" };
+    if (kind == "packs_action") return { "list", "inspect", "conflicts", "tree", "export", "enable", "disable", "preset", "diff", "validate", "fingerprint", "help" };
     if (kind == "weather_action") return { "status", "set", "env", "derive", "auto", "time" };
     if (kind == "weather_type") return { "clear", "cloudy", "rain", "fog" };
     return {};

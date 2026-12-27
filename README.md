@@ -65,6 +65,8 @@ node tools/web_client_server.js
 
 服务端从 `data/packs/` 加载原型、掉落表和模式。部署前在服务端工作目录运行 `FlorrBt_Server --check-packs`。服务端控制台使用 `packs list`、`packs tree`、`packs inspect mobs base:beetle`、`packs conflicts` 和 `packs export` 检查磁盘配置。离线可运行 `FlorrBt_Server --packs help`，详见[管理与调试命令](docs/DATA_PACKS.md#管理与调试命令)。目录结构、依赖版本、继承、平衡包配置和旧版迁移见[数据包指南](docs/DATA_PACKS.md)。
 
+使用 `packs validate` 预检磁盘配置，使用 `packs fingerprint` 记录有效内容版本。`packs enable`、`packs disable` 和 `packs preset use` 在本地保存选择，重启后生效。详见[启用管理与配置预设](docs/DATA_PACKS.md#启用管理与配置预设)。
+
 ## 对局与模式包
 
 死亡竞赛等待房支持 JSON 模式包。输入 `/modes` 查看可用模式，房主可选择模式并开局。

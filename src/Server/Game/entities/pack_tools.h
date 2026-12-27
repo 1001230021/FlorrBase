@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+namespace pack_catalog { struct LoadedModes; }
+
 namespace pack_tools
 {
 struct Result
@@ -11,5 +13,6 @@ struct Result
     std::string text;
 };
 
-Result Run(const std::filesystem::path& root, const std::vector<std::string>& args, bool console);
+Result Run(const std::filesystem::path& root, const std::vector<std::string>& args, bool console,
+           const pack_catalog::LoadedModes* loaded = nullptr);
 }
