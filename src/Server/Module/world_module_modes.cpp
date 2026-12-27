@@ -1,3 +1,4 @@
+#include "../Game/entities/pack_catalog.h"
 #include "world_module.h"
 #include "../Game/controllers/deathmatch/deathmatch_controller.h"
 #include "../Game/controllers/world_controller_factory.h"
@@ -33,12 +34,13 @@ bool IWorldModule::ReloadModes(std::string& error, bool validate_only)
 {
     if (IsSimulationActive()) { error = "Cannot reload modes during simulation or transfers"; return false; }
     const auto step = std::chrono::milliseconds(CModeCatalog::StepMs());
+    const bool unified = pack_catalog::Installed();
     if (validate_only)
     {
         auto candidate = m_catalog;
-        return candidate.Load("data/modes", step, error);
+        return candidate.Load(unified ? "data/packs" : "data/modes", step, error, unified);
     }
-    return m_catalog.Load("data/modes", step, error);
+    return m_catalog.Load(unified ? "data/packs" : "data/modes", step, error, unified);
 }
 
 // The v3-v5 topology is a compact wire representation of a single play phase.

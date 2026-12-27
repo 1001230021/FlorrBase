@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 assert.ok(process.argv[2], "Pass the path to the server executable");
 const server = resolve(process.argv[2]);
-const modes = resolve(process.argv[3] ?? "data/modes");
+const modes = resolve(process.argv[3] ?? "data/packs/garden/modes");
 const scratch = mkdtempSync(join(tmpdir(), "fbt-modes-"));
 
 function check(args, expected, pattern) {
@@ -48,7 +48,8 @@ try {
   check([".", "20"], 0, /ci:sprint/);
   for (const step of ["0", "-1", "20ms", "86400001"]) check([".", step], 2, /Usage/);
   const control=JSON.parse(readFileSync(join(modes,"control.json"),"utf8"));
-  const arena=JSON.parse(readFileSync(join(modes,"../maps/control.tmj"),"utf8"));
+  const data = basename(dirname(dirname(modes))) === "packs" ? resolve(modes,"../../..") : dirname(modes);
+  const arena = JSON.parse(readFileSync(join(data,"maps/control.tmj"),"utf8"));
   const circles=arena.layers.find(layer=>layer.name==="control_points").objects;
   assert.deepEqual(circles.map(o=>({id:o.name,x:o.x+o.width/2,y:o.y+o.height/2,radius:o.width/2})),control.zones);
   for (const change of [

@@ -1,3 +1,4 @@
+#include "../entities/pack_catalog.h"
 #include "mode_catalog.h"
 #include "../controllers/world_controller_factory.h"
 #include "../controllers/deathmatch/deathmatch_controller.h"
@@ -274,28 +275,20 @@ CModeCatalog::Definition CModeCatalog::Find(std::string_view id) const
     return it == m_entries.end() ? nullptr : it->second;
 }
 
-bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds step, std::string& error)
+bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds step, std::string& error, bool unified)
 {
     error.clear();
     auto current = directory;
     try
     {
-        std::vector<fs::path> files;
-        for (const auto& entry : fs::directory_iterator(directory))
-        {
-            if (entry.path().extension() != ".json") continue;
-            if (files.size() >= 256) throw std::invalid_argument("too many packs (max 256)");
-            if (entry.is_symlink() || !entry.is_regular_file())
-                throw std::invalid_argument(entry.path().filename().string() + ": expected regular file");
-            files.push_back(entry.path());
-        }
-        if (files.empty()) throw std::invalid_argument("no .json packs");
-        std::sort(files.begin(), files.end());
+        const auto files = pack_catalog::Modes(directory, unified);
         decltype(m_entries) next;
-        for (const auto& file : files)
+        for (const auto& [file, ns] : files)
         {
             current = file;
             const auto pack = Read(file);
+            if (!ns.empty() && !pack.id.starts_with(ns + ":"))
+                throw std::invalid_argument("mode outside namespace " + ns);
             std::string reason;
             auto definition = Compile(pack, step, reason);
             if (!definition) throw std::invalid_argument(reason);

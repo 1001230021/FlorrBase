@@ -8,7 +8,7 @@ using namespace runtime_test;
 TEST(PetalContentMatchesNativeStatsForAllRarities)
 {
     using namespace petal_content;
-    const std::filesystem::path file(default_path);
+    const std::filesystem::path file("data/packs");
     std::string error;
     Definitions data, defaults;
     CHECK(Compile(&file, data, error));

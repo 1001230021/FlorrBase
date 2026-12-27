@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "namespace",
+    "revision",
+    "dependencies",
+    "content"
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "namespace": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]{1,48}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "dependencies": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9_-]{1,48}$"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      }
+    },
+    "content": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "petals",
+          "mobs",
+          "mob_drops",
+          "modes"
+        ]
+      }
+    }
+  }
+}

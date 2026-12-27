@@ -61,6 +61,10 @@ node tools/web_client_server.js
 
 修改 `data/server.cfg` 的 `set port` 后，同步更新网关的 `GAME_PORT` 并重启网关。
 
+## 数据包
+
+服务端从 `data/packs/` 加载原型、掉落表和模式。部署前在服务端工作目录运行 `FlorrBt_Server --check-packs`。目录结构、依赖版本、继承和旧版迁移见[数据包指南](docs/DATA_PACKS.md)。
+
 ## 对局与模式包
 
 死亡竞赛等待房支持 JSON 模式包。输入 `/modes` 查看可用模式，房主可选择模式并开局。
@@ -70,7 +74,7 @@ node tools/web_client_server.js
 /start
 ```
 
-[冲刺赛](data/modes/final_sprint.json)默认持续 60 秒，目标 10 分，最后 10 秒击杀双倍计分。达到目标或时间耗尽时，最高分获胜，并列判平。
+[冲刺赛](data/packs/garden/modes/final_sprint.json)默认持续 60 秒，目标 10 分，最后 10 秒击杀双倍计分。达到目标或时间耗尽时，最高分获胜，并列判平。
 
 服务端控制台支持 `modes check`、`modes reload` 和 `modes active`。配置格式、热重载与版本兼容性见[模式包指南](docs/MODE_PACK.md)。
 

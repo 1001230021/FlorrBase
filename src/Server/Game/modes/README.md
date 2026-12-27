@@ -1,5 +1,7 @@
 # GameMode 与世界控制器开发规范
 
+模式清单、依赖和部署见[数据包指南](../../../../docs/DATA_PACKS.md)。模式热重载只更新候选模式目录，实体原型和掉落在进程启动时确定。
+
 目录、等待房恢复和活动局使用同一编译入口。新增规则请阅读[模式包维护入口](../../../../docs/MODE_PACK.md#维护入口)。计分局使用 GameplayEventStream 的 PendingDefeats，普通历史游标只用于观察。
 
 通用模式核心在本目录的 [game_mode.h](game_mode.h)。阅读[裁决契约](../../../../docs/GAME_MODE.md)后再接入模式。下方控制器目录表相对于 [controllers](../controllers/) 目录。[Open 规则说明](OPEN.md)也迁入此处，源码仍在 [gamecontrollers](../gamecontrollers/)。

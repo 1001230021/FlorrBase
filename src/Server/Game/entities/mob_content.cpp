@@ -1,3 +1,4 @@
+#include "pack_catalog.h"
 #include "mob_content.h"
 #include "content_builder.h"
 #include "mob_behavior_internal.h"
@@ -288,7 +289,7 @@ bool Compile(const std::filesystem::path* file, Definitions& definitions, std::s
         std::array<json_t*, std::size(natives)> rows{};
         if (file)
         {
-            root = Read(*file);
+            root = pack_catalog::Input(*file, pack_catalog::Kind::Mobs);
             Fields(root.get(), {"format", "mobs"});
             auto* mobs = json_object_get(root.get(),"mobs");
             if (json_integer_value(json_object_get(root.get(),"format")) != 1 ||
@@ -329,7 +330,7 @@ bool Compile(const std::filesystem::path* file, Definitions& definitions, std::s
 
 bool Register(std::string& error)
 {
-    const std::filesystem::path path(default_mobs);
+    const std::filesystem::path path(pack_catalog::Installed() ? "data/packs" : default_mobs);
     Definitions definitions;
     if (!Compile(OptionalFile(path), definitions, error)) return false;
     for (auto& def : definitions)
@@ -357,7 +358,7 @@ bool CompileDrops(const std::filesystem::path* file, Tables& tables, std::string
     std::string context;
     try
     {
-        auto root = Read(*file);
+        auto root = pack_catalog::Input(*file, pack_catalog::Kind::Drops);
         Fields(root.get(), {"format","drops"});
         auto* mobs = json_object_get(root.get(),"drops");
         if (json_integer_value(json_object_get(root.get(),"format")) != 1 || !json_is_object(mobs))
@@ -407,7 +408,7 @@ bool CompileDrops(const std::filesystem::path* file, Tables& tables, std::string
 bool RegisterDrops(std::string& error)
 {
     Tables tables;
-    const std::filesystem::path path(default_drops);
+    const std::filesystem::path path(pack_catalog::Installed() ? "data/packs" : default_drops);
     if (!CompileDrops(OptionalFile(path), tables, error)) return false;
     // File tables are final probabilities, including the native derived tiers
     // and expansion drops. Do not derive Super/Eternal a second time.

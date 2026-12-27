@@ -1,3 +1,4 @@
+#include "Game/entities/pack_catalog.h"
 #include "Game/entities/mob_content.h"
 #include "../Engine/logger.h"
 #include "../Shared/game_config.h"
@@ -200,12 +201,33 @@ int main(int argc, char** argv)
         }
     }
 
+    if (argc >= 2 && std::string_view(argv[1]) == "--check-packs")
+    {
+        if (argc > 3) { std::cerr << "Usage: FlorrBt_Server --check-packs [directory]\n"; return 2; }
+        if (argc == 2) NormalizeServerWorkingDirectory();
+        const std::filesystem::path root(argc == 3 ? argv[2] : "data/packs");
+        CModeCatalog catalog;
+        petal_content::Definitions petals;
+        mob_content::Definitions mobs;
+        mob_content::Tables drops;
+        std::string error;
+        if (!catalog.Load(root, std::chrono::milliseconds(CModeCatalog::StepMs()), error, true) ||
+            !petal_content::Compile(&root, petals, error) || !mob_content::Compile(&root, mobs, error) ||
+            !mob_content::CompileDrops(&root, drops, error))
+        { std::cerr << error << '\n'; return 1; }
+        std::cout << "Validated " << petals.size() << " petals, " << mobs.size() << " mobs, "
+                  << drops.size() << " drop tables, " << catalog.Entries().size() << " modes\n";
+        return 0;
+    }
+
     if (argc >= 2 && std::string_view(argv[1]) == "--check-mobs")
     {
         if (argc > 3) { std::cerr << "Usage: FlorrBt_Server --check-mobs [content-directory]\n"; return 2; }
         if (argc == 2) NormalizeServerWorkingDirectory();
         const std::filesystem::path directory(argc == 3 ? argv[2] : "data/content");
-        const auto mobs = directory / "mobs.json", drops = directory / "mob_drops.json";
+        const bool unified = argc == 2 && pack_catalog::Installed();
+        const std::filesystem::path mobs = unified ? "data/packs" : directory / "mobs.json";
+        const std::filesystem::path drops = unified ? "data/packs" : directory / "mob_drops.json";
         mob_content::Definitions definitions;
         mob_content::Tables tables;
         std::string error;
@@ -222,7 +244,7 @@ int main(int argc, char** argv)
     {
         if (argc > 3) { std::cerr << "Usage: FlorrBt_Server --check-petals [file]\n"; return 2; }
         if (argc == 2) NormalizeServerWorkingDirectory();
-        const std::filesystem::path path(argc == 3 ? argv[2] : petal_content::default_path);
+        const std::filesystem::path path(argc == 3 ? argv[2] : pack_catalog::Installed() ? "data/packs" : petal_content::default_path);
         petal_content::Definitions definitions;
         std::string error;
         if (!petal_content::Compile(&path, definitions, error))
@@ -257,10 +279,11 @@ int main(int argc, char** argv)
             return 2;
         }
         if (argc == 2) NormalizeServerWorkingDirectory();
-        const std::filesystem::path directory = argc >= 3 ? argv[2] : "data/modes";
+        const bool unified = argc < 3 && pack_catalog::Installed();
+        const std::filesystem::path directory = argc >= 3 ? argv[2] : unified ? "data/packs" : "data/modes";
         CModeCatalog catalog;
         std::string error;
-        if (!catalog.Load(directory, std::chrono::milliseconds(step), error))
+        if (!catalog.Load(directory, std::chrono::milliseconds(step), error, unified))
         {
             std::cerr << error << '\n';
             return 1;

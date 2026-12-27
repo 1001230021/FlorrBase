@@ -21,7 +21,7 @@ class CModeCatalog
     static bool ReadSelection(const CSnapshotReader&, std::uint32_t version, const CControllerParams&,
                               Definition& result, std::string& error);
     static bool Matches(const fbs::mode::CGameMode&, std::string_view controller, const CControllerParams&);
-    bool Load(const std::filesystem::path& directory, std::chrono::milliseconds step, std::string& error);
+    bool Load(const std::filesystem::path& directory, std::chrono::milliseconds step, std::string& error, bool unified = false);
     Definition Find(std::string_view id) const;
     const auto& Entries() const { return m_entries; }
 

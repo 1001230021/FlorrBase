@@ -1,11 +1,13 @@
 # 生物注册、成长与掉落
 
-启动时读取 [mobs.json](../data/content/mobs.json) 和 [mob_drops.json](../data/content/mob_drops.json)。两份文件独立生效，按生物覆盖。未列出的生物保留 C++ 默认定义。文件不存在时服务端向标准错误流报告并回退。文件存在但有错时启动失败。需要重启进程才能换表，续局时请保留原内容版本。
+目录、依赖和原型继承见[数据包指南](DATA_PACKS.md)。
+
+启动时读取 [mobs.json](../data/packs/base/mobs.json) 和 [mob_drops.json](../data/packs/base/mob_drops.json)。两份文件独立生效，按生物覆盖。未列出的生物保留 C++ 默认定义。清单中声明的文件必须存在。需要整类使用静态定义时从清单移除该项。文件存在但有错时启动失败。需要重启进程才能换表，续局时请保留原内容版本。
 
 编辑器可以关联 [生物 Schema](mobs.schema.json) 和 [掉落 Schema](mob_drops.schema.json)。文件为 UTF-8，每份最多 64 KiB。重复 JSON 键、重复生物、未知字段、不兼容控制器、数值越界及非法引用都会被拒绝。离线命令要求两份文件都存在，检查时以原生校验器为准。
 
 ```powershell
-build/mode/Release/FlorrBt_Server.exe --check-mobs data/content
+build/mode/Release/FlorrBt_Server.exe --check-mobs data/packs/base
 build/mode/Release/FlorrBt_RuntimeTests.exe MobContent
 node tools/demo/world.mjs mobs build/mode/Release/FlorrBt_RuntimeTests.exe artifacts/test-demos
 ```

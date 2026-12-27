@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "namespace": "base",
+  "revision": 1,
+  "dependencies": {},
+  "content": [
+    "petals",
+    "mobs",
+    "mob_drops"
+  ]
+}

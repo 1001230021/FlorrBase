@@ -1,10 +1,12 @@
 # 自定义原型 Builder
 
+目录、依赖和原型继承见[数据包指南](DATA_PACKS.md)。
+
 当一个内容需要专用实体、装配多节身体或安装生成回调时，可以将原型构建函数绑定到固定的内容 ID。JSON 只指定原生 Builder 和参数。程序启动时完成构建，实体生成和每步模拟继续使用原生工厂与控制器。
 
 ## 配置
 
-将以下条目放入 [petals.json](../data/content/petals.json) 的 petals 数组或 [mobs.json](../data/content/mobs.json) 的 mobs 数组。每个 ID 至多出现一次。Builder 条目只允许 id、builder 和可选对象 params。缺少条目时按原生默认值创建该原型，未迁移内容仍使用原注册模板。
+将以下条目放入 [petals.json](../data/packs/base/petals.json) 的 petals 数组或 [mobs.json](../data/packs/base/mobs.json) 的 mobs 数组。每个 ID 至多出现一次。Builder 条目只允许 id、builder 和可选对象 params。缺少条目时按原生默认值创建该原型，未迁移内容仍使用原注册模板。
 
 | 文件 | id | builder | 原生类型 | params |
 | --- | --- | --- | --- | --- |

@@ -246,13 +246,13 @@ jobs:
         shell: pwsh
         run: |
           $server = Split-Path -Leaf "${{ matrix.executable }}"
-          & "package/FlorrBt_Server/$server" --check-mobs package/FlorrBt_Server/data/content
+          & "package/FlorrBt_Server/$server" --check-packs package/FlorrBt_Server/data/packs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "package/FlorrBt_Server/$server" --check-petals package/FlorrBt_Server/data/content/petals.json
+          node tools/ci/check_packs.mjs "package/FlorrBt_Server/$server" package/FlorrBt_Server/data/packs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/ci/check_content_manifest.mjs "package/FlorrBt_Server/$server"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tools/ci/check_mode_packs.mjs "package/FlorrBt_Server/$server" package/FlorrBt_Server/data/modes
+          node tools/ci/check_mode_packs.mjs "package/FlorrBt_Server/$server" package/FlorrBt_Server/data/packs/garden/modes
 
       - name: Upload server artifact
         uses: actions/upload-artifact@v7

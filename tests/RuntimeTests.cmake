@@ -87,14 +87,15 @@ endif()
 add_test(NAME remote_transport COMMAND FlorrBt_TransportTests)
 add_test(NAME mob_content_files COMMAND FlorrBt_Server --check-mobs)
 add_test(NAME petal_content_files COMMAND FlorrBt_Server --check-petals)
+add_test(NAME pack_catalog COMMAND FlorrBt_Server --check-packs)
 add_test(NAME mode_pack_files COMMAND FlorrBt_Server --check-modes)
-set_tests_properties(mob_content_files petal_content_files mode_pack_files PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+set_tests_properties(mob_content_files petal_content_files mode_pack_files pack_catalog PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     TIMEOUT 15)
 
 set_tests_properties(account_transactions runtime_repairs detachment_field_runtime remote_transport
     PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 if(WIN32)
-    set_tests_properties(runtime_repairs detachment_field_runtime mob_content_files petal_content_files mode_pack_files PROPERTIES ENVIRONMENT_MODIFICATION
+    set_tests_properties(runtime_repairs detachment_field_runtime mob_content_files petal_content_files mode_pack_files pack_catalog PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:tmj>;PATH=path_list_prepend:$<TARGET_FILE_DIR:CURL::libcurl>")
     set_tests_properties(remote_transport PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:CURL::libcurl>")

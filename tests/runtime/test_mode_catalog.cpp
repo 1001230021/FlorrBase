@@ -36,6 +36,27 @@ void Save(const std::filesystem::path& path, const std::string& data)
 }
 }
 
+TEST(ModePackDependencyFailurePreservesPublishedRules)
+{
+    const auto root = Session().directory / "mode-pack-graph";
+    std::filesystem::create_directories(root / "garden/modes");
+    std::filesystem::create_directories(root / "base");
+    const auto manifest = root / "base/pack.json";
+    Save(manifest, R"({"format":1,"namespace":"base","revision":2,"dependencies":{},"content":[]})");
+    Save(root / "garden/pack.json", R"({"format":1,"namespace":"garden","revision":1,
+        "dependencies":{"base":2},"content":["modes"]})");
+    Save(root / "garden/modes/race.json", PackText());
+    CModeCatalog catalog;
+    std::string error;
+    CHECK(catalog.Load(root, 50ms, error, true));
+    const auto original = catalog.Find("garden:score_race");
+    CHECK(original);
+    Save(manifest, R"({"format":1,"namespace":"base","revision":1,"dependencies":{},"content":[]})");
+    CHECK(!catalog.Load(root, 50ms, error, true));
+    CHECK(error.find("requires base") != std::string::npos);
+    CHECK(catalog.Find("garden:score_race") == original);
+}
+
 TEST(ModePackWindowRequiresActualStep)
 {
     const auto directory = Session().directory / "short-window";

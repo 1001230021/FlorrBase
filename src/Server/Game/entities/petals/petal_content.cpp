@@ -1,3 +1,4 @@
+#include "../pack_catalog.h"
 #include "petal_content.h"
 #include "behaviors/basic.h"
 #include "behaviors/combat.h"
@@ -129,7 +130,7 @@ bool Compile(const std::filesystem::path* path, Definitions& output, std::string
         std::array<json_t*, std::size(slots)> rows{};
         if (path)
         {
-            root = Read(*path);
+            root = pack_catalog::Input(*path, pack_catalog::Kind::Petals);
             Fields(root.get(), {"format", "petals"});
             if (json_integer_value(json_object_get(root.get(), "format")) != 1)
                 throw Error("format: expected integer 1");
@@ -185,7 +186,7 @@ bool Compile(const std::filesystem::path* path, Definitions& output, std::string
 
 bool Register(std::string& error)
 {
-    const std::filesystem::path path(default_path);
+    const std::filesystem::path path(pack_catalog::Installed() ? "data/packs" : default_path);
     std::error_code ec;
     const auto status = std::filesystem::symlink_status(path, ec);
     const bool missing = status.type() == std::filesystem::file_type::not_found;

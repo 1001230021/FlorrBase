@@ -10,7 +10,7 @@ TEST(MobContentMatchesStaticControllersGrowthAndLoot)
     Session();
     std::string error;
     mob_content::Definitions defaults, data;
-    const std::filesystem::path file(mob_content::default_mobs);
+    const std::filesystem::path file("data/packs");
     CHECK(mob_content::Compile(nullptr, defaults, error));
     CHECK(mob_content::Compile(&file, data, error));
     CHECK(defaults.size() == 5 && data.size() == 5);
@@ -57,6 +57,36 @@ TEST(MobContentMatchesStaticControllersGrowthAndLoot)
             }
         }
     }
+}
+
+TEST(MobContentInheritedStatsAndRollback)
+{
+    const auto root = Session().directory / "inherited-mobs";
+    std::filesystem::create_directories(root / "base");
+    std::filesystem::create_directories(root / "traits");
+    std::ofstream(root / "base/pack.json") << R"({"format":1,"namespace":"base","revision":1,
+        "dependencies":{"traits":1},"content":["mobs"]})";
+    std::ofstream(root / "traits/pack.json") << R"({"format":1,"namespace":"traits","revision":1,
+        "dependencies":{},"content":["mobs"]})";
+    std::ofstream(root / "traits/mobs.json") << R"({"format":1,"mobs":[
+        {"abstract":true,"id":"worker","controller":"melee","stats":{"damage":8,"radius":12},
+         "growth":{"profile":"standard","multipliers":{"Rare":{"damage":2}}}}]})";
+    const auto file = root / "base/mobs.json";
+    std::ofstream(file) << R"({"format":1,"mobs":[
+        {"id":"bee","extends":"traits:worker","stats":{"damage":16}}]})";
+    std::string error;
+    mob_content::Definitions defs;
+    CHECK(mob_content::Compile(&root, defs, error));
+    if (defs.size() != 5) return;
+    const auto& bee = defs[1].prototype;
+    CHECK(bee.BuildStats(ERarity::Common).damage == 16);
+    CHECK(bee.BuildStats(ERarity::Common).radius == 12);
+    CHECK(bee.BuildStats(ERarity::Rare).damage == 2 * ScaleMobStats(bee.m_base_stats, ERarity::Rare).damage);
+    CHECK(dynamic_cast<CMeleeController*>(bee.m_controller_factory(ERarity::Common).get()));
+    const auto* previous = defs.data();
+    std::ofstream(file) << R"({"format":1,"mobs":[{"id":"bee","extends":"bee"}]})";
+    CHECK(!mob_content::Compile(&root, defs, error));
+    CHECK(error.find("cycle") != std::string::npos && defs.data() == previous);
 }
 
 TEST(MobContentMixedRegistrationAndValidation)

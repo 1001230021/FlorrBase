@@ -1,8 +1,10 @@
 # 死亡竞赛模式包
 
+目录、依赖和原型继承见[数据包指南](DATA_PACKS.md)。
+
 ## 试跑
 
-从服务器工作目录启动，确保 `data/modes/` 可读。服务端控制台输入 `modes list` 查看目录。死亡竞赛等待房内输入下面的聊天命令。
+从服务器工作目录启动，确保 `data/packs/garden/modes/` 可读。服务端控制台输入 `modes list` 查看目录。死亡竞赛等待房内输入下面的聊天命令。
 
 ```text
 /modes
@@ -16,7 +18,7 @@
 
 ## 团队占点赛
 
-房主在死亡竞赛等待房按顺序执行以下命令。地图决定客户端画出的圆圈，服务端以[规则包](../data/modes/control.json)为准。不要把该示例与其他地图混用。
+房主在死亡竞赛等待房按顺序执行以下命令。地图决定客户端画出的圆圈，服务端以[规则包](../data/packs/garden/modes/control.json)为准。不要把该示例与其他地图混用。
 
 ```text
 /setting map data/maps/control.tmj
@@ -37,7 +39,7 @@
 
 ## 格式 1 的事件、条件和动作
 
-在死亡竞赛等待房输入 `/setting mode_pack garden:final_sprint`，然后 `/start`。随包的[冲刺赛](../data/modes/final_sprint.json)时长 60 秒，目标 10 分，最后 10 秒每次有效击杀得 2 分。以下字段位于 `phases[0]`。
+在死亡竞赛等待房输入 `/setting mode_pack garden:final_sprint`，然后 `/start`。随包的[冲刺赛](../data/packs/garden/modes/final_sprint.json)时长 60 秒，目标 10 分，最后 10 秒每次有效击杀得 2 分。以下字段位于 `phases[0]`。
 
 ```json
 {
@@ -53,7 +55,7 @@
 
 ## 增加一个 90 秒的玩法
 
-复制 [score_race.json](../data/modes/score_race.json) 到同目录的 `sprint.json`。改为唯一的 `id`，例如 `garden:sprint`，将 `duration_ms` 设为 90000。需要纯计时就删除整个 `victory` 字段。控制台执行以下命令。
+复制 [score_race.json](../data/packs/garden/modes/score_race.json) 到同目录的 `sprint.json`。改为唯一的 `id`，例如 `garden:sprint`，将 `duration_ms` 设为 90000。需要纯计时就删除整个 `victory` 字段。控制台执行以下命令。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -72,7 +74,7 @@ CTest 的 `mode_pack_files` 使用服务器可执行文件校验随包数据。�
 
 ## 格式约束
 
-[编辑器 Schema](mode_pack.schema.json) 可在编辑器中关联 `data/modes/*.json`。文件正文不允许额外字段，包括 `$schema`。请使用 UTF-8 无 BOM 和十进制整数，Jansson 拒绝重复键、浮点时长和数字字符串。生产校验以 `modes check` 为准。
+[编辑器 Schema](mode_pack.schema.json) 可在编辑器中关联 `data/packs/garden/modes/*.json`。文件正文不允许额外字段，包括 `$schema`。请使用 UTF-8 无 BOM 和十进制整数，Jansson 拒绝重复键、浮点时长和数字字符串。生产校验以 `modes check` 为准。
 
 - 目录只读顶层小写扩展名 `.json` 的常规文件。每个文件不超过 64 KiB，目录 1 至 256 个包。请把草稿放在目录外。缺少目录、空目录或初次加载失败时，服务器记录警告，手动房间仍可用。
 - `format` 为 1 或 2。ID 长度不超过 128 字节，命名空间和名称以一个冒号分隔，各自仅接受小写字母、数字、下划线和连字符。`fbt:timed_deathmatch` 保留。revision 为 1 至 2147483647。

@@ -1,14 +1,16 @@
 # 花瓣内容注册
 
+目录、依赖和原型继承见[数据包指南](DATA_PACKS.md)。
+
 相关文档见[生物注册、成长与掉落](MOB_CONTENT.md)。两条注册路径共用受限 JSON 读取器。
 
 ## 运行与配置
 
-[petals.json](../data/content/petals.json) 在服务器启动时加载一次。修改后需要重启服务端。客户端、网络类型编号、存档结构和 Extension 入口保持原样。继续使用原始内容时无需修改 cfg。
+[petals.json](../data/packs/base/petals.json) 在服务器启动时加载一次。修改后需要重启服务端。客户端、网络类型编号、存档结构和 Extension 入口保持原样。继续使用原始内容时无需修改 cfg。
 
 ```powershell
 build/mode/Release/FlorrBt_Server.exe --check-petals
-build/mode/Release/FlorrBt_Server.exe --check-petals data/content/petals.json
+build/mode/Release/FlorrBt_Server.exe --check-petals data/packs/base/petals.json
 node tools/ci/check_content_manifest.mjs build/mode/Release/FlorrBt_Server.exe
 ```
 
