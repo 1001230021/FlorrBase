@@ -1,5 +1,6 @@
 #include "petals_behavior.h"
 #include "expansion_petals.h"
+#include "petal_content.h"
 
 bool RegisterPetals(std::string& error)
 {
@@ -10,12 +11,12 @@ bool RegisterPetals(std::string& error)
         return true;
     }
 
+    if (!petal_content::Register(error)) return false;
     RegisterPetalDefinition<EPetalType::Air, CAirBehavior>();
     RegisterModPetalDefinition<EModPetalType::Brush, CBrushBehavior>();
     RegisterModPetalDefinition<EModPetalType::Eraser, CBrushBehavior>();
     RegisterPetalDefinition<EPetalType::AntEgg, CAntEggBehavior, CBeetleEggPetal>();
     RegisterPetalDefinition<EPetalType::Antennae, CAntennaeBehavior>();
-    RegisterPetalDefinition<EPetalType::Basic, CBasicBehavior>();
     RegisterPetalDefinition<EPetalType::BeetleEgg, CBeetleEggBehavior, CBeetleEggPetal>();
     RegisterPetalDefinition<EPetalType::Bone, CBoneBehavior>();    RegisterPetalDefinition<EPetalType::Bubble, CBubbleBehavior>();
     RegisterPetalDefinition<EPetalType::Carrot, CCarrotBehavior, CMissilePetal>();
@@ -37,7 +38,6 @@ bool RegisterPetals(std::string& error)
     RegisterPetalDefinition<EPetalType::BloodSacrifice, CBloodSacrificeBehavior>();
     RegisterPetalDefinition<EPetalType::Corruption, CCorruptionBehavior>();
     RegisterPetalDefinition<EPetalType::Bandage, CBandageBehavior>();
-    RegisterPetalDefinition<EPetalType::Heavy, CHeavyBehavior>();
     RegisterPetalDefinition<EPetalType::Faster, CFasterBehavior>();
     RegisterPetalDefinition<EPetalType::Yggdrasil, CYggdrasilBehavior, CYggdrasilPetal>();
     RegisterPetalDefinition<EPetalType::Dahlia, CDahliaBehavior, CDahliaPetal>();
@@ -49,7 +49,6 @@ bool RegisterPetals(std::string& error)
     RegisterPetalDefinition<EPetalType::Glass, CGlassBehavior, CGlassPetal>();
     RegisterPetalDefinition<EPetalType::Stinger, CStingerBehavior>();
     RegisterPetalDefinition<EPetalType::BrokenEgg, CBrokenEggBehavior, CBrokenEggPetal>();
-    RegisterPetalDefinition<EPetalType::Light, CLightBehavior>();
     RegisterPetalDefinition<EPetalType::Leaf, CLeafBehavior>();
     RegisterPetalDefinition<EPetalType::Rock, CRockPetalBehavior>();
     RegisterPetalDefinition<EPetalType::Web, CWebBehavior, CThrownPetal>();

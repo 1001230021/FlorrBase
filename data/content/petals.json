@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "petals": [
+    { "id": "base:basic", "behavior": "basic" },
+    { "id": "base:heavy", "behavior": "heavy" },
+    { "id": "base:light", "behavior": "light" }
+  ]
+}

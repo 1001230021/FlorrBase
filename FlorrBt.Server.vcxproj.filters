@@ -262,6 +262,9 @@
     <ClCompile Include="src\Server\Game\entities\petals\petal_behavior.cpp">
       <Filter>src\Server\Game\entities\petals</Filter>
     </ClCompile>
+    <ClCompile Include="src\Server\Game\entities\petals\petal_content.cpp">
+      <Filter>src\Server\Game\entities\petals</Filter>
+    </ClCompile>
     <ClCompile Include="src\Server\Game\entities\projectile.cpp">
       <Filter>src\Server\Game\entities</Filter>
     </ClCompile>
@@ -517,6 +520,12 @@
       <Filter>src\Server\Game\entities\petals</Filter>
     </ClInclude>
     <ClInclude Include="src\Server\Game\entities\petals\petal_registry.h">
+      <Filter>src\Server\Game\entities\petals</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Server\Game\entities\petals\orbit_params.h">
+      <Filter>src\Server\Game\entities\petals</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Server\Game\entities\petals\petal_content.h">
       <Filter>src\Server\Game\entities\petals</Filter>
     </ClInclude>
   </ItemGroup>

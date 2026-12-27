@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../petal_helpers.h"
+#include "../orbit_params.h"
 
 class CAirBehavior : public CPetalBehavior
 {
@@ -124,7 +125,12 @@ class CThirdEyeBehavior : public CPetalBehavior
 
 class CBasicBehavior : public CPetalBehavior
 {
+    const SOrbitPetalParams m_params{};
+
   public:
+    CBasicBehavior() = default;
+    explicit CBasicBehavior(SOrbitPetalParams params) : m_params(params) {}
+
     bool IsOpen() const override { return true; }
 
     SFlowerStats GetStats(ERarity) const override { return EmptyFlowerStats(); }
@@ -144,7 +150,12 @@ int PollenCopy(ERarity rarity);
 
 class CLightBehavior : public CPetalBehavior
 {
+    const SOrbitPetalParams m_params{};
+
   public:
+    CLightBehavior() = default;
+    explicit CLightBehavior(SOrbitPetalParams params) : m_params(params) {}
+
     bool IsOpen() const override { return true; }
 
     SFlowerStats GetStats(ERarity) const override { return EmptyFlowerStats(); }
@@ -362,7 +373,12 @@ class CCoinBehavior : public CPetalBehavior
 
 class CHeavyBehavior : public CPetalBehavior
 {
+    const SHeavyPetalParams m_params{};
+
   public:
+    CHeavyBehavior() = default;
+    explicit CHeavyBehavior(SHeavyPetalParams params) : m_params(params) {}
+
     bool IsOpen() const override { return true; }
 
     SFlowerStats GetStats(ERarity) const override;

@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FBT native orbit petals v1",
+  "type": "object",
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "petals": {
+      "type": "array",
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "enum": [
+                  "base:basic",
+                  "base:light"
+                ]
+              },
+              "behavior": {
+                "enum": [
+                  "basic",
+                  "light"
+                ]
+              },
+              "stats": {
+                "type": "object",
+                "properties": {
+                  "damage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "health": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1000000
+                  },
+                  "reload": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 3600
+                  },
+                  "radius": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 1024
+                  },
+                  "mass": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1000000
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "behavior"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "const": "base:heavy"
+              },
+              "behavior": {
+                "const": "heavy"
+              },
+              "stats": {
+                "type": "object",
+                "properties": {
+                  "damage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "health": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1000000
+                  },
+                  "reload": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 3600
+                  },
+                  "radius": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 1024
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "mass_multiplier": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1000000
+                  },
+                  "rotation_speed": {
+                    "type": "number",
+                    "minimum": -100,
+                    "maximum": 100
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "behavior"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "format",
+    "petals"
+  ],
+  "additionalProperties": false
+}

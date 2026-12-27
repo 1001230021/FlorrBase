@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { statSync } from "node:fs";
+import { statSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { MOB_IDS, MOB_NAMES, PETAL_IDS, PETAL_NAMES, PETAL_ICON_IDS, RARITY_IDS } from "../../web/src/generated_ids.js";
 import { petalAssetFor } from "../../web/src/petal_asset_catalog.js";
@@ -8,6 +9,30 @@ import { petalAssetFor } from "../../web/src/petal_asset_catalog.js";
 assert.ok(process.argv[2], "Pass a built server executable");
 const rows = JSON.parse(execFileSync(resolve(process.argv[2]), ["--content-manifest"],
   { encoding: "utf8", timeout: 30000, windowsHide: true }));
+// Start a fresh process for each source. The registry is intentionally frozen
+// after first use, so recompiling in one process would not test publication.
+const scratch = mkdtempSync(resolve(tmpdir(), "fbt-petals-"));
+try {
+  mkdirSync(resolve(scratch,"data/maps"), {recursive:true});
+  writeFileSync(resolve(scratch,"data/maps/garden.tmj"), ""); // root marker only
+  const options = {cwd:scratch, encoding:"utf8", timeout:30000, windowsHide:true, stdio:"pipe"};
+  const run = (...args)=>execFileSync(resolve(process.argv[2]), args, options);
+  assert.deepEqual(JSON.parse(run("--content-manifest")),rows);
+  const file = resolve(scratch,"data/content/petals.json");
+  mkdirSync(resolve(scratch,"data/content"));
+  writeFileSync(file,JSON.stringify({format:1,petals:[]}));
+  assert.deepEqual(JSON.parse(run("--content-manifest")),rows);
+  assert.match(run("--check-petals"), /Basic static/);
+  writeFileSync(file,JSON.stringify({format:1,petals:[{id:"base:basic",behavior:"light"}]}));
+  assert.match(run("--check-petals"), /Basic json/);
+  assert.deepEqual(JSON.parse(run("--content-manifest")),rows);
+  writeFileSync(file,JSON.stringify({format:1,petals:[{id:"base:heavy",behavior:"basic"}]}));
+  for (const option of ["--content-manifest","--check-petals"])
+    assert.throws(()=>run(option),e=>e.status===1 && e.stderr.includes("base:heavy"));
+} finally {
+  rmSync(scratch,{recursive:true,force:true});
+}
+
 const web = new URL("../../web/", import.meta.url);
 const names = new Set();
 const keys = new Set();

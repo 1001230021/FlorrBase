@@ -244,6 +244,8 @@ jobs:
         shell: pwsh
         run: |
           $server = Split-Path -Leaf "${{ matrix.executable }}"
+          & "package/FlorrBt_Server/$server" --check-petals package/FlorrBt_Server/data/content/petals.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/ci/check_content_manifest.mjs "package/FlorrBt_Server/$server"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/ci/check_mode_packs.mjs "package/FlorrBt_Server/$server" package/FlorrBt_Server/data/modes

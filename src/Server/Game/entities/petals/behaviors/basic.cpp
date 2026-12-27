@@ -214,13 +214,13 @@ SPetalStats CThirdEyeBehavior::GetPetalStats(ERarity) const
 SPetalStats CBasicBehavior::GetPetalStats(ERarity rarity) const
 {
     SPetalStats stats;
-    stats.damage = game_config::default_basic_base_damage * GetPetalRarityScale(rarity);
-    stats.health = game_config::default_basic_base_health * GetPetalRarityScale(rarity);
-    stats.reload = game_config::default_basic_reload;
-    stats.preload = game_config::default_basic_reload;
+    stats.damage = m_params.damage.value_or(game_config::default_basic_base_damage) * GetPetalRarityScale(rarity);
+    stats.health = m_params.health.value_or(game_config::default_basic_base_health) * GetPetalRarityScale(rarity);
+    stats.reload = m_params.reload.value_or(game_config::default_basic_reload);
+    stats.preload = stats.reload;
     stats.copy = static_cast<int>(game_config::default_basic_copy);
-    stats.mass = game_config::default_basic_mass;
-    stats.radius = game_config::default_basic_base_radius;
+    stats.mass = m_params.mass.value_or(game_config::default_basic_mass);
+    stats.radius = m_params.radius.value_or(game_config::default_basic_base_radius);
     return stats;
 }
 
@@ -253,13 +253,13 @@ SPetalStats CLightBehavior::GetPetalStats(ERarity rarity) const
     float scale = GetPetalRarityScale(rarity);
 
     SPetalStats stats;
-    stats.damage = game_config::default_light_base_damage * scale;
-    stats.health = game_config::default_light_base_health * scale;
-    stats.reload = game_config::default_light_reload;
-    stats.preload = game_config::default_light_reload;
+    stats.damage = m_params.damage.value_or(game_config::default_light_base_damage) * scale;
+    stats.health = m_params.health.value_or(game_config::default_light_base_health) * scale;
+    stats.reload = m_params.reload.value_or(game_config::default_light_reload);
+    stats.preload = stats.reload;
     stats.copy = copy;
-    stats.mass = game_config::default_light_mass;
-    stats.radius = game_config::default_light_base_radius;
+    stats.mass = m_params.mass.value_or(game_config::default_light_mass);
+    stats.radius = m_params.radius.value_or(game_config::default_light_base_radius);
     return stats;
 }
 

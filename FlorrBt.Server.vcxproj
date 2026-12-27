@@ -230,6 +230,7 @@
     <ClCompile Include="src\Server\Game\entities\mob_behavior.cpp" />
     <ClCompile Include="src\Server\Game\entities\petals\petal.cpp" />
     <ClCompile Include="src\Server\Game\entities\petals\petal_behavior.cpp" />
+    <ClCompile Include="src\Server\Game\entities\petals\petal_content.cpp" />
     <ClCompile Include="src\Server\Game\entities\portal.cpp" />
     <ClCompile Include="src\Server\Game\entities\projectile.cpp" />
     <ClCompile Include="src\Server\Game\entity.cpp" />
@@ -316,6 +317,8 @@
     <ClInclude Include="src\Server\Game\entities\petals\behaviors\utility.h" />
     <ClInclude Include="src\Server\Game\entities\petals\petal_helpers.h" />
     <ClInclude Include="src\Server\Game\entities\petals\petal_registry.h" />
+    <ClInclude Include="src\Server\Game\entities\petals\orbit_params.h" />
+    <ClInclude Include="src\Server\Game\entities\petals\petal_content.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\Server\Game\controllers\melee_controller_hornet.cpp" />

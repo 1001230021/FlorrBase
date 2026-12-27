@@ -632,3 +632,39 @@ TEST(MissileLoadDemo)
 {
     MeasureMissileTickCost(0, true);
 }
+
+TEST(PetalContentOrbitDemo)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    world.SetTickPolicy(CGameWorld::ETickPolicy::FullSimulation);
+    auto* player = fixture.Player(world);
+    auto* flower = dynamic_cast<CFlower*>(player->GetEntity());
+    CHECK(flower); if (!flower) return;
+    flower->Pos() = flower->PrevPos() = {10752.f, 10752.f};
+    flower->TickMode() = EEntityTickMode::Always;
+    const EPetalType types[] = {EPetalType::Basic, EPetalType::Heavy, EPetalType::Light};
+    for (int i = 0; i < 3; ++i)
+    {
+        flower->LoadPetalSlot(i, FindPetalPrototype(types[i]), ERarity::Legendary);
+        auto& slot = flower->GetSlots()[i];
+        const int copies = slot.GetCurrentCopyCount(flower);
+        for (int k = 0; k < copies; ++k) slot.SpawnCopy(k, flower);
+    }
+    flower->RebuildFinalStats();
+    auto* module = fixture.server.GetWorldModule();
+    auto& demo = module->Demo();
+    CHECK(demo.Start(world, Session().directory / "orbit-demo"));
+    if (!demo.Recording()) return;
+    for (int i = 0; i < 180; ++i)
+    {
+        ClientInputFrame input;
+        input.is_attacking = i >= 60 && i < 120;
+        input.is_defending = i >= 120;
+        CHECK(player->HandleScheduledOperate(input.ToOperate(), 1, i + 1));
+        module->Tick(.05f);
+        if (i == 60 || i == 120) CHECK(demo.Mark());
+    }
+    CHECK(demo.Stop());
+    PrintWorldDemoTrace(demo.Path());
+}

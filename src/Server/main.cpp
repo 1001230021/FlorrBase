@@ -4,6 +4,7 @@
 #include "Persistence/account_migration.h"
 #include "Game/modes/mode_catalog.h"
 #include "DevTools/content_manifest.h"
+#include "Game/entities/petals/petal_content.h"
 #include <charconv>
 #include "server.h"
 #include <chrono>
@@ -198,8 +199,28 @@ int main(int argc, char** argv)
         }
     }
 
+    if (argc >= 2 && std::string_view(argv[1]) == "--check-petals")
+    {
+        if (argc > 3) { std::cerr << "Usage: FlorrBt_Server --check-petals [file]\n"; return 2; }
+        if (argc == 2) NormalizeServerWorkingDirectory();
+        const std::filesystem::path path(argc == 3 ? argv[2] : petal_content::default_path);
+        petal_content::Definitions definitions;
+        std::string error;
+        if (!petal_content::Compile(&path, definitions, error))
+        {
+            std::cerr << error << '\n';
+            return 1;
+        }
+        for (const auto& entry : definitions)
+            std::cout << GetPetalTypeName(entry.id) << (entry.from_file ? " json" : " static") << '\n';
+        return 0;
+    }
+
     if (argc >= 2 && std::string_view(argv[1]) == "--content-manifest")
+    {
+        NormalizeServerWorkingDirectory();
         return argc == 2 ? PrintContentManifest() : 2;
+    }
 
     if (argc >= 2 && std::string_view(argv[1]) == "--check-modes")
     {

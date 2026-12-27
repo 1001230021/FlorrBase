@@ -10,6 +10,8 @@ build/mode/Release/FlorrBt_Server.exe --content-manifest
 node tools/ci/check_content_manifest.mjs build/mode/Release/FlorrBt_Server.exe
 ```
 
+花瓣注册与配置参见[花瓣内容注册](PETAL_CONTENT.md)。使用 `--check-petals` 单独校验定义，使用 `tools/demo/world.mjs orbit` 导出 Basic、Heavy 和 Light 的同场录像。
+
 清单在独立进程冻结两个注册表后按 ID 输出 JSON。每一行包含 kind、id、name、visual、reserved。只有 Disc 和 Gambler 允许保留无实现的身份。视觉代理必须指向已实现的原生生物。检查器同时核对客户端名称与 ID、全部稀有度对应的花瓣图标文件。它不启动服务器、不生成角色，也不验证每种生物的视觉效果。清单是构建产物，游戏不读取该文件。新增预留类型需同步更新检查器和测试。
 
 ## 随机流归属

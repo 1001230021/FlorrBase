@@ -242,7 +242,7 @@ void CCoinBehavior::OnTick(CPetal* owner, ERarity, CFlower* flower, float dt)
 SFlowerStats CHeavyBehavior::GetStats(ERarity) const
 {
     SFlowerStats stats = EmptyFlowerStats();
-    stats.petal_rotation_speed = game_config::default_heavy_rotation_speed;
+    stats.petal_rotation_speed = m_params.rotation_speed.value_or(game_config::default_heavy_rotation_speed);
     return stats;
 }
 
@@ -250,14 +250,14 @@ SPetalStats CHeavyBehavior::GetPetalStats(ERarity rarity) const
 {
     float level = GetPetalValueLevel(rarity);
     SPetalStats stats;
-    stats.damage = game_config::default_heavy_base_damage * GetPetalRarityScale(rarity);
-    stats.health = game_config::default_heavy_base_health * GetPetalRarityScale(rarity);
-    stats.reload = game_config::default_heavy_reload;
-    stats.preload = game_config::default_heavy_reload;
+    stats.damage = m_params.stats.damage.value_or(game_config::default_heavy_base_damage) * GetPetalRarityScale(rarity);
+    stats.health = m_params.stats.health.value_or(game_config::default_heavy_base_health) * GetPetalRarityScale(rarity);
+    stats.reload = m_params.stats.reload.value_or(game_config::default_heavy_reload);
+    stats.preload = stats.reload;
     stats.copy = static_cast<int>(game_config::default_heavy_copy);
     float mass_level_sq = level * level;
-    stats.mass = mass_level_sq * game_config::default_heavy_mass_multiplier;
-    stats.radius = game_config::default_heavy_base_radius;
+    stats.mass = mass_level_sq * m_params.mass_multiplier.value_or(game_config::default_heavy_mass_multiplier);
+    stats.radius = m_params.stats.radius.value_or(game_config::default_heavy_base_radius);
     return stats;
 }
 
