@@ -2,11 +2,11 @@
 size_t network_max_receive_buffer_size = 1024;
 size_t network_max_send_buffer_size = 1024 * 1024;
 size_t network_receive_chunk_size = 256;
-size_t network_snapshot_packet_budget = 6144;
-size_t network_snapshot_entity_budget = 704;
-size_t network_snapshot_mob_budget = 192;
-size_t network_snapshot_projectile_budget = 384;
-size_t network_snapshot_misc_budget = 128;
+size_t network_snapshot_packet_budget = 32768;
+size_t network_snapshot_entity_budget = 1152;
+size_t network_snapshot_mob_budget = 896;
+size_t network_snapshot_projectile_budget = 1024;
+size_t network_snapshot_misc_budget = 384;
 size_t network_snapshot_misc_reserve_cap = 64;
 size_t network_snapshot_backlog_skip_bytes = 24576;
 size_t network_snapshot_backlog_min_bytes = 512;

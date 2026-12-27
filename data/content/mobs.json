@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "mobs": [
+    {
+      "id": "base:beetle",
+      "controller": "melee",
+      "growth": {
+        "profile": "soldier_mass",
+        "mass_factor": 10
+      }
+    },
+    {
+      "id": "base:bee",
+      "controller": "neutral_melee",
+      "growth": {
+        "profile": "standard"
+      }
+    },
+    {
+      "id": "base:hornet",
+      "controller": "hornet",
+      "growth": {
+        "profile": "hornet"
+      },
+      "special_from": "Super"
+    }
+  ]
+}

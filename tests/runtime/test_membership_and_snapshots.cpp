@@ -1,3 +1,4 @@
+#include "Server/Game/entities/projectile.h"
 #include "support/transition_controllers.h"
 #include "Server/Game/entities/petals/petal.h"
 
@@ -277,4 +278,74 @@ TEST(OrbitMotionSnapshotPreservesImpulseAndHoldAndReadsLegacy)
     json_object_del(pushed, "external_impulse");
     CHECK(WriteJsonAtomically(file, saved.get(), error));
     verify(0.f, 0.f);
+}
+
+TEST(SnapshotDenseMobsAndMissilesRoundTrip)
+{
+    Session();
+    CGameWorld world("data/maps/test.tmj", 118);
+    world.SetController(nullptr);
+    world.ClearEntitiesForRestore();
+    CPlayer player(tcp::TcpSocket{}, 1, "dense-snapshot");
+    player.Authenticate("dense-snapshot");
+    auto* owner = Spawn(world, EMobType::Bee);
+    player.SetOwnedEntity(owner);
+    for (int i = 0; i < 300; ++i)
+        Spawn(world, EMobType::Beetle, ERarity::Common, {950.f + i % 20, 990.f + i / 20});
+    for (int i = 0; i < 500; ++i)
+        world.InsertEntity(std::make_unique<CMissile>(&world, owner->Pos(), 2.f,
+            florrbt::Vector2f{1,0}, 0.f, 1.f, 1.f, 10.f, owner));
+
+    CSnapshotService service;
+    const auto roundTrip = [&](unsigned tick) {
+        CSnapshotService::SBuildResult frame;
+        CHECK(service.BuildSnapshot(player, tick, frame));
+        const auto& msg = frame.message;
+        CHECK(frame.visible_count == 801);
+        std::vector<uint8_t> bytes(ServerMessage::GetPackedSize(msg));
+        CHECK(bytes.size() <= CSnapshotService::packet_budget);
+        CHECK(ServerMessage::pack(msg, bytes.data()) == bytes.size());
+        const auto decoded = ServerMessage::parse(bytes.data(), bytes.size());
+        CHECK(decoded.type == msg.type && decoded.entities.size() == msg.entities.size());
+        CHECK(decoded.owner_entity_id == static_cast<net_entity_id>(owner->Id()));
+        std::printf("dense snapshot: %zu entities, %zu bytes\n", msg.entities.size(), bytes.size());
+        if (tick == 1)
+        {
+#ifdef _MSC_VER
+            size_t length = 0;
+            getenv_s(&length, nullptr, 0, "FBT_DENSE_TRACE");
+            const bool trace = length > 1;
+#else
+            const bool trace = std::getenv("FBT_DENSE_TRACE") != nullptr;
+#endif
+            if (trace)
+            {
+                std::string hex;
+                constexpr char digits[] = "0123456789abcdef";
+                for (const auto byte : bytes) { hex += digits[byte >> 4]; hex += digits[byte & 15]; }
+                std::printf("DENSE_TRACE %s\n", hex.c_str());
+            }
+        }
+        return msg.entities.size();
+    };
+    CHECK(roundTrip(1) == 801);
+    struct Limits
+    {
+        size_t bytes = game_config::network_snapshot_packet_budget;
+        size_t mobs = game_config::network_snapshot_mob_budget;
+        size_t shots = game_config::network_snapshot_projectile_budget;
+        size_t total = game_config::network_snapshot_entity_budget;
+        ~Limits()
+        {
+            game_config::network_snapshot_packet_budget = bytes;
+            game_config::network_snapshot_mob_budget = mobs;
+            game_config::network_snapshot_projectile_budget = shots;
+            game_config::network_snapshot_entity_budget = total;
+        }
+    } restore;
+    game_config::network_snapshot_packet_budget = 6144;
+    game_config::network_snapshot_mob_budget = 192;
+    game_config::network_snapshot_projectile_budget = 384;
+    game_config::network_snapshot_entity_budget = 704;
+    CHECK(roundTrip(2) < 220);
 }

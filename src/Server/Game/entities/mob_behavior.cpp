@@ -1,4 +1,5 @@
 #include "mob_behavior_internal.h"
+#include "mob_content.h"
 
 using namespace mob_behavior_detail;
 
@@ -11,6 +12,7 @@ bool RegisterMobs(std::string& error)
         return true;
     }
 
+    if (!mob_content::Register(error)) return false;
     RegisterCommonMobs();
     if (!RegisterWorldMobs(error)) return false;
     registry.MarkUnsupported(EMobType::Gambler, "Reserved type with no implementation");

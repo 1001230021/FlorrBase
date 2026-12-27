@@ -198,6 +198,8 @@ jobs:
           if ($IsWindows) {
             $env:Path = "$PWD/build/ci/externals/libtmj/lib/Release;$PWD/build/ci/_deps/curl-build/lib/Release;$env:Path"
           }
+          node tools/ci/check_dense_snapshot.mjs $runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/ci/check_orbit_demo.mjs $runtime
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/ci/check_world_demo.mjs $runtime
@@ -244,6 +246,8 @@ jobs:
         shell: pwsh
         run: |
           $server = Split-Path -Leaf "${{ matrix.executable }}"
+          & "package/FlorrBt_Server/$server" --check-mobs package/FlorrBt_Server/data/content
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "package/FlorrBt_Server/$server" --check-petals package/FlorrBt_Server/data/content/petals.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tools/ci/check_content_manifest.mjs "package/FlorrBt_Server/$server"

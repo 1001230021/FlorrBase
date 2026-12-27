@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "format",
+    "drops"
+  ],
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "drops": {
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "base:beetle",
+          "base:bee",
+          "base:hornet"
+        ]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "enum": [
+            "Common",
+            "Unusual",
+            "Rare",
+            "Epic",
+            "Legendary",
+            "Mythic",
+            "Ultra",
+            "Super",
+            "Eternal",
+            "Unique",
+            "Primordial"
+          ]
+        },
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "enum": [
+                "Common",
+                "Unusual",
+                "Rare",
+                "Epic",
+                "Legendary",
+                "Mythic",
+                "Ultra",
+                "Super",
+                "Eternal",
+                "Unique",
+                "Primordial"
+              ]
+            },
+            "additionalProperties": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "minProperties": 1
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

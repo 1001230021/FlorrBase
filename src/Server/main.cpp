@@ -1,3 +1,4 @@
+#include "Game/entities/mob_content.h"
 #include "../Engine/logger.h"
 #include "../Shared/game_config.h"
 #include "../Shared/version.h"
@@ -197,6 +198,24 @@ int main(int argc, char** argv)
             std::cout << florrbt::version_label << '\n';
             return 0;
         }
+    }
+
+    if (argc >= 2 && std::string_view(argv[1]) == "--check-mobs")
+    {
+        if (argc > 3) { std::cerr << "Usage: FlorrBt_Server --check-mobs [content-directory]\n"; return 2; }
+        if (argc == 2) NormalizeServerWorkingDirectory();
+        const std::filesystem::path directory(argc == 3 ? argv[2] : "data/content");
+        const auto mobs = directory / "mobs.json", drops = directory / "mob_drops.json";
+        mob_content::Definitions definitions;
+        mob_content::Tables tables;
+        std::string error;
+        if (!mob_content::Compile(&mobs, definitions, error) || !mob_content::CompileDrops(&drops, tables, error))
+        { std::cerr << error << '\n'; return 1; }
+        for (const auto& entry : definitions)
+            std::cout << GetMobTypeName(entry.type) << (entry.from_file ? " json" : " static") << '\n';
+        for (const auto& table : tables)
+            std::cout << GetMobTypeName(table.type) << " drops " << table.entries.size() << '\n';
+        return 0;
     }
 
     if (argc >= 2 && std::string_view(argv[1]) == "--check-petals")

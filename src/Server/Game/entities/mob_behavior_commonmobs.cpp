@@ -6,30 +6,6 @@ void RegisterCommonMobs()
 {
     {
         CMobPrototype proto;
-        proto.m_team = game_config::mob_beetle_team;
-        proto.m_base_stats.max_health = game_config::mob_beetle_max_health;
-        proto.m_base_stats.armor = game_config::mob_beetle_armor;
-        proto.m_base_stats.damage = game_config::mob_beetle_damage;
-        proto.m_base_stats.radius = game_config::mob_beetle_radius;
-        proto.m_base_stats.mass = game_config::mob_beetle_mass;
-        proto.m_base_stats.horizon = game_config::default_horizon;
-        proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
-        proto.m_base_stats.max_velocity = game_config::default_max_velocity;
-        proto.m_base_stats.acceleration = game_config::default_acceleration;
-        proto.m_base_stats.turn_speed = game_config::mob_beetle_turn_speed;
-        proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
-            SMobStats stats = ScaleMobStats(base_stats, rarity);
-            SMobStats soldier_stats;
-            soldier_stats.mass = game_config::mob_soldier_ant_mass;
-            stats.mass = ScaleMobStats(soldier_stats, rarity).mass * 10.f;
-            return stats;
-        };
-        proto.m_controller_factory = [](ERarity) { return std::make_unique<CMeleeController>(); };
-        RegisterMobPrototype<EMobType::Beetle, CBasicMob>(std::move(proto));
-    }
-
-    {
-        CMobPrototype proto;
         proto.m_team = game_config::mob_bandage_beetle_team;
         proto.m_base_stats.max_health = game_config::mob_bandage_beetle_max_health;
         proto.m_base_stats.armor = game_config::mob_bandage_beetle_armor;
@@ -46,25 +22,6 @@ void RegisterCommonMobs()
         };
         proto.m_controller_factory = [](ERarity) { return std::make_unique<CMeleeController>(); };
         RegisterMobPrototype<EMobType::BandageBeetle, CBandageBeetleMob>(std::move(proto));
-    }
-
-    {
-        CMobPrototype proto;
-        proto.m_team = game_config::mob_bee_team;
-        proto.m_base_stats.max_health = game_config::mob_bee_max_health;
-        proto.m_base_stats.armor = game_config::mob_bee_armor;
-        proto.m_base_stats.damage = game_config::mob_bee_damage;
-        proto.m_base_stats.radius = game_config::mob_bee_radius;
-        proto.m_base_stats.mass = game_config::mob_bee_mass;
-        proto.m_base_stats.horizon = game_config::default_horizon;
-        proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
-        proto.m_base_stats.max_velocity = game_config::mob_bee_max_velocity;
-        proto.m_base_stats.acceleration = game_config::mob_bee_acceleration;
-        proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
-            return ScaleMobStats(base_stats, rarity);
-        };
-        proto.m_controller_factory = [](ERarity) { return std::make_unique<CNeutralMeleeController>(); };
-        RegisterMobPrototype<EMobType::Bee, CBeeMob>(std::move(proto));
     }
 
     {
@@ -169,30 +126,6 @@ void RegisterCommonMobs()
         proto.m_allow_skip_tick = false;
         RegisterModMob<EModMobType::FireflyLarvaBody, CFireflyLarvaBodyMob>(
             std::move(proto), EMobType::FireflyLarva);
-    }
-
-    {
-        CMobPrototype proto;
-        proto.m_team = game_config::mob_hornet_team;
-        proto.m_base_stats.max_health = game_config::mob_hornet_max_health;
-        proto.m_base_stats.armor = game_config::mob_hornet_armor;
-        proto.m_base_stats.damage = game_config::mob_hornet_damage;
-        proto.m_base_stats.radius = game_config::mob_hornet_radius;
-        proto.m_base_stats.mass = game_config::mob_hornet_mass;
-        proto.m_base_stats.horizon = game_config::mob_hornet_missile_speed * game_config::default_missile_lifetime *
-                                     game_config::mob_hornet_horizon_lifetime_multiplier;
-        proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
-        proto.m_base_stats.max_velocity = game_config::mob_hornet_max_velocity;
-        proto.m_base_stats.acceleration = game_config::mob_hornet_acceleration;
-        proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
-            return ScaleHornetStats(base_stats, rarity);
-        };
-        proto.m_controller_factory = [](ERarity rarity) -> std::unique_ptr<IController> {
-            if (SupportsMobSkillAtLeast(rarity, ERarity::Super))
-                return std::make_unique<CSpecialHornetController>();
-            return std::make_unique<CHornetRangedController>();
-        };
-        RegisterMobPrototype<EMobType::Hornet, CHornetMob>(std::move(proto));
     }
 
     {

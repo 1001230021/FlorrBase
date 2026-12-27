@@ -1,7 +1,7 @@
+#include "Game/entities/mob_content.h"
 #include "server.h"
 #include "Auth/account_link_service.h"
 #include "../Engine/logger.h"
-#include "../Shared/drop_rate.h"
 #include "../Shared/game_config.h"
 #include "../Shared/tools.h"
 #include "../Shared/utf8.h"
@@ -186,7 +186,7 @@ bool CServer::Init()
         return Fail("content", error.empty() ? "Failed to initialize game content registries" : error);
     }
 
-    RegisterDropRates();
+    if (!mob_content::RegisterDrops(mob_registry_error)) return Fail("content", mob_registry_error);
     m_console.InstallCommands();
     ExecuteStartupConfigCommands();
     game_config::LockStartupConfig();

@@ -1,0 +1,374 @@
+{
+  "format": 1,
+  "drops": {
+    "base:beetle": {
+      "Common": {
+        "BeetleEgg": {
+          "Unusual": 0.333,
+          "Common": 0.667
+        },
+        "PrivetBerry": {
+          "Unusual": 0.306
+        }
+      },
+      "Unusual": {
+        "BeetleEgg": {
+          "Unusual": 0.453,
+          "Common": 0.547
+        },
+        "PrivetBerry": {
+          "Unusual": 0.768
+        }
+      },
+      "Rare": {
+        "BeetleEgg": {
+          "Rare": 0.051,
+          "Unusual": 0.492,
+          "Common": 0.457
+        },
+        "PrivetBerry": {
+          "Rare": 0.303,
+          "Unusual": 0.697
+        }
+      },
+      "Epic": {
+        "BeetleEgg": {
+          "Epic": 0.03,
+          "Rare": 0.487,
+          "Unusual": 0.483
+        },
+        "PrivetBerry": {
+          "Epic": 0.231,
+          "Rare": 0.764
+        }
+      },
+      "Legendary": {
+        "BeetleEgg": {
+          "Legendary": 0.01,
+          "Epic": 0.482,
+          "Rare": 0.508
+        },
+        "PrivetBerry": {
+          "Legendary": 0.098,
+          "Epic": 0.897,
+          "Rare": 0.005
+        }
+      },
+      "Mythic": {
+        "BeetleEgg": {
+          "Mythic": 0.003,
+          "Legendary": 0.479,
+          "Epic": 0.518
+        },
+        "PrivetBerry": {
+          "Mythic": 0.015,
+          "Legendary": 0.979,
+          "Epic": 0.006
+        }
+      },
+      "Ultra": {
+        "BeetleEgg": {
+          "Ultra": 0.0005,
+          "Mythic": 0.4655,
+          "Legendary": 0.534
+        },
+        "PrivetBerry": {
+          "Ultra": 0.01,
+          "Mythic": 0.945,
+          "Legendary": 0.045
+        }
+      },
+      "Super": {
+        "BeetleEgg": {
+          "Ultra": 0.464992,
+          "Mythic": 0.535
+        },
+        "PrivetBerry": {
+          "Ultra": 0.873,
+          "Mythic": 0.127
+        }
+      },
+      "Eternal": {
+        "BeetleEgg": {
+          "Super": 0.055026971784463974,
+          "Ultra": 0.7929991439931519,
+          "Mythic": 0.15197388422238411
+        },
+        "PrivetBerry": {
+          "Super": 0.08326693085,
+          "Ultra": 0.8745999999999999,
+          "Mythic": 0.042133069150000035
+        }
+      },
+      "Unique": {
+        "PrivetBerry": {
+          "Ultra": 0.873,
+          "Mythic": 0.127
+        }
+      }
+    },
+    "base:bee": {
+      "Common": {
+        "Stinger": {
+          "Unusual": 0.164,
+          "Common": 0.598
+        },
+        "Pollen": {
+          "Unusual": 0.069
+        }
+      },
+      "Unusual": {
+        "Stinger": {
+          "Unusual": 0.512,
+          "Common": 0.485
+        },
+        "Pollen": {
+          "Unusual": 0.247
+        }
+      },
+      "Rare": {
+        "Stinger": {
+          "Rare": 0.165,
+          "Unusual": 0.834
+        },
+        "Pollen": {
+          "Rare": 0.07,
+          "Unusual": 0.872
+        },
+        "Honey": {
+          "Rare": 0.07
+        }
+      },
+      "Epic": {
+        "Stinger": {
+          "Epic": 0.123,
+          "Rare": 0.81,
+          "Unusual": 0.067
+        },
+        "Pollen": {
+          "Epic": 0.051,
+          "Rare": 0.61,
+          "Unusual": 0.338
+        },
+        "Honey": {
+          "Epic": 0.051,
+          "Rare": 0.61
+        }
+      },
+      "Legendary": {
+        "Stinger": {
+          "Legendary": 0.05,
+          "Epic": 0.877,
+          "Rare": 0.072
+        },
+        "Pollen": {
+          "Legendary": 0.02,
+          "Epic": 0.63,
+          "Rare": 0.349
+        },
+        "Honey": {
+          "Legendary": 0.02,
+          "Epic": 0.63,
+          "Rare": 0.349
+        }
+      },
+      "Mythic": {
+        "Stinger": {
+          "Mythic": 0.008,
+          "Legendary": 0.917,
+          "Epic": 0.075
+        },
+        "Pollen": {
+          "Mythic": 0.003,
+          "Legendary": 0.641,
+          "Epic": 0.356
+        },
+        "Honey": {
+          "Mythic": 0.003,
+          "Legendary": 0.641,
+          "Epic": 0.356
+        }
+      },
+      "Ultra": {
+        "Stinger": {
+          "Ultra": 0.005,
+          "Mythic": 0.783,
+          "Legendary": 0.212
+        },
+        "Pollen": {
+          "Ultra": 0.002,
+          "Mythic": 0.46,
+          "Legendary": 0.538
+        },
+        "Honey": {
+          "Ultra": 0.002,
+          "Mythic": 0.46,
+          "Legendary": 0.538
+        }
+      },
+      "Super": {
+        "Stinger": {
+          "Ultra": 0.644,
+          "Mythic": 0.356
+        },
+        "Pollen": {
+          "Ultra": 0.338,
+          "Mythic": 0.662
+        },
+        "Honey": {
+          "Ultra": 0.338,
+          "Mythic": 0.662
+        }
+      },
+      "Eternal": {
+        "Stinger": {
+          "Super": 0.06335449920000001,
+          "Ultra": 0.8288,
+          "Mythic": 0.1078455008
+        },
+        "Pollen": {
+          "Super": 0.051930723600000006,
+          "Ultra": 0.7676,
+          "Mythic": 0.1804692764000001
+        },
+        "Honey": {
+          "Super": 0.051930723600000006,
+          "Ultra": 0.7676,
+          "Mythic": 0.1804692764000001
+        }
+      }
+    },
+    "base:hornet": {
+      "Common": {
+        "Missile": {
+          "Unusual": 0.129892,
+          "Common": 0.870108
+        },
+        "Orange": {
+          "Unusual": 0.164
+        }
+      },
+      "Unusual": {
+        "Missile": {
+          "Unusual": 0.129892,
+          "Common": 0.870108
+        },
+        "Orange": {
+          "Unusual": 0.512
+        }
+      },
+      "Rare": {
+        "Antennae": {
+          "Rare": 0.051
+        },
+        "Missile": {
+          "Rare": 0.051,
+          "Unusual": 0.695108,
+          "Common": 0.253892
+        },
+        "Orange": {
+          "Rare": 0.165,
+          "Unusual": 0.834
+        }
+      },
+      "Epic": {
+        "Antennae": {
+          "Epic": 0.03,
+          "Rare": 0.354008
+        },
+        "Missile": {
+          "Epic": 0.03,
+          "Rare": 0.690108,
+          "Unusual": 0.279892
+        },
+        "Orange": {
+          "Epic": 0.123,
+          "Rare": 0.81,
+          "Unusual": 0.067
+        }
+      },
+      "Legendary": {
+        "Antennae": {
+          "Legendary": 0.01,
+          "Epic": 0.349008,
+          "Rare": 0.640992
+        },
+        "Missile": {
+          "Legendary": 0.01,
+          "Epic": 0.685108,
+          "Rare": 0.304892
+        },
+        "Orange": {
+          "Legendary": 0.05,
+          "Epic": 0.877,
+          "Rare": 0.072
+        }
+      },
+      "Mythic": {
+        "Antennae": {
+          "Mythic": 0.003,
+          "Legendary": 0.346008,
+          "Epic": 0.650992
+        },
+        "Missile": {
+          "Mythic": 0.003,
+          "Legendary": 0.682108,
+          "Epic": 0.314892
+        },
+        "Orange": {
+          "Mythic": 0.008,
+          "Legendary": 0.917,
+          "Epic": 0.075
+        }
+      },
+      "Ultra": {
+        "Antennae": {
+          "Ultra": 0.0005,
+          "Mythic": 0.332508,
+          "Legendary": 0.666992
+        },
+        "Missile": {
+          "Ultra": 0.0005,
+          "Mythic": 0.668608,
+          "Legendary": 0.330892
+        },
+        "Orange": {
+          "Ultra": 0.0005,
+          "Mythic": 0.143,
+          "Legendary": 0.856
+        }
+      },
+      "Super": {
+        "Antennae": {
+          "Ultra": 0.332,
+          "Mythic": 0.667998
+        },
+        "Missile": {
+          "Ultra": 0.6681,
+          "Mythic": 0.33189
+        },
+        "Orange": {
+          "Ultra": 0.227,
+          "Mythic": 0.773
+        }
+      },
+      "Eternal": {
+        "Antennae": {
+          "Super": 0.0518297184,
+          "Ultra": 0.7664001328002655,
+          "Mythic": 0.1817701487997344
+        },
+        "Missile": {
+          "Super": 0.06491057596205001,
+          "Ultra": 0.8336213362133621,
+          "Mythic": 0.10146808782458794
+        },
+        "Orange": {
+          "Super": 0.050584854150000004,
+          "Ultra": 0.7454,
+          "Mythic": 0.20401514585000002
+        }
+      }
+    }
+  }
+}

@@ -123,3 +123,19 @@ compare 按帧逐字段精确比较，出现偏差时退出码为 1，输出首�
 左侧按修改时间排列，选中后才解析该录像。封面取首个标记帧，没有标记时取 40% 处，使用客户端地图与渲染器绘制。原始 `world-编号-时间戳.fbtdemo` 文件名可推算录制时间，重命名后显示修改时间。录像没有记分聊天轨道，团队比赛计分以服务端断言为准。
 
 运行 `node tools/demo/world.mjs control build/mode/Release/FlorrBt_RuntimeTests.exe artifacts/test-demos` 生成占点验收录像和独立 HTML。生成器保留已有同名文件，重复生成请换空目录。
+
+## 生物演示与密集快照
+
+`node tools/demo/world.mjs mobs build/mode/Release/FlorrBt_RuntimeTests.exe artifacts/test-demos` 录制 Beetle、Bee、普通和 Super Hornet 的 9 秒演示。两个标记对应两种 Hornet 入场。生成器不会覆盖已有文件。生物配置见[注册指南](MOB_CONTENT.md)。
+
+世界录像包含完整世界。在线玩家只接收符合可见权限、视野、类别和字节预算的实体。用 `node tools/ci/check_dense_snapshot.mjs build/mode/Release/FlorrBt_RuntimeTests.exe` 让网页实际解码服务器打包的数据。
+
+| 服务端配置 | 默认值 | 含义 |
+| --- | ---: | --- |
+| network_snapshot_packet_budget | 32768 | 选择实体时的完整快照字节预算 |
+| network_snapshot_entity_budget | 1152 | 总实体预算 |
+| network_snapshot_mob_budget | 896 | 生物候选数 |
+| network_snapshot_projectile_budget | 1024 | 弹体候选数 |
+| network_snapshot_misc_budget | 384 | 其他候选数 |
+
+各上限共同生效。玩家自身、队伍等保底对象和环境附加字段会占空间，复杂实体可容纳的数量更少。旧 cfg 显式设置的值优先。客户端仍使用原快照格式。增量包可以减少实际传输量，服务端仍按完整快照估算可见集合。高密度场景的带宽、历史快照内存和客户端绘制成本会上升。慢连接仍受积压保护，超预算时仍会裁剪。
