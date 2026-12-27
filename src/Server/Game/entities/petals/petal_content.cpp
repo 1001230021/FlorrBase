@@ -1,5 +1,8 @@
 #include "petal_content.h"
 #include "behaviors/basic.h"
+#include "behaviors/combat.h"
+#include "behaviors/summon_and_healing.h"
+#include "../content_builder.h"
 #include <iostream>
 #include "../content_json.h"
 #include <algorithm>
@@ -46,8 +49,52 @@ std::unique_ptr<CPetalBehavior> Heavy(json_t* item)
     return std::make_unique<CHeavyBehavior>(params);
 }
 
-// Only compatible CPetal behaviors are exposed. Other entity classes retain
-// their own static builders and cannot be selected through this catalog.
+// Optional modifiers are evaluated only when stats are requested. Inherit all
+// native hooks and preserve the exact original behavior for default builds.
+template<class Native>
+class CScaledBehavior final : public Native
+{
+    const float m_health;
+    const float m_effect;
+  public:
+    CScaledBehavior(float health, float effect) : m_health(health), m_effect(effect) {}
+    SPetalStats GetPetalStats(ERarity rarity) const override
+    {
+        auto stats = Native::GetPetalStats(rarity);
+        stats.health *= m_health;
+        if constexpr (std::is_base_of_v<CMissileBehavior, Native>) stats.damage *= m_effect;
+        else stats.medicine *= m_effect;
+        return stats;
+    }
+};
+
+template<class Native>
+CPetalPrototype BuildSpecial(json_t* params)
+{
+    CPetalPrototype prototype;
+    if (!params)
+    {
+        prototype.m_p_behavior = std::make_unique<Native>();
+        return prototype;
+    }
+    constexpr auto effect = std::is_base_of_v<CMissileBehavior, Native> ? "damage_scale" : "medicine_scale";
+    if constexpr (std::is_same_v<Native, CYggdrasilBehavior>) Fields(params, {"health_scale"});
+    else Fields(params, {"health_scale", effect});
+    prototype.m_p_behavior = std::make_unique<CScaledBehavior<Native>>(
+        Number(params, "health_scale", .01, 10).value_or(1.f),
+        Number(params, effect, .01, 10).value_or(1.f));
+    return prototype;
+}
+
+constexpr content_builder::Binding<EPetalType, CPetalPrototype> builders[] = {
+    {"base:missile", EPetalType::Missile, "missile", BuildSpecial<CMissileBehavior>, RegisterPetalPrototype<CMissilePetal>},
+    {"base:carrot", EPetalType::Carrot, "carrot", BuildSpecial<CCarrotBehavior>, RegisterPetalPrototype<CMissilePetal>},
+    {"base:dahlia", EPetalType::Dahlia, "dahlia", BuildSpecial<CDahliaBehavior>, RegisterPetalPrototype<CDahliaPetal>},
+    {"base:yggdrasil", EPetalType::Yggdrasil, "yggdrasil", BuildSpecial<CYggdrasilBehavior>, RegisterPetalPrototype<CYggdrasilPetal>}
+};
+static_assert(content_builder::Valid(builders));
+
+// Simple CPetal slots allow compatible behavior selection.
 struct SBehavior
 {
     std::string_view name;
@@ -68,6 +115,7 @@ constexpr SSlot slots[] = {
     {"base:heavy", EPetalType::Heavy, "heavy"},
     {"base:light", EPetalType::Light, "light"}
 };
+static_assert(content_builder::Disjoint(builders, slots, &SSlot::key, &SSlot::id));
 }
 
 bool Compile(const std::filesystem::path* path, Definitions& output, std::string& error)
@@ -77,6 +125,7 @@ bool Compile(const std::filesystem::path* path, Definitions& output, std::string
     try
     {
         Json root(nullptr, json_decref);
+        content_builder::Batch custom(builders);
         std::array<json_t*, std::size(slots)> rows{};
         if (path)
         {
@@ -85,16 +134,17 @@ bool Compile(const std::filesystem::path* path, Definitions& output, std::string
             if (json_integer_value(json_object_get(root.get(), "format")) != 1)
                 throw Error("format: expected integer 1");
             auto* entries = json_object_get(root.get(), "petals");
-            if (!json_is_array(entries) || json_array_size(entries) > rows.size())
+            if (!json_is_array(entries) || json_array_size(entries) > rows.size() + std::size(builders))
                 throw Error("petals: expected an array bounded by the native slot count");
             size_t index;
             json_t* row;
             json_array_foreach(entries, index, row)
             {
                 context = path->string() + ": petals[" + std::to_string(index) + "]";
-                Fields(row, {"id", "behavior", "stats", "params"});
                 const auto key = Text(row, "id");
                 context += " " + std::string(key);
+                if (custom.Accept(key, row)) continue;
+                Fields(row, {"id", "behavior", "stats", "params"});
                 const auto* slot = std::find_if(std::begin(slots), std::end(slots),
                     [key](const SSlot& entry) { return entry.key == key; });
                 if (slot == std::end(slots)) throw Error("unknown or static-only petal");
@@ -105,7 +155,7 @@ bool Compile(const std::filesystem::path* path, Definitions& output, std::string
         }
 
         Definitions staged;
-        staged.reserve(rows.size());
+        staged.reserve(rows.size() + std::size(builders));
         for (size_t i = 0; i < rows.size(); ++i)
         {
             const auto& slot = slots[i];
@@ -121,10 +171,16 @@ bool Compile(const std::filesystem::path* path, Definitions& output, std::string
             prototype.m_p_behavior = behavior->build(rows[i]);
             staged.push_back({slot.id, std::move(prototype), rows[i] != nullptr});
         }
+        custom.Stage(staged, context);
         output.swap(staged);
         return true;
     }
-    catch (const Error& e) { error = context + ": " + e.what(); return false; }
+    catch (const Error& e)
+    {
+        if (path && !context.starts_with(path->string())) context = path->string() + ": " + context;
+        error = context + ": " + e.what();
+        return false;
+    }
 }
 
 bool Register(std::string& error)
@@ -139,11 +195,16 @@ bool Register(std::string& error)
     Definitions staged;
     if (!Compile(missing ? nullptr : &path, staged, error)) return false;
     for (auto& entry : staged)
-        if (!RegisterPetalPrototype<CPetal>(entry.id, std::move(entry.prototype)))
+    {
+        const auto* custom = std::find_if(std::begin(builders), std::end(builders),
+            [&](const auto& binding) { return binding.id == entry.id; });
+        const auto publish = custom == std::end(builders) ? &RegisterPetalPrototype<CPetal> : custom->publish;
+        if (!publish(entry.id, std::move(entry.prototype)))
         {
             error = "Could not register " + std::string(GetPetalTypeName(entry.id));
             return false;
         }
+    }
     return true;
 }
 }

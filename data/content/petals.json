@@ -1,8 +1,33 @@
 {
   "format": 1,
   "petals": [
-    { "id": "base:basic", "behavior": "basic" },
-    { "id": "base:heavy", "behavior": "heavy" },
-    { "id": "base:light", "behavior": "light" }
+    {
+      "id": "base:basic",
+      "behavior": "basic"
+    },
+    {
+      "id": "base:heavy",
+      "behavior": "heavy"
+    },
+    {
+      "id": "base:light",
+      "behavior": "light"
+    },
+    {
+      "id": "base:missile",
+      "builder": "missile"
+    },
+    {
+      "id": "base:carrot",
+      "builder": "carrot"
+    },
+    {
+      "id": "base:dahlia",
+      "builder": "dahlia"
+    },
+    {
+      "id": "base:yggdrasil",
+      "builder": "yggdrasil"
+    }
   ]
 }

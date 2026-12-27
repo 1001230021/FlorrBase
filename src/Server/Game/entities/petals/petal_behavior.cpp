@@ -19,7 +19,6 @@ bool RegisterPetals(std::string& error)
     RegisterPetalDefinition<EPetalType::Antennae, CAntennaeBehavior>();
     RegisterPetalDefinition<EPetalType::BeetleEgg, CBeetleEggBehavior, CBeetleEggPetal>();
     RegisterPetalDefinition<EPetalType::Bone, CBoneBehavior>();    RegisterPetalDefinition<EPetalType::Bubble, CBubbleBehavior>();
-    RegisterPetalDefinition<EPetalType::Carrot, CCarrotBehavior, CMissilePetal>();
     RegisterPetalDefinition<EPetalType::Coin, CCoinBehavior>();
     RegisterPetalDefinition<EPetalType::Compass, CCompassBehavior, CCompassPetal>();
     RegisterPetalDefinition<EPetalType::Cogwheel, CCogwheelBehavior>();
@@ -34,13 +33,10 @@ bool RegisterPetals(std::string& error)
     RegisterPetalDefinition<EPetalType::Relic, CRelicBehavior, CRelicPetal>();
     RegisterPetalDefinition<EPetalType::Rose, CRoseBehavior, CRosePetal>();
     RegisterPetalDefinition<EPetalType::YinYang, CYinYangBehavior>();
-    RegisterPetalDefinition<EPetalType::Missile, CMissileBehavior, CMissilePetal>();
     RegisterPetalDefinition<EPetalType::BloodSacrifice, CBloodSacrificeBehavior>();
     RegisterPetalDefinition<EPetalType::Corruption, CCorruptionBehavior>();
     RegisterPetalDefinition<EPetalType::Bandage, CBandageBehavior>();
     RegisterPetalDefinition<EPetalType::Faster, CFasterBehavior>();
-    RegisterPetalDefinition<EPetalType::Yggdrasil, CYggdrasilBehavior, CYggdrasilPetal>();
-    RegisterPetalDefinition<EPetalType::Dahlia, CDahliaBehavior, CDahliaPetal>();
     RegisterPetalDefinition<EPetalType::Wing, CWingBehavior>();
     RegisterPetalDefinition<EPetalType::Triangle, CTriangleBehavior>();
     RegisterPetalDefinition<EPetalType::Sawblade, CSawbladeBehavior>();

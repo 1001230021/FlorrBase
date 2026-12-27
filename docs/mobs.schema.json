@@ -11,275 +11,332 @@
     },
     "mobs": {
       "type": "array",
-      "maxItems": 3,
+      "maxItems": 5,
       "uniqueItems": true,
       "items": {
-        "type": "object",
-        "required": [
-          "id",
-          "controller",
-          "growth"
-        ],
-        "properties": {
-          "id": {
-            "enum": [
-              "base:beetle",
-              "base:bee",
-              "base:hornet"
-            ]
-          },
-          "controller": {
-            "enum": [
-              "melee",
-              "neutral_melee",
-              "hornet"
-            ]
-          },
-          "special_from": {
-            "enum": [
-              "Common",
-              "Unusual",
-              "Rare",
-              "Epic",
-              "Legendary",
-              "Mythic",
-              "Ultra",
-              "Super",
-              "Eternal",
-              "Unique",
-              "Primordial"
-            ]
-          },
-          "stats": {
-            "type": "object",
-            "required": [],
-            "properties": {
-              "health": {
-                "type": "number",
-                "minimum": 0.001,
-                "maximum": 10000000.0
-              },
-              "damage": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1000000.0
-              },
-              "armor": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 1000000.0
-              },
-              "radius": {
-                "type": "number",
-                "minimum": 0.01,
-                "maximum": 1024
-              },
-              "mass": {
-                "type": "number",
-                "minimum": 0.001,
-                "maximum": 1000000.0
-              },
-              "velocity": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 100000.0
-              },
-              "acceleration": {
-                "type": "number",
-                "minimum": 0,
-                "maximum": 100000.0
-              }
-            },
-            "additionalProperties": false
-          },
-          "growth": {
+        "oneOf": [
+          {
             "type": "object",
             "required": [
-              "profile"
+              "id",
+              "controller",
+              "growth"
             ],
             "properties": {
-              "profile": {
+              "id": {
                 "enum": [
-                  "standard",
-                  "soldier_mass",
+                  "base:beetle",
+                  "base:bee",
+                  "base:hornet"
+                ]
+              },
+              "controller": {
+                "enum": [
+                  "melee",
+                  "neutral_melee",
                   "hornet"
                 ]
               },
-              "mass_factor": {
-                "type": "number",
-                "minimum": 0.001,
-                "maximum": 1000
+              "special_from": {
+                "enum": [
+                  "Common",
+                  "Unusual",
+                  "Rare",
+                  "Epic",
+                  "Legendary",
+                  "Mythic",
+                  "Ultra",
+                  "Super",
+                  "Eternal",
+                  "Unique",
+                  "Primordial"
+                ]
               },
-              "multipliers": {
+              "stats": {
                 "type": "object",
-                "propertyNames": {
-                  "enum": [
-                    "Common",
-                    "Unusual",
-                    "Rare",
-                    "Epic",
-                    "Legendary",
-                    "Mythic",
-                    "Ultra",
-                    "Super",
-                    "Eternal",
-                    "Unique",
-                    "Primordial"
-                  ]
-                },
-                "additionalProperties": {
-                  "type": "object",
-                  "required": [],
-                  "properties": {
-                    "health": {
-                      "type": "number",
-                      "minimum": 0.001,
-                      "maximum": 100
-                    },
-                    "damage": {
-                      "type": "number",
-                      "minimum": 0,
-                      "maximum": 100
-                    },
-                    "radius": {
-                      "type": "number",
-                      "minimum": 0.01,
-                      "maximum": 10
-                    },
-                    "mass": {
-                      "type": "number",
-                      "minimum": 0.001,
-                      "maximum": 100
-                    },
-                    "horizon": {
-                      "type": "number",
-                      "minimum": 0.01,
-                      "maximum": 10
-                    }
+                "required": [],
+                "properties": {
+                  "health": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 10000000.0
                   },
-                  "additionalProperties": false
-                }
-              }
-            },
-            "additionalProperties": false
-          }
-        },
-        "additionalProperties": false,
-        "allOf": [
-          {
-            "if": {
-              "properties": {
-                "id": {
-                  "enum": [
-                    "base:hornet"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "controller": {
-                  "enum": [
-                    "hornet"
-                  ]
+                  "damage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000.0
+                  },
+                  "armor": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000.0
+                  },
+                  "radius": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 1024
+                  },
+                  "mass": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1000000.0
+                  },
+                  "velocity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100000.0
+                  },
+                  "acceleration": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100000.0
+                  }
                 },
-                "growth": {
+                "additionalProperties": false
+              },
+              "growth": {
+                "type": "object",
+                "required": [
+                  "profile"
+                ],
+                "properties": {
+                  "profile": {
+                    "enum": [
+                      "standard",
+                      "soldier_mass",
+                      "hornet"
+                    ]
+                  },
+                  "mass_factor": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1000
+                  },
+                  "multipliers": {
+                    "type": "object",
+                    "propertyNames": {
+                      "enum": [
+                        "Common",
+                        "Unusual",
+                        "Rare",
+                        "Epic",
+                        "Legendary",
+                        "Mythic",
+                        "Ultra",
+                        "Super",
+                        "Eternal",
+                        "Unique",
+                        "Primordial"
+                      ]
+                    },
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [],
+                      "properties": {
+                        "health": {
+                          "type": "number",
+                          "minimum": 0.001,
+                          "maximum": 100
+                        },
+                        "damage": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "radius": {
+                          "type": "number",
+                          "minimum": 0.01,
+                          "maximum": 10
+                        },
+                        "mass": {
+                          "type": "number",
+                          "minimum": 0.001,
+                          "maximum": 100
+                        },
+                        "horizon": {
+                          "type": "number",
+                          "minimum": 0.01,
+                          "maximum": 10
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
                   "properties": {
-                    "profile": {
+                    "id": {
+                      "enum": [
+                        "base:hornet"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "controller": {
                       "enum": [
                         "hornet"
                       ]
+                    },
+                    "growth": {
+                      "properties": {
+                        "profile": {
+                          "enum": [
+                            "hornet"
+                          ]
+                        }
+                      }
                     }
                   }
-                }
-              }
-            },
-            "else": {
-              "not": {
-                "required": [
-                  "special_from"
-                ]
-              },
-              "properties": {
-                "controller": {
-                  "enum": [
-                    "melee",
-                    "neutral_melee"
-                  ]
                 },
-                "growth": {
-                  "properties": {
-                    "profile": {
-                      "enum": [
-                        "standard",
-                        "soldier_mass"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "id": {
-                  "enum": [
-                    "base:bee"
-                  ]
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "growth": {
-                  "properties": {
-                    "profile": {
-                      "enum": [
-                        "standard"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "growth": {
-                  "properties": {
-                    "profile": {
-                      "enum": [
-                        "soldier_mass"
-                      ]
-                    }
-                  }
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "stats": {
+                "else": {
                   "not": {
                     "required": [
-                      "mass"
+                      "special_from"
                     ]
+                  },
+                  "properties": {
+                    "controller": {
+                      "enum": [
+                        "melee",
+                        "neutral_melee"
+                      ]
+                    },
+                    "growth": {
+                      "properties": {
+                        "profile": {
+                          "enum": [
+                            "standard",
+                            "soldier_mass"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "id": {
+                      "enum": [
+                        "base:bee"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "growth": {
+                      "properties": {
+                        "profile": {
+                          "enum": [
+                            "standard"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "growth": {
+                      "properties": {
+                        "profile": {
+                          "enum": [
+                            "soldier_mass"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "stats": {
+                      "not": {
+                        "required": [
+                          "mass"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "growth": {
+                      "not": {
+                        "required": [
+                          "mass_factor"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "const": "base:firefly_larva"
+              },
+              "builder": {
+                "const": "larva_head"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "spacing": {
+                    "type": "number",
+                    "minimum": 0.25,
+                    "maximum": 1.5
+                  },
+                  "max_turn_radians": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 3.14159265
                   }
                 }
               }
             },
-            "else": {
-              "properties": {
-                "growth": {
-                  "not": {
-                    "required": [
-                      "mass_factor"
-                    ]
-                  }
-                }
+            "required": [
+              "id",
+              "builder"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "const": "base:firefly_larva_body"
+              },
+              "builder": {
+                "const": "larva_body"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
               }
-            }
+            },
+            "required": [
+              "id",
+              "builder"
+            ]
           }
         ]
       }

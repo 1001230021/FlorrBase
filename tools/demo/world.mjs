@@ -18,6 +18,7 @@ function render(text,path) {
   console.log(tape.name,tape.times.length,"frames",tape.markers.length,"markers",resolve(path));
 }
 const scenarios = new Map([
+  ["builders", ["NativeBuilderGardenDemo", "native-builders", "native-builders"]],
   ["mobs", ["MobContentGardenDemo", "native-mobs", "native-mobs"]],
   ["orbit", ["PetalContentOrbitDemo", "petal-orbit", "petal-orbit"]],
   ["control", ["ModePackTeamControlDemo", "control", "control"]],
@@ -41,4 +42,4 @@ if (scenarios.has(action) && input && output) {
 } else if (action === "view" && input && output) {
   if (statSync(input).size>limit) throw Error("Demo too large");
   render(readFileSync(input,"utf8"),output);
-} else throw Error("Usage: mobs|orbit|control|sample|missile|missile-load|eye|healing <runtime-tests> <directory> | view <demo> <html>");
+} else throw Error("Usage: builders|mobs|orbit|control|sample|missile|missile-load|eye|healing <runtime-tests> <directory> | view <demo> <html>");

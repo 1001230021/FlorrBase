@@ -10,6 +10,10 @@ build/mode/Release/FlorrBt_RuntimeTests.exe MobContent
 node tools/demo/world.mjs mobs build/mode/Release/FlorrBt_RuntimeTests.exe artifacts/test-demos
 ```
 
+## 特殊实体
+
+`base:firefly_larva` 和 `base:firefly_larva_body` 在同一个 mobs 数组内通过[原生 Builder](CONTENT_BUILDERS.md)注册。分节布局和身体奖励由 C++ 管理。两者不开放 mob_drops.json 覆盖，掉落表仍只接受下列三种普通生物。
+
 ## 槽位和控制器
 
 | 已有 ID | 实体 | 默认 controller | 默认 growth.profile |
@@ -75,4 +79,4 @@ Beetle、Bee 可互换 melee 与 neutral_melee。Hornet 只能挂原生远程控
 
 [原型装配](../src/Server/Game/entities/mob_content.cpp) 将 JSON 编译成强类型参数及工厂。共用[受限 JSON 读取器](../src/Server/Game/entities/content_json.h)和原有 RegisterMobPrototype。每个固定编号只能有一个注册来源，迁移新生物时先移走原静态调用，在 natives 表指定原生默认构造、可选行为与发布函数。未迁移的复杂实体继续直接调用原静态模板。不要在 Tick 里解析 JSON、按名称选择控制器或重建掉落表。
 
-[回归测试](../tests/runtime/test_mob_content.cpp) 以随仓库发布的配置核对静态默认、全等级属性、控制器、掉落顺序和概率。平衡改动需要同步评估默认表与基准测试。新增类型 ID、运行时替换原型或保存规则版本仍需单独设计。
+[普通生物测试](../tests/runtime/test_mob_content.cpp)与[特殊实体测试](../tests/runtime/test_native_builders.cpp) 以随仓库发布的配置核对静态默认、全等级属性、控制器、掉落顺序和概率。平衡改动需要同步评估默认表与基准测试。新增类型 ID、运行时替换原型或保存规则版本仍需单独设计。

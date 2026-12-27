@@ -8,7 +8,7 @@
     },
     "petals": {
       "type": "array",
-      "maxItems": 3,
+      "maxItems": 7,
       "uniqueItems": true,
       "items": {
         "oneOf": [
@@ -125,6 +125,129 @@
               "behavior"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "const": "base:missile"
+              },
+              "builder": {
+                "const": "missile"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "health_scale": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 10
+                  },
+                  "damage_scale": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 10
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "builder"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "const": "base:carrot"
+              },
+              "builder": {
+                "const": "carrot"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "health_scale": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 10
+                  },
+                  "damage_scale": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 10
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "builder"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "const": "base:dahlia"
+              },
+              "builder": {
+                "const": "dahlia"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "health_scale": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 10
+                  },
+                  "medicine_scale": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 10
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "builder"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "const": "base:yggdrasil"
+              },
+              "builder": {
+                "const": "yggdrasil"
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "health_scale": {
+                    "type": "number",
+                    "minimum": 0.01,
+                    "maximum": 10
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "builder"
+            ]
           }
         ]
       }

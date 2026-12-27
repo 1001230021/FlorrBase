@@ -67,69 +67,6 @@ void RegisterCommonMobs()
 
     {
         CMobPrototype proto;
-        proto.m_team = game_config::mob_firefly_team;
-        proto.m_base_stats.max_health = game_config::mob_firefly_larva_max_health;
-        proto.m_base_stats.armor = game_config::mob_firefly_larva_armor;
-        proto.m_base_stats.damage = game_config::mob_firefly_larva_damage;
-        proto.m_base_stats.radius = game_config::mob_firefly_larva_radius;
-        proto.m_base_stats.mass = game_config::mob_firefly_larva_mass;
-        proto.m_base_stats.horizon = game_config::default_horizon;
-        proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
-        proto.m_base_stats.max_velocity = game_config::mob_firefly_larva_max_velocity;
-        proto.m_base_stats.acceleration = game_config::mob_firefly_larva_acceleration;
-        proto.m_base_stats.turn_speed = game_config::mob_firefly_larva_turn_speed;
-        proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
-            return ScaleMobStats(base_stats, rarity);
-        };
-        proto.m_controller_factory = [](ERarity) { return std::make_unique<CFireflyLarvaController>(); };
-        proto.m_segment_count_factory = [](ERarity rarity) {
-            const float rank = GetRaritySortRank(rarity);
-            if (rank <= GetRaritySortRank(ERarity::Epic)) return 3; // 含头部共四节。
-            if (rank < GetRaritySortRank(ERarity::Super)) return 4; // 含头部共五节。
-            return 5; // 含头部共六节。
-        };
-          proto.m_segment_type_factory = [](int) { return ToMobType(EModMobType::FireflyLarvaBody); };
-          proto.m_segment_visual_variant_factory = [](int index, int body_count) -> std::uint8_t {
-              if (index <= 0) return static_cast<std::uint8_t>(EFireflyLarvaVisualVariant::Head);
-              if (index >= body_count) return static_cast<std::uint8_t>(EFireflyLarvaVisualVariant::Tail);
-              // 体节变体保留实际顺序，客户端据此选择交替贴图并从尾到头绘制。
-              return static_cast<std::uint8_t>(std::clamp(
-                  index, static_cast<int>(EFireflyLarvaVisualVariant::Thorax),
-                  static_cast<int>(EFireflyLarvaVisualVariant::Tail) - 1));
-          };
-        proto.m_constrain_segment_chain = true;
-        proto.m_share_segment_health = true;
-        proto.m_segment_center_distance_radius_scale =
-            game_config::mob_firefly_larva_segment_distance_radius_scale;
-        proto.m_segment_max_turn_radians = game_config::mob_firefly_larva_max_turn_radians;
-        proto.m_allow_skip_tick = false;
-        RegisterMobPrototype<EMobType::FireflyLarva, CFireflyLarvaHeadMob>(std::move(proto));
-    }
-
-    {
-        CMobPrototype proto;
-        proto.m_team = game_config::mob_firefly_team;
-        proto.m_base_stats.max_health = game_config::mob_firefly_larva_max_health;
-        proto.m_base_stats.armor = game_config::mob_firefly_larva_armor;
-        proto.m_base_stats.damage = game_config::mob_firefly_larva_damage;
-        proto.m_base_stats.radius = game_config::mob_firefly_larva_radius;
-        proto.m_base_stats.mass = game_config::mob_firefly_larva_mass;
-        proto.m_base_stats.horizon = game_config::default_horizon;
-        proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
-        proto.m_base_stats.max_velocity = game_config::mob_firefly_larva_max_velocity;
-        proto.m_base_stats.acceleration = game_config::mob_firefly_larva_acceleration;
-        proto.m_base_stats.turn_speed = game_config::mob_firefly_larva_turn_speed;
-        proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
-            return ScaleMobStats(base_stats, rarity);
-        };
-        proto.m_after_create = [](CMobBase& mob, ERarity) { mob.AddTag(EEntityTag::NoDefeatRewards); };
-        proto.m_allow_skip_tick = false;
-        RegisterModMob<EModMobType::FireflyLarvaBody, CFireflyLarvaBodyMob>(
-            std::move(proto), EMobType::FireflyLarva);
-    }
-
-    {
-        CMobPrototype proto;
         proto.m_team = game_config::mob_dandelion_team;
         proto.m_base_stats.max_health = game_config::mob_dandelion_max_health;
         proto.m_base_stats.armor = game_config::mob_dandelion_armor;

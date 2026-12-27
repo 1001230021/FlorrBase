@@ -41,6 +41,7 @@ florrbt_test_executable(FlorrBt_RuntimeTests
     tests/runtime/test_mode_catalog.cpp
     tests/test_game_mode.cpp
     tests/runtime/test_petal_content.cpp
+    tests/runtime/test_native_builders.cpp
     tests/runtime/test_mob_content.cpp
     tests/runtime/test_sandbox_and_loadout.cpp
     tests/runtime/test_tick_and_contact.cpp

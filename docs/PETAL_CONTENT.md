@@ -16,8 +16,8 @@ node tools/ci/check_content_manifest.mjs build/mode/Release/FlorrBt_Server.exe
 
 ### 静态注册与文件注册
 
-- 仍可直接调用 `RegisterPetalDefinition<Type, Behavior, Entity>()` 和 `RegisterModPetalDefinition`。专用实体、复杂行为和未迁移内容沿用原路径。不要给同一 ID 再登记第二个原型。
-- 目前开放三个已有槽位。文件中省略某个槽位时，该槽位使用原生默认行为。写入 `{"format":1,"petals":[]}` 可显式使用全静态默认值。旧部署缺文件时服务器记录警告并使用同一套静态默认值。离线校验要求文件存在。
+- 仍可直接调用 `RegisterPetalDefinition<Type, Behavior, Entity>()` 和 `RegisterModPetalDefinition`。未迁移的专用实体和复杂行为沿用原路径。不要给同一 ID 再登记第二个原型。
+- 目前开放三个普通槽位和四个[自定义 Builder 槽位](CONTENT_BUILDERS.md)。文件中省略某个槽位时，该槽位使用原生默认行为。写入 `{"format":1,"petals":[]}` 可显式使用全静态默认值。旧部署缺文件时服务器记录警告并使用同一套静态默认值。离线校验要求文件存在。
 - 文件使用 UTF-8，最多 64 KiB，拒绝符号链接、重复键、重复 ID、未知字段和错误类型。文件存在但解析失败时启动失败，不会跳过坏条目。先构建临时批次，整批校验成功才开始注册。全局原型表冻结后不重新加载。
 - 选择行为只影响行为实现。客户端贴图、天赋、按类型触发的特例和物品身份仍取决于固定 ID。更改定义前请结束旧局，不要用不同定义恢复旧进度，当前快照未封存花瓣内容版本。
 
@@ -66,6 +66,6 @@ Heavy 的防御距离仍由 [orbit.cpp](../src/Server/Game/entities/petals/behav
 ## 开发约定
 
 1. 只需要 C++ 自定义逻辑时沿用静态模板。希望开放给内容作者时，在 [petal_content.cpp](../src/Server/Game/entities/petals/petal_content.cpp) 的原生行为表声明构造函数，在槽位表登记已有 EPetalType 和默认行为。新槽位同时移除原来的同 ID 静态调用，保留表中静态回退。
-2. 原生构造函数接收借用的 JSON 行，空指针表示静态默认。校验可用字段，转换成行为对象持有的强类型值，不保留 JSON 指针。需要独立实体工厂的类型继续使用原来的 C++ 注册入口。
-3. 两种来源均通过 `RegisterPetalPrototype<CPetal>` 绑定工厂、名称和固定 ID。原型由现有注册表独占，保留昂贵品质解析、副本归一化、碰撞半径修正、队伍及槽位初始化。Tick 不查字符串、不读文件。不要替换活跃原型，工厂捕获其地址。
+2. 原生构造函数接收借用的 JSON 行，空指针表示静态默认。校验可用字段，转换成行为对象持有的强类型值，不保留 JSON 指针。需要独立实体工厂时，可以保留静态模板，也可以绑定原生 Builder。
+3. 两种来源均通过 `RegisterPetalPrototype<TEntity>` 绑定工厂、名称和固定 ID。原型由现有注册表独占，保留昂贵品质解析、副本归一化、碰撞半径修正、队伍及槽位初始化。Tick 不查字符串、不读文件。不要替换活跃原型，工厂捕获其地址。
 4. 修改参数时同步更新 Schema、校验、本文档与 [测试](../tests/runtime/test_petal_content.cpp)。运行时测试使用仓库随附的基准定义。执行 `FlorrBt_RuntimeTests.exe PetalContent`，再使用 `node tools/demo/world.mjs orbit build/mode/Release/FlorrBt_RuntimeTests.exe artifacts/test-demos` 导出普通、攻击和防御演示。

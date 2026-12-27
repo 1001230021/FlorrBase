@@ -23,6 +23,14 @@
         "profile": "hornet"
       },
       "special_from": "Super"
+    },
+    {
+      "id": "base:firefly_larva",
+      "builder": "larva_head"
+    },
+    {
+      "id": "base:firefly_larva_body",
+      "builder": "larva_body"
     }
   ]
 }

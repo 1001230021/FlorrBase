@@ -1,5 +1,5 @@
 #include "mob_content.h"
-#include "content_json.h"
+#include "content_builder.h"
 #include "mob_behavior_internal.h"
 #include "Shared/drop_rate.h"
 #include <iostream>
@@ -61,6 +61,83 @@ CMobPrototype HornetDefaults()
     return proto;
 }
 
+CMobPrototype LarvaBase()
+{
+    CMobPrototype proto;
+    proto.m_team = game_config::mob_firefly_team;
+    proto.m_base_stats.max_health = game_config::mob_firefly_larva_max_health;
+    proto.m_base_stats.armor = game_config::mob_firefly_larva_armor;
+    proto.m_base_stats.damage = game_config::mob_firefly_larva_damage;
+    proto.m_base_stats.radius = game_config::mob_firefly_larva_radius;
+    proto.m_base_stats.mass = game_config::mob_firefly_larva_mass;
+    proto.m_base_stats.horizon = game_config::default_horizon;
+    proto.m_base_stats.max_absorb_range = game_config::default_absorb_range;
+    proto.m_base_stats.max_velocity = game_config::mob_firefly_larva_max_velocity;
+    proto.m_base_stats.acceleration = game_config::mob_firefly_larva_acceleration;
+    proto.m_base_stats.turn_speed = game_config::mob_firefly_larva_turn_speed;
+    proto.m_stats_factory = [base_stats = proto.m_base_stats](ERarity rarity) {
+        return ScaleMobStats(base_stats, rarity);
+    };
+    proto.m_allow_skip_tick = false;
+    return proto;
+}
+
+CMobPrototype LarvaHead(json_t* params)
+{
+    auto proto = LarvaBase();
+    proto.m_controller_factory = [](ERarity) { return std::make_unique<CFireflyLarvaController>(); };
+    proto.m_segment_count_factory = [](ERarity rarity) {
+        const float rank = GetRaritySortRank(rarity);
+        if (rank <= GetRaritySortRank(ERarity::Epic)) return 3; // 含头部共四节。
+        if (rank < GetRaritySortRank(ERarity::Super)) return 4; // 含头部共五节。
+        return 5; // 含头部共六节。
+    };
+    proto.m_segment_type_factory = [](int) { return ToMobType(EModMobType::FireflyLarvaBody); };
+    proto.m_segment_visual_variant_factory = [](int index, int body_count) -> std::uint8_t {
+        if (index <= 0) return static_cast<std::uint8_t>(EFireflyLarvaVisualVariant::Head);
+        if (index >= body_count) return static_cast<std::uint8_t>(EFireflyLarvaVisualVariant::Tail);
+        // 体节变体保留实际顺序，客户端据此选择交替贴图并从尾到头绘制。
+        return static_cast<std::uint8_t>(std::clamp(
+            index, static_cast<int>(EFireflyLarvaVisualVariant::Thorax),
+            static_cast<int>(EFireflyLarvaVisualVariant::Tail) - 1));
+    };
+    proto.m_constrain_segment_chain = true;
+    proto.m_share_segment_health = true;
+    proto.m_segment_center_distance_radius_scale =
+        game_config::mob_firefly_larva_segment_distance_radius_scale;
+    proto.m_segment_max_turn_radians = game_config::mob_firefly_larva_max_turn_radians;
+    if (params)
+    {
+        Fields(params, {"spacing", "max_turn_radians"});
+        proto.m_segment_center_distance_radius_scale =
+            Number(params, "spacing", .25, 1.5).value_or(proto.m_segment_center_distance_radius_scale);
+        proto.m_segment_max_turn_radians =
+            Number(params, "max_turn_radians", .01, 3.14159265).value_or(proto.m_segment_max_turn_radians);
+    }
+    return proto;
+}
+
+CMobPrototype LarvaBody(json_t* params)
+{
+    if (params) Fields(params, {});
+    auto proto = LarvaBase();
+    proto.m_after_create = [](CMobBase& mob, ERarity) { mob.AddTag(EEntityTag::NoDefeatRewards); };
+    return proto;
+}
+
+constexpr content_builder::Binding<EMobType, CMobPrototype> builders[] = {
+    {"base:firefly_larva", EMobType::FireflyLarva, "larva_head", LarvaHead,
+        [](EMobType, CMobPrototype proto) {
+            return RegisterMobPrototype<EMobType::FireflyLarva, CFireflyLarvaHeadMob>(std::move(proto));
+        }},
+    {"base:firefly_larva_body", ToMobType(EModMobType::FireflyLarvaBody), "larva_body", LarvaBody,
+        [](EMobType, CMobPrototype proto) {
+            return RegisterModMob<EModMobType::FireflyLarvaBody, CFireflyLarvaBodyMob>(
+                std::move(proto), EMobType::FireflyLarva);
+        }}
+};
+static_assert(content_builder::Valid(builders));
+
 struct SNative
 {
     std::string_view id;
@@ -78,6 +155,8 @@ constexpr SNative natives[] = {
     {"base:hornet", EMobType::Hornet, "hornet", "hornet", HornetDefaults,
         RegisterMobPrototype<EMobType::Hornet, CHornetMob>}
 };
+
+static_assert(content_builder::Disjoint(builders, natives, &SNative::id, &SNative::type));
 
 const SNative& Native(std::string_view id)
 {
@@ -205,6 +284,7 @@ bool Compile(const std::filesystem::path* file, Definitions& definitions, std::s
     try
     {
         Json root(nullptr, json_decref);
+        content_builder::Batch custom(builders);
         std::array<json_t*, std::size(natives)> rows{};
         if (file)
         {
@@ -212,13 +292,14 @@ bool Compile(const std::filesystem::path* file, Definitions& definitions, std::s
             Fields(root.get(), {"format", "mobs"});
             auto* mobs = json_object_get(root.get(),"mobs");
             if (json_integer_value(json_object_get(root.get(),"format")) != 1 ||
-                !json_is_array(mobs) || json_array_size(mobs) > rows.size())
+                !json_is_array(mobs) || json_array_size(mobs) > rows.size() + std::size(builders))
                 throw Error("expected format 1 and bounded mobs array");
             size_t i;
             json_t* row;
             json_array_foreach(mobs, i, row)
             {
                 context = "mobs[" + std::to_string(i) + "]";
+                if (custom.Accept(Text(row, "id"), row)) continue;
                 Fields(row, {"id","stats","controller","special_from","growth"});
                 auto& dest = rows[&Native(Text(row,"id")) - natives];
                 if (dest) throw Error("duplicate mob");
@@ -235,6 +316,7 @@ bool Compile(const std::filesystem::path* file, Definitions& definitions, std::s
             ConfigureStats(proto, slot, rows[i]);
             staged.push_back({slot.type, std::move(proto), rows[i] != nullptr});
         }
+        custom.Stage(staged, context);
         definitions.swap(staged);
         return true;
     }
@@ -250,9 +332,21 @@ bool Register(std::string& error)
     const std::filesystem::path path(default_mobs);
     Definitions definitions;
     if (!Compile(OptionalFile(path), definitions, error)) return false;
-    for (size_t i=0; i<definitions.size(); ++i)
-        if (!natives[i].publish(std::move(definitions[i].prototype)))
-        { error = "failed to register " + std::string(natives[i].id); return false; }
+    for (auto& def : definitions)
+    {
+        const auto* custom = std::find_if(std::begin(builders), std::end(builders),
+            [&](const auto& binding) { return binding.id == def.type; });
+        if (custom != std::end(builders))
+        {
+            if (!custom->publish(def.type, std::move(def.prototype)))
+            { error = "failed to register " + std::string(custom->key); return false; }
+            continue;
+        }
+        const auto* native = std::find_if(std::begin(natives), std::end(natives),
+            [&](const auto& entry) { return entry.type == def.type; });
+        if (native == std::end(natives) || !native->publish(std::move(def.prototype)))
+        { error = "failed to register " + std::string(GetMobTypeName(def.type)); return false; }
+    }
     return true;
 }
 

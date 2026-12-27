@@ -139,3 +139,7 @@ compare 按帧逐字段精确比较，出现偏差时退出码为 1，输出首�
 | network_snapshot_misc_budget | 384 | 其他候选数 |
 
 各上限共同生效。玩家自身、队伍等保底对象和环境附加字段会占空间，复杂实体可容纳的数量更少。旧 cfg 显式设置的值优先。客户端仍使用原快照格式。增量包可以减少实际传输量，服务端仍按完整快照估算可见集合。高密度场景的带宽、历史快照内存和客户端绘制成本会上升。慢连接仍受积压保护，超预算时仍会裁剪。
+
+## 自定义 Builder 演示
+
+使用 `node tools/demo/world.mjs builders build/mode/Release/FlorrBt_RuntimeTests.exe artifacts/test-demos` 导出 160 帧录像。四种专用花瓣与 Epic、Legendary 幼体在同一世界中生成。配置与测试见[自定义原型 Builder](CONTENT_BUILDERS.md)。

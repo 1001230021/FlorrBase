@@ -13,8 +13,8 @@ TEST(MobContentMatchesStaticControllersGrowthAndLoot)
     const std::filesystem::path file(mob_content::default_mobs);
     CHECK(mob_content::Compile(nullptr, defaults, error));
     CHECK(mob_content::Compile(&file, data, error));
-    CHECK(defaults.size() == 3 && data.size() == 3);
-    if (defaults.size() != 3 || data.size() != 3) return;
+    CHECK(defaults.size() == 5 && data.size() == 5);
+    if (defaults.size() != 5 || data.size() != 5) return;
     RegisterDropRates();
     const auto original = GetDropRateTable();
     CHECK(mob_content::RegisterDrops(error));
@@ -23,6 +23,7 @@ TEST(MobContentMatchesStaticControllersGrowthAndLoot)
     {
         const auto type = data[i].type;
         CHECK(defaults[i].type == type && !defaults[i].from_file && data[i].from_file);
+        if (type == EMobType::FireflyLarva || type == ToMobType(EModMobType::FireflyLarvaBody)) continue;
         const auto* live = FindMobPrototype(type);
         CHECK(live); if (!live) return;
         for (int n = 1; n <= int(ERarity::Expensive); ++n)
@@ -69,7 +70,7 @@ TEST(MobContentMixedRegistrationAndValidation)
       "growth":{"profile":"standard","multipliers":{"Rare":{"damage":2}}}},
       {"id":"base:hornet","controller":"hornet","special_from":"Rare","growth":{"profile":"hornet"}}]})");
     CHECK(mob_content::Compile(&file, defs, error));
-    if (defs.size() != 3) return;
+    if (defs.size() != 5) return;
     CHECK(!defs[0].from_file && defs[1].from_file && defs[2].from_file);
     const auto& bee = defs[1].prototype;
     CHECK(bee.BuildStats(ERarity::Common).damage == 16);

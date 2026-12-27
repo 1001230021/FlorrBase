@@ -13,13 +13,14 @@ TEST(PetalContentMatchesNativeStatsForAllRarities)
     Definitions data, defaults;
     CHECK(Compile(&file, data, error));
     CHECK(Compile(nullptr, defaults, error));
-    CHECK(data.size() == 3 && data.size() == defaults.size());
-    if (data.size() != 3 || defaults.size() != 3) return;
+    CHECK(data.size() == 7 && data.size() == defaults.size());
+    if (data.size() != 7 || defaults.size() != 7) return;
     CHECK(RegisterPetals(error));
     for (size_t i = 0; i < data.size(); ++i)
     {
         const auto type = data[i].id;
         CHECK(data[i].from_file && !defaults[i].from_file && defaults[i].id == type);
+        if (type != EPetalType::Basic && type != EPetalType::Light && type != EPetalType::Heavy) continue;
         const auto* active = FindPetalPrototype(type);
         CHECK(active && active->m_type == type && active->m_factory);
         if (!active) return;
@@ -61,7 +62,7 @@ TEST(PetalContentOverridesAndRejectsInvalidBatchesAtomically)
         {"id":"base:heavy","behavior":"heavy","params":{"mass_multiplier":12,"rotation_speed":-0.5}},
         {"id":"base:basic","behavior":"basic","stats":{"damage":20,"health":5,"reload":2,"mass":7,"radius":4}}
     ]})"));
-    if (data.size() != 3) return;
+    if (data.size() != 7) return;
     CHECK(data[0].id == EPetalType::Basic && data[1].id == EPetalType::Heavy && data[2].id == EPetalType::Light);
     CHECK(data[0].from_file && data[1].from_file && !data[2].from_file);
     const auto* original = data[0].prototype.m_p_behavior.get();
@@ -97,7 +98,7 @@ TEST(PetalContentOverridesAndRejectsInvalidBatchesAtomically)
         R"({"format":1,"petals":[{"id":"base:heavy","behavior":"heavy","params":{"rotation_speed":-500}}]})"})
     {
         CHECK(!load(bad) && !error.empty());
-        CHECK(data.size() == 3 && data[0].prototype.m_p_behavior.get() == original);
+        CHECK(data.size() == 7 && data[0].prototype.m_p_behavior.get() == original);
     }
     CHECK(!load(std::string(65537, ' ')));
     CHECK(load(R"({"format":1,"petals":[{"id":"base:basic","behavior":"light"}]})"));
