@@ -3107,7 +3107,7 @@ function updateMousePointer(event) {
 }
 
 function flushInput(dt) {
-  // 已连发按键突然静默时，按漏收松键处理。
+  // 仅清理非移动动作的静默连发来源。
   pruneStaleInputHolds(performance.now());
   if (state.roomConfigOpen) releaseInputHolds({ device: "keyboard" });
   const typing = isTyping();
@@ -3569,13 +3569,17 @@ function updateOwnerSlotRuntimeOverlays() {
 }
 
 function updateOwnerSlotMotionVisuals() {
-  const slots = displayOwnerSlots();
+  // Snapshots and slot rebuilds already paint the current icon, cooldown and
+  // flash. Only motion prediction and animated textures change between them.
+  const slots = loadoutPreview.current?.ownerSlots || state.ownerSlots;
+  const live = getClientConfigValue(state.clientConfig, "live_icons") >= 0.5;
   for (let index = 0; index < primarySlots.children.length; index += 1) {
     if (slotSwapMotion.has(index)) continue;
     const button = primarySlots.children[index];
     const runtime = state.ownerSlotRuntime[index];
     if (!button || !runtime || runtime.petalType !== (slots[index]?.petalType || 0) ||
         runtime.rarity !== (slots[index]?.rarity || 0)) continue;
+    if (runtime.liveIconsEnabled === live && (!live || !runtime.animateIcon)) continue;
     updateSlotLiveVisual(button, runtime, runtime.copies || []);
   }
 }
@@ -3616,7 +3620,7 @@ function updateSlotDurabilityOverlay(button, slot, index, kind) {
   copies.forEach((copy, copyIndex) => {
     const layer = overlays.children[copyIndex];
     layer.classList.toggle("loading", !!copy.loading);
-    layer.style.height = `${(1 - clamp(copy.progress || 0, 0, 1)) * 100}%`;
+    layer.style.transform = `scaleY(${1 - clamp(copy.progress || 0, 0, 1)})`;
     layer.style.opacity = String(layerOpacity);
   });
 }
@@ -3656,6 +3660,12 @@ function updateSlotBanOverlay(button, banned) {
 
 function updateSlotLiveVisual(button, runtime, copies) {
   const live = getClientConfigValue(state.clientConfig, "live_icons") >= 0.5;
+  const now = performance.now();
+  let slotWidth;
+  if (runtime) {
+    runtime.liveIconsEnabled = live;
+    runtime.animateIcon = false;
+  }
   const icons = button.querySelectorAll(
     ":scope > .petal-stack > .petal-live-hit-flash, :scope > .petal-stack > .petal-live-visual",
   );
@@ -3665,16 +3675,21 @@ function updateSlotLiveVisual(button, runtime, copies) {
     const copy = copies[copyIndex] || null;
     let angle = 0;
     let scale = 1;
-    const elapsedSeconds = copy && Number.isFinite(copy.motionReceivedAt)
-      ? Math.max(0, Math.min(0.25, (performance.now() - copy.motionReceivedAt) / 1000)) : 0;
-    const offset = live
-      ? petalSlotMotionOffset(copy, button.clientWidth, elapsedSeconds)
-      : { x: 0, y: 0 };
+    let offsetX = 0, offsetY = 0;
+    if (live && copy && !copy.loading &&
+        (copy.residualX || copy.residualY || copy.residualVx || copy.residualVy)) {
+      const elapsed = Number.isFinite(copy.motionReceivedAt) ? (now - copy.motionReceivedAt) / 1000 : 0;
+      if (runtime) runtime.animateIcon = true;
+      slotWidth ??= button.clientWidth;
+      const offset = petalSlotMotionOffset(copy, slotWidth, elapsed);
+      offsetX = offset.x;
+      offsetY = offset.y;
+    }
 
     if (icon.classList.contains("petal-live-hit-flash")) {
       const flashAt = Number(copy?.hurtFlashAt) || 0;
       if (live && flashAt > Number(icon.dataset.hitFlashAt || 0) &&
-          performance.now() - flashAt < hurtFlashDuration * 1000) {
+          now - flashAt < hurtFlashDuration * 1000) {
         icon.dataset.hitFlashAt = String(flashAt);
         icon.style.setProperty("--hit-flash-duration", `${Math.max(1, copy?.hurtFlashMs || hurtFlashDuration * 1000)}ms`);
         icon.classList.remove("active");
@@ -3710,8 +3725,8 @@ function updateSlotLiveVisual(button, runtime, copies) {
 
     icon.style.setProperty("--live-angle", `${angle}rad`);
     icon.style.setProperty("--live-scale", String(scale));
-    icon.style.setProperty("--live-offset-x", `${offset.x}px`);
-    icon.style.setProperty("--live-offset-y", `${offset.y}px`);
+    icon.style.setProperty("--live-offset-x", `${offsetX}px`);
+    icon.style.setProperty("--live-offset-y", `${offsetY}px`);
     if (live && !icon.classList.contains("petal-live-hit-flash") &&
         runtime?.visualType === PetalSlotVisualType.Variant && Number.isFinite(copy?.visual)) {
       const image = proceduralPetalImage(petalType, runtime.rarity, copy.visual);
@@ -3723,6 +3738,7 @@ function updateSlotLiveVisual(button, runtime, copies) {
     }
     if (live && petalType === PETAL_IDS.mecha_missile &&
         !icon.classList.contains("petal-live-hit-flash")) {
+      if (runtime) runtime.animateIcon = true;
       const image=proceduralPetalImage(petalType,runtime?.rarity??0,mechaMissileFrame(currentRenderTimeSeconds));
       if(image){
         assignVisualImage(icon,image);
@@ -5149,6 +5165,7 @@ function drawHurtFlashOverlays() {
 function drawParticlePass() {
   if (!state.particles.length) return;
   ctx.save();
+  let lastLevel = -1, lastComposite = "";
   for (const particle of state.particles) {
     const lifetime = Math.max(
       0.001,
@@ -5161,14 +5178,19 @@ function drawParticlePass() {
       0,
       worldLengthToScreen(baseSize) * Math.pow(1 - progress, 0.82),
     );
-    if (size <= 0.05) continue;
-    ctx.globalCompositeOperation =
-      particle.compositeOperation || "lighter";
+    if (size <= 0.05 || pos.x < -size || pos.y < -size ||
+        pos.x > state.canvasWidth + size || pos.y > state.canvasHeight + size) continue;
+    const composite = particle.compositeOperation || "lighter";
+    if (composite !== lastComposite) ctx.globalCompositeOperation = lastComposite = composite;
     const alphaScale = Number.isFinite(particle.alphaScale)
       ? particle.alphaScale
       : 1;
     const concentration = environmentVisualValue(particle.pos);
-    ctx.filter = detachmentFilter(concentration);
+    // Even an identity CSS filter can create a separate compositing pass per dot.
+    if (concentration !== lastLevel) {
+      ctx.filter = concentration > 0 ? detachmentFilter(concentration) : "none";
+      lastLevel = concentration;
+    }
     ctx.globalAlpha =
       ((particle.kind === "portal"
         ? Math.min(1, progress * 8) * (1 - progress) * 0.9
@@ -5254,6 +5276,10 @@ function emitPetalParticleBurst(entity, snap) {
     (snap.flags & flagDead) !== 0
   )
     return;
+  // The guided projectile already has a continuous trail. Stacking rarity
+  // particles on every sample duplicates feedback across the entire volley.
+  if (snap.presentation?.action === PresentationAction.Attack &&
+      petalTypeFromSnap(snap) === PETAL_IDS.magic_missile) return;
   if (!shouldEmitParticleBurst(entity, petalParticleBurstTicks)) return;
   emitRarityParticleBurst(
     entity.renderPos,
@@ -5908,6 +5934,43 @@ function drawEntityVisual(entity, options = {}) {
     drawMobDeathEffect(pos, visibleRadius, progress, snap.rarity);
   }
 
+  if (isPetal) {
+    const petalType = petalTypeFromSnap(snap);
+    if (livingPortraitFrame && !options.visualOnly && !entityVisualOnlyRenderDepth &&
+        (snap.flags & flagOwnedPetal) && !entity.dying && !dead && !isPortraitEquipmentPetal(petalType)) {
+      const expansion = petalPresentations.has(petalType);
+      const sizeFactor = expansion ? petalWorldRadiusScale(petalType,snap.rarity) : LEGACY_PETAL_WORLD_CANVAS_SCALE / 2 *
+        petalVisualSizeScale(petalType) *
+        (petalType === petalPlankType ? 1 / 1.5 : 1) *
+        (petalType === petalWaxType ? waxLivePetalVisualScale :
+          petalType === petalHallucinogenicMushroomType ? hallucinogenicMushroomLiveVisualScale : 1);
+      livingPortraitFrame.petals.push({ petalType, rarity: snap.rarity,
+        x: pos.x - livingPortraitFrame.center.x, y: pos.y - livingPortraitFrame.center.y,
+        radius: radius * deathScale * sizeFactor, alpha: ctx.globalAlpha,
+        presentation: snap.presentation ? {...snap.presentation} : null,
+        animationTime: currentRenderTimeSeconds, entityId: snap.entityId,
+        angle: petalType === petalMoonType ? 0 : livePetalRenderAngle(petalType, entity.renderAngle ?? snap.angle ?? 0) });
+    }
+    drawLivePetal(
+      petalType,
+      snap.rarity,
+      pos,
+      radius * deathScale,
+      entity.renderAngle ?? snap.angle,
+      snap.entityId,
+    );
+    if (Number.isFinite(snap.runtimeValue) && [PETAL_IDS.sponge, PETAL_IDS.root, PETAL_IDS.totem].includes(petalType)) {
+      const value = snap.runtimeValue;
+      const text = value >= 1e9 ? `${+(value/1e9).toPrecision(3)}G` : value >= 1e6 ? `${+(value/1e6).toPrecision(3)}m` :
+        value >= 1e3 ? `${+(value/1e3).toPrecision(3)}k` : `${Math.floor(value)}`;
+      drawOutlinedText(text, pos.x, pos.y - radius * deathScale - 8, {
+        font:`900 ${Math.max(10, Math.min(18, radius))}px ${UI_FONT_FAMILY}`, fill:'#fff', stroke:'#333', lineWidth:2, align:'center', baseline:'bottom',
+      });
+    }
+    ctx.restore();
+    return;
+  }
+
   if (!isPetal && !isDrop && drawRegisteredMob(ctx, entity, {
     pos, radius: radius * deathScale, time: animationTime,
     leechChain: currentLeechChains.get(entity),
@@ -6560,43 +6623,6 @@ function drawEntityVisual(entity, options = {}) {
     return;
   }
 
-  if (isPetal) {
-    const petalType = petalTypeFromSnap(snap);
-    if (livingPortraitFrame && !options.visualOnly && !entityVisualOnlyRenderDepth &&
-        (snap.flags & flagOwnedPetal) && !entity.dying && !dead && !isPortraitEquipmentPetal(petalType)) {
-      const expansion = petalPresentations.has(petalType);
-      const sizeFactor = expansion ? petalWorldRadiusScale(petalType,snap.rarity) : LEGACY_PETAL_WORLD_CANVAS_SCALE / 2 *
-        petalVisualSizeScale(petalType) *
-        (petalType === petalPlankType ? 1 / 1.5 : 1) *
-        (petalType === petalWaxType ? waxLivePetalVisualScale :
-          petalType === petalHallucinogenicMushroomType ? hallucinogenicMushroomLiveVisualScale : 1);
-      livingPortraitFrame.petals.push({ petalType, rarity: snap.rarity,
-        x: pos.x - livingPortraitFrame.center.x, y: pos.y - livingPortraitFrame.center.y,
-        radius: radius * deathScale * sizeFactor, alpha: ctx.globalAlpha,
-        presentation: snap.presentation ? {...snap.presentation} : null,
-        animationTime: currentRenderTimeSeconds, entityId: snap.entityId,
-        angle: petalType === petalMoonType ? 0 : livePetalRenderAngle(petalType, entity.renderAngle ?? snap.angle ?? 0) });
-    }
-    drawLivePetal(
-      petalType,
-      snap.rarity,
-      pos,
-      radius * deathScale,
-      entity.renderAngle ?? snap.angle,
-      snap.entityId,
-    );
-    if (Number.isFinite(snap.runtimeValue) && [PETAL_IDS.sponge, PETAL_IDS.root, PETAL_IDS.totem].includes(petalType)) {
-      const value = snap.runtimeValue;
-      const text = value >= 1e9 ? `${+(value/1e9).toPrecision(3)}G` : value >= 1e6 ? `${+(value/1e6).toPrecision(3)}m` :
-        value >= 1e3 ? `${+(value/1e3).toPrecision(3)}k` : `${Math.floor(value)}`;
-      drawOutlinedText(text, pos.x, pos.y - radius * deathScale - 8, {
-        font:`900 ${Math.max(10, Math.min(18, radius))}px ${UI_FONT_FAMILY}`, fill:'#fff', stroke:'#333', lineWidth:2, align:'center', baseline:'bottom',
-      });
-    }
-    ctx.restore();
-    return;
-  }
-
   ctx.beginPath();
   ctx.arc(pos.x, pos.y, radius * deathScale, 0, Math.PI * 2);
 
@@ -6911,7 +6937,7 @@ function drawFlower(snap, pos, radius, angle, isOwner, bodyKind, portrait = fals
     drawDetachmentTexture(ctx, pos, radius, snap.radius, currentRenderTimeSeconds,
       snap.entityId, entity || {}, face, detachment, palette, {
         dummy: snap.entityType === dummyType,
-        magicEye: hasMagicEye, magicEyeSeconds: snap.runtimeValue,
+        magicEye: hasMagicEye,
       });
     ctx.restore();
   }
@@ -6930,7 +6956,7 @@ function drawFlower(snap, pos, radius, angle, isOwner, bodyKind, portrait = fals
   if (hasBandage) drawDetachedAttachment(() => drawFlowerBandage(ctx, featureRadius, bandageOverlayImage(), drawSpriteImage));
   if (!drawDetachedFlower) drawFlowerFace(ctx, featureRadius, face, palette, {
     dummy: snap.entityType === dummyType,
-    magicEye: hasMagicEye, magicEyeSeconds: snap.runtimeValue,
+    magicEye: hasMagicEye,
   });
   if (hasAntennae) drawDetachedAttachment(() => drawFlowerAntennae(ctx, featureRadius, antennaeOverlayImage(), drawSpriteImage));
   if (hasThirdEye) drawDetachedAttachment(() => drawThirdEyeOverlay(featureRadius, face.dead));
@@ -7013,13 +7039,21 @@ function drawThirdEyeOverlay(radius, dead = false) {
 function drawMissileTrail(actor, pos, radius, angle, time) {
   const point = actor.renderPos || actor.snapshot.pos;
   const trail = actor.missileTrail ??= { x:new Float32Array(16), y:new Float32Array(16),
+    nx:new Float32Array(16), ny:new Float32Array(16),
     at:new Float64Array(16), last:-Infinity, head:0, count:0 };
   const elapsed = time - trail.last;
-  if (elapsed < 0 || elapsed > .15 ||
-      Math.hypot(point.x-trail.x[trail.head],point.y-trail.y[trail.head]) > 400)
-    trail.count = 0;
+  const head = trail.head;
+  const dx = point.x - trail.x[head], dy = point.y - trail.y[head];
+  const distanceSq = dx*dx + dy*dy;
+  if (elapsed < 0 || elapsed > .15 || distanceSq > 400*400) trail.count = 0;
   if (!trail.count || elapsed >= .016) {
-    trail.head = (trail.head+1)&15;
+    // A completed segment keeps its normal while the camera pans or zooms.
+    if (trail.count) {
+      const inv = distanceSq > 0 ? 1 / Math.sqrt(distanceSq) : 0;
+      trail.nx[head] = inv ? -dy * inv : -Math.sin(angle);
+      trail.ny[head] = inv ? dx * inv : Math.cos(angle);
+    }
+    trail.head = (head+1)&15;
     trail.x[trail.head] = point.x;
     trail.y[trail.head] = point.y;
     trail.count = Math.min(16,trail.count+1);
@@ -7032,7 +7066,6 @@ function drawMissileTrail(actor, pos, radius, angle, time) {
   const scale = worldScale();
   const width = radius * (1.08*charge + .12*charge*charge);
   const count = Math.min(trail.count, 2+Math.floor(charge*14));
-  const forwardX = Math.cos(angle), forwardY = Math.sin(angle);
   ctx.save();
   ctx.globalAlpha *= Math.min(1, charge*1.15);
   ctx.fillStyle = magicCyan;
@@ -7046,12 +7079,10 @@ function drawMissileTrail(actor, pos, radius, angle, time) {
     for (let side=1;side>=-1;side-=2) {
       for (let n=1;n<count;n++) {
         const age=side>0 ? n : count-n;
-        const i=(trail.head-age)&15, j=(i+1)&15;
-        const dx=trail.x[j]-trail.x[i], dy=trail.y[j]-trail.y[i];
-        const length=Math.hypot(dx,dy);
+        const i=(trail.head-age)&15;
         const r=side*width*(1-age/(count-1));
-        ctx.lineTo(pos.x+(trail.x[i]-point.x)*scale-(length>0 ? dy/length : forwardY)*r,
-          pos.y+(trail.y[i]-point.y)*scale+(length>0 ? dx/length : forwardX)*r);
+        ctx.lineTo(pos.x+(trail.x[i]-point.x)*scale+trail.nx[i]*r,
+          pos.y+(trail.y[i]-point.y)*scale+trail.ny[i]*r);
       }
     }
   }
@@ -7062,13 +7093,19 @@ function drawMissileTrail(actor, pos, radius, angle, time) {
 function drawLivePetal(petalType, rarity, pos, radius, angle, entityId = 0) {
   if (petalType === petalMissileType || petalType === PETAL_IDS.magic_missile) {
     const actor = petalType === PETAL_IDS.magic_missile && state.entities.get(entityId);
+    const guided = actor && radius > 0 && actor.snapshot.presentation?.action === PresentationAction.Attack;
+    // A fully opaque charged nose covers the SVG. Preserve the sprite for fades.
+    if (guided && actor.snapshot.runtimeValue >= 1 && ctx.globalAlpha === 1) {
+      drawMissileTrail(actor, pos, radius, angle || 0, currentRenderTimeSeconds);
+      return;
+    }
     const icon = livePetalIconImage(petalType,rarity);
     const sourceAngle = petalType === PETAL_IDS.magic_missile ? magicMissileSourceAngle : missileSourceAngle;
     ctx.save(); ctx.translate(pos.x,pos.y); ctx.rotate((angle || 0) - sourceAngle);
     const canvasScale = (petalType === petalMissileType ? LEGACY_PETAL_WORLD_CANVAS_SCALE : worldPetalSizeScale) * petalVisualSizeScale(petalType);
     if (imageReady(icon)) drawCenteredImage(icon, radius * canvasScale, 1);
     ctx.restore();
-    if (actor && radius > 0 && actor.snapshot.presentation?.action === PresentationAction.Attack)
+    if (guided)
       drawMissileTrail(actor, pos, radius, angle || 0, currentRenderTimeSeconds);
     return;
   }

@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {fileURLToPath} from "node:url";
 import {chromium} from "../build/render-qa/node_modules/playwright-core/index.mjs";
@@ -58,11 +59,16 @@ try {
   await page.waitForFunction(()=>document.querySelector("#replay output").textContent.includes("#0"),null,{timeout:3000});
   const range=page.locator("#replay input[type=range]");
   await page.locator("#replay nav button").last().click();
-  assert.equal(await range.inputValue(),"149");
+  const markerRows = process.argv[2]
+    ? readFileSync(process.argv[2],"utf8").split(/\r?\n/).filter(line=>line.startsWith("[2,")).map(line=>JSON.parse(line))
+    : records.filter(row=>row[0]===2);
+  assert.ok(markerRows.length, "the replay fixture must have a seek marker");
+  const lastMarker = markerRows.at(-1)[1] - 1;
+  assert.equal(await range.inputValue(),String(lastMarker));
   await page.keyboard.press("ArrowLeft");
-  assert.equal(await range.inputValue(),"148");
+  assert.equal(await range.inputValue(),String(lastMarker - 1));
   await page.click('[data-action=play]');
-  await page.waitForFunction(()=>Number(document.querySelector("#replay input[type=range]").value)>148);
+  await page.waitForFunction(t=>Number(document.querySelector("#replay input[type=range]").value)>=t,lastMarker);
   await page.click('[data-action=play]');
   assert.equal(await page.evaluate(async()=>{
     const {state}=await import("/src/app_context.js");
@@ -76,7 +82,7 @@ try {
     arc.push([1,Number(!i),.05,[i ? null : [[],[]],[]],
       [0,"1",1,6,0,1,1,10752,10752,36,55,0,1,
         [1,0,0,Math.min(1.3,i*.05),null,[],null,null,null,[[77,1,0]]]],
-      [1,"2",2,176,1,1,1,10752+230*Math.sin(angle),10752-230*Math.cos(angle),10,2,angle,1,
+      [1,"2",2,176,1,11,1,10752+230*Math.sin(angle),10752-230*Math.cos(angle),10,2,angle,1,
         [1,0,0,Math.min(1,i/30),[2,0,0,0,0,0],[],[0,"1",0],null,null,[]]]]);
   }
   arc.push([3,80]);
@@ -86,8 +92,12 @@ try {
   await page.waitForFunction(async()=>{
     const {state}=await import("/src/app_context.js");
     const count=state.entities.get(1)?.missileTrail?.count;
-    return count>1 && count<=16 && state.entities.get(0)?.snapshot.runtimeValue>=.4;
+    return count>1 && count<=16 && state.entities.get(1)?.snapshot.runtimeValue>=1;
   },null,{timeout:6000});
+  assert.equal(await page.evaluate(async()=>{
+    const {state}=await import("/src/app_context.js");
+    return state.entities.get(1)?.particleBurstNextAt ?? null;
+  }), null, "guided missiles use their trail without a second rarity emitter");
   await page.keyboard.press("ArrowLeft");
   await page.waitForFunction(async()=>{
     const {state}=await import("/src/app_context.js");

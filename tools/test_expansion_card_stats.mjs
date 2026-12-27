@@ -36,11 +36,11 @@ vm.createContext(scope);
 function compile(args, code){return vm.runInContext(`(function(${args}){${js(code)}})`,scope);}
 scope.GetLevel=compile('rarity',body(read('src/Shared/tools.h'),'inline int GetLevel('));
 scope.expansion_logic.Scale=compile('level',body(logic,'inline float Scale('));
-scope.expansion_logic.HealingScale=compile('level',body(logic,'inline float HealingScale('));
+scope.expansion_logic.ReducedScale=compile('level',body(logic,'inline float ReducedScale('));
 scope.expansion_logic.BloodCopies=compile('level',body(logic,'inline int BloodCopies('));
 scope.expansion_logic.PharaohSummonLevel=compile('crown_level',body(logic,'inline int PharaohSummonLevel('));
 scope.Scale=r=>scope.expansion_logic.Scale(scope.GetLevel(r));
-scope.HealScale=r=>scope.expansion_logic.HealingScale(scope.GetLevel(r));
+scope.ReducedScale=r=>scope.expansion_logic.ReducedScale(scope.GetLevel(r));
 scope.NonStack=compile('type',body(native,'bool NonStack('));
 scope.FourShot=compile('type',body(native,'bool FourShot('));
 for(const [,key,value] of config.matchAll(/inline float (\w+)\s*=\s*([^;]+);/g))
@@ -69,6 +69,10 @@ assert.deepEqual([1,4,5,6,7,8,9,10,11,12].map(pharaohSummonRarity),[1,2,3,4,5,6,
 globalThis.document={getElementById:()=>({getContext:()=>({})})};
 const {buildPetalInfo,recordLivePetalCopyCount}=await import('../web/src/petal_info.js');
 const rows=(key,rarity=1)=>Object.fromEntries(buildPetalInfo(PETAL_IDS[key],rarity).rows.map(row=>[row.label,row.value]));
+assert.equal(rows('leaf',11).Regen,'19.6k/s');
+assert.equal(rows('yucca',11)['Defend regen'],'59k/s');
+assert.equal(rows('rose',11).Heal,'147k');
+assert.equal(rows('broccoli',11).Durability,'75.7k');
 assert.equal(rows('pharaoh_crown',10).Summon,'Dying Ultra Bandage Beetle');
 assert.equal(rows('pharaoh_crown',11).Summon,'Dying Super Bandage Beetle');
 assert.equal(rows('pharaoh_crown',12).Summon,'Dying Common Bandage Beetle');

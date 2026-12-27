@@ -1,10 +1,26 @@
 #include "support/server_fixture.h"
 #include "Server/Game/entities/petals/petal_slot.h"
+#include "Server/Game/entities/petals/petal_helpers.h"
 #include "Server/Game/entities/petals/petals_behavior.h"
 #include "Server/Game/controllers/melee_controller.h"
 #include "Server/Game/controllers/player_controller.h"
 
 using namespace runtime_test;
+
+static void PrintWorldDemoTrace(const std::filesystem::path& path)
+{
+#ifdef _MSC_VER
+    size_t length = 0;
+    getenv_s(&length, nullptr, 0, "FBT_WORLD_TRACE");
+    const bool trace = length > 1;
+#else
+    const bool trace = std::getenv("FBT_WORLD_TRACE") != nullptr;
+#endif
+    if (!trace) return;
+    std::ifstream file(path);
+    std::string line;
+    while (std::getline(file, line)) std::printf("FBT_WORLD %s\n", line.c_str());
+}
 
 TEST(WorldDemoRecordsWholeWorldWithoutChangingSimulation)
 {
@@ -76,13 +92,6 @@ TEST(WorldDemoRecordsWholeWorldWithoutChangingSimulation)
     CHECK(!demo.Recording() && !demo.Stop());
     std::ifstream file(demo.Path());
     CHECK(file.good());
-#ifdef _MSC_VER
-    size_t length = 0;
-    getenv_s(&length, nullptr, 0, "FBT_WORLD_TRACE");
-    const bool trace = length > 1;
-#else
-    const bool trace = std::getenv("FBT_WORLD_TRACE") != nullptr;
-#endif
     int frames = 0, keys = 0, markers = 0;
     bool removed = false, complete = false;
     std::string line;
@@ -99,8 +108,9 @@ TEST(WorldDemoRecordsWholeWorldWithoutChangingSimulation)
         }
         if (line.starts_with("[2,")) ++markers;
         if (line == "[3,220]") complete = true;
-        if (trace) std::printf("FBT_WORLD %s\n", line.c_str());
+
     }
+    PrintWorldDemoTrace(demo.Path());
     CHECK(frames == 220 && keys == 3 && markers == 2 && removed && complete);
 }
 
@@ -209,7 +219,7 @@ TEST(MagicMissileFollowsScheduledCursorIndependentlyOfMovementAndEnemies)
     CHECK(flower->m_vel.x > 0.f);
     missile->OnTickMotion(.05f);
     CHECK_NEAR(missile->FacingAngle(), -.16f, .0001f);
-    CHECK_NEAR(Length(missile->m_vel),400.f,.01f);
+    CHECK_NEAR(Length(missile->m_vel),460.f,.01f);
     frame.move_y = 0;
     frame.cursor = florrbt::Vector2f{10752.f, 11052.f};
     CHECK(controller->PushOperate(frame.ToOperate(), 1, 2));
@@ -223,7 +233,8 @@ TEST(MagicMissileFollowsScheduledCursorIndependentlyOfMovementAndEnemies)
     const auto velocity = missile->m_vel;
     missile->OnTickMotion(.05f);
     CHECK(!missile->m_target_ref.IsValid());
-    CHECK(missile->m_vel == velocity);
+    CHECK_NEAR(Length(missile->m_vel), Length(velocity) + 30.f, .001f);
+    CHECK_NEAR(missile->m_vel.y, 0.f, .001f);
 }
 
 TEST(BubbleImpulseConvergesWithoutChangingWalkVelocity)
@@ -286,7 +297,9 @@ TEST(MagicMissileRearLaunchAndChargeWindow)
     flower->CFlower::OnTickActions(0.f);
     CHECK(flower->GetYinYangCount() > 0);
     CHECK(missile->m_fired);
-    CHECK_NEAR(missile->m_vel.x, -4.f * game_config::default_max_velocity, .01f);
+    CHECK_NEAR(missile->m_vel.x, -180.f, .01f);
+    CHECK_NEAR(flower->GetSlots()[0].m_reload_timers[0], 2.f, .001f);
+    CHECK(flower->GetSlots()[0].m_reload_ignore_multiplier[0]);
     missile->OnTickMotion(.05f);
     CHECK(!missile->m_target_ref.IsValid());
     CHECK(missile->m_vel.x < 0.f);
@@ -299,19 +312,83 @@ TEST(MagicMissileRearLaunchAndChargeWindow)
     CHECK_NEAR(missile->MagicCharge(), 1.f, .001f);
     const auto damage = [&](float age) {
         missile->m_fired_lifetime = age;
-        float value = 35.f;
+        float value = proto->m_p_behavior->GetPetalStats(ERarity::Common).damage;
         proto->m_p_behavior->OnPetalHit(missile, ERarity::Common, target, value);
         return value;
     };
-    CHECK_NEAR(damage(0.f), 35.f, .001f);
-    CHECK_NEAR(damage(.875f), 122.5f, .001f);
-    CHECK_NEAR(damage(1.5f), 210.f, .001f);
-    CHECK_NEAR(damage(2.25f), 210.f, .001f);
-    CHECK_NEAR(damage(2.875f), 122.5f, .001f);
-    CHECK_NEAR(damage(4.f), 35.f, .001f);
+    CHECK_NEAR(damage(0.f), 210.f, .001f);
+    CHECK_NEAR(damage(.575f), 735.f, .001f);
+    CHECK_NEAR(damage(1.f), 1260.f, .001f);
+    CHECK_NEAR(damage(3.65f), 1260.f, .001f);
+    CHECK_NEAR(damage(3.825f), 735.f, .002f);
+    CHECK_NEAR(damage(4.f), 210.f, .001f);
+    flower->LoadPetalSlot(2, FindPetalPrototype(ToPetalType(EModPetalType::MagicCactus)), ERarity::Rare);
+    flower->GetSlots()[2].SpawnCopy(0, flower);
+    flower->RebuildFinalStats();
+    CHECK_NEAR(damage(1.f), 2520.f, .001f);
+    missile->m_fired_lifetime = 0.f;
+    for (int step = 0; step < 79; ++step) missile->OnTickActions(.05f);
+    CHECK(!missile->IsMarkedForDes());
+    missile->OnTickActions(.05f);
+    CHECK(missile->IsMarkedForDes());
 }
 
-TEST(MagicEyeReleaseAndReloadCancellation)
+TEST(MagicMissileContinuousFireDemo)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    world.SetTickPolicy(CGameWorld::ETickPolicy::FullSimulation);
+    auto* player = fixture.Player(world);
+    auto* flower = dynamic_cast<CFlower*>(player->GetEntity());
+    CHECK(flower);
+    if (!flower) return;
+    flower->Pos() = flower->PrevPos() = {10752.f, 10752.f};
+    flower->TickMode() = EEntityTickMode::Always;
+    const auto magic = ToPetalType(EModPetalType::MagicMissile);
+    flower->LoadPetalSlot(0, FindPetalPrototype(magic), ERarity::Common);
+    flower->LoadPetalSlot(1, FindPetalPrototype(EPetalType::YinYang), ERarity::Common);
+    flower->LoadPetalSlot(2, FindPetalPrototype(ToPetalType(EModPetalType::MagicLeaf)), ERarity::Common);
+    for (int i = 0; i < 3; ++i) flower->GetSlots()[i].SpawnCopy(0, flower);
+    flower->RestoreFlowerRuntime(0.f, 0.f, game_config::pi);
+    flower->RebuildFinalStats();
+    flower->RestoreMana(flower->GetMaxMana());
+    auto* module = fixture.server.GetWorldModule();
+    auto& demo = module->Demo();
+    CHECK(demo.Start(world, Session().directory / "missile-demo"));
+    if (!demo.Recording()) return;
+    int peak = 0, launches = 0;
+    for (int i = 0; i < 320; ++i)
+    {
+        ClientInputFrame input;
+        input.is_attacking = i < 240;
+        const float angle = i < 80 ? 0.f : (i - 80) * .047f;
+        input.cursor = flower->Pos() + florrbt::Vector2f{400.f * std::cos(angle), 400.f * std::sin(angle)};
+        CHECK(player->HandleScheduledOperate(input.ToOperate(), 1, i + 1));
+        module->Tick(.05f);
+        int live = 0;
+        for (auto* entity : world.GetAllEntities())
+        {
+            const auto* missile = dynamic_cast<const CMissilePetal*>(entity);
+            if (!missile || !missile->m_fired || missile->GetPetalType() != magic) continue;
+            ++live;
+            if (missile->m_fired_lifetime < .049f)
+            {
+                // Forty reload ticks, then the new copy can act on the next world tick.
+                CHECK(i == launches * 41);
+                ++launches;
+            }
+        }
+        peak = std::max(peak, live);
+        if (i == 79 || i == 239) CHECK(demo.Mark());
+    }
+    CHECK(demo.Stop());
+    CHECK(peak == 2);
+    CHECK(launches == 6);
+    std::printf("Missile launches=%d peak=%d\n", launches, peak);
+    PrintWorldDemoTrace(demo.Path());
+}
+
+TEST(MagicEyeImmediateDefenseAndCooldownRestore)
 {
     CServerTestAccess fixture;
     auto& world = fixture.World();
@@ -331,18 +408,16 @@ TEST(MagicEyeReleaseAndReloadCancellation)
         proto->m_p_behavior->OnTick(eye, ERarity::Common, flower, dt);
     };
     flower->Mana() = 100.f;
-    step(true, .4f);
-    CHECK_NEAR(eye->Power(), 1.5f, .001f);
-    CHECK_NEAR(flower->Mana(), 100.f, .001f);
     step(false, .05f);
-    CHECK_NEAR(flower->Mana(), 60.f, .001f);
-    step(true, .2f);
-    step(false, .8f);
-    CHECK_NEAR(flower->Mana(), 60.f, .001f);
-    for (int i=0; i<20; ++i) step(true, .05f);
-    CHECK_NEAR(eye->Power(), 4.f, .001f);
-    step(true, .4f);
-    CHECK_NEAR(eye->Power(), 2.f, .001f);
+    CHECK_NEAR(flower->Mana(), 100.f, .001f);
+    step(true, .05f);
+    CHECK_NEAR(flower->Mana(), 50.f, .001f);
+    step(true, .5f);
+    CHECK_NEAR(flower->Mana(), 50.f, .001f);
+    step(true, .5f);
+    CHECK_NEAR(flower->Mana(), 25.f, .001f);
+    step(false, .25f);
+    CHECK_NEAR(flower->Mana(), 25.f, .001f);
     const auto id = eye->GetHandle();
     const auto path = Session().directory / "magic-eye.json";
     std::string error;
@@ -354,13 +429,206 @@ TEST(MagicEyeReleaseAndReloadCancellation)
     flower = dynamic_cast<CFlower*>(eye->GetOwner());
     CHECK(flower);
     if (!flower) return;
-    CHECK_NEAR(eye->m_charge_seconds, 0.f, .001f);
+    CHECK_NEAR(eye->m_trigger_cooldown, .75f, .001f);
     const float restored = flower->Mana();
     CHECK(restored > 0.f);
-    step(true, .05f);
-    step(false, .05f);
+    step(true, .5f);
     CHECK_NEAR(flower->Mana(), restored, .001f);
-    step(true, 1.f);
-    step(false, .05f);
-    CHECK_NEAR(flower->Mana(), 0.f, .001f);
+    step(true, .25f);
+    CHECK_NEAR(flower->Mana(), restored * .5f, .001f);
+}
+
+TEST(MagicEyeMovementDemo)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    world.SetTickPolicy(CGameWorld::ETickPolicy::FullSimulation);
+    auto* player = fixture.Player(world);
+    auto* flower = dynamic_cast<CFlower*>(player->GetEntity());
+    CHECK(flower);
+    if (!flower) return;
+    flower->Pos() = flower->PrevPos() = {10752.f,10752.f};
+    flower->TickMode() = EEntityTickMode::Always;
+    flower->LoadPetalSlot(0, FindPetalPrototype(ToPetalType(EModPetalType::MagicEye)), ERarity::Common);
+    flower->LoadPetalSlot(1, FindPetalPrototype(ToPetalType(EModPetalType::MagicCactus)), ERarity::Common);
+    for (int i = 0; i < 2; ++i) flower->GetSlots()[i].SpawnCopy(0, flower);
+    flower->RebuildFinalStats();
+    flower->RestoreMana(flower->GetMaxMana());
+    for (int i = 0; i < 4; ++i)
+        Spawn(world, EMobType::Rock, ERarity::Epic, {10500.f + i * 280.f, 10990.f});
+    auto* module = fixture.server.GetWorldModule();
+    auto& demo = module->Demo();
+    CHECK(demo.Start(world, Session().directory / "eye-demo"));
+    if (!demo.Recording()) return;
+    const float start = flower->Mana();
+    for (int tick = 0; tick < 160; ++tick)
+    {
+        ClientInputFrame frame;
+        frame.move_x = tick < 60 ? -90 : tick < 120 ? 90 : 0;
+        frame.move_y = tick >= 10 && tick < 50 ? 90 : 0;
+        frame.is_defending = tick >= 20 && tick < 100;
+        CHECK(player->HandleScheduledOperate(frame.ToOperate(), 1, tick + 1));
+        module->Tick(.05f);
+        if (tick == 20 || tick == 100) CHECK(demo.Mark());
+        if (tick == 20) CHECK_NEAR(flower->Mana(), start * .5f, .01f);
+    }
+    CHECK(start > 0.f);
+    CHECK_NEAR(flower->Mana(), start / 16.f, .01f);
+    CHECK(demo.Stop());
+    PrintWorldDemoTrace(demo.Path());
+}
+
+TEST(HealingGrowthDemo)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    world.SetTickPolicy(CGameWorld::ETickPolicy::FullSimulation);
+    auto* player = fixture.Player(world);
+    auto* flower = dynamic_cast<CFlower*>(player->GetEntity());
+    CHECK(flower);
+    if (!flower) return;
+    flower->Pos() = flower->PrevPos() = {10752.f,10752.f};
+    flower->TickMode() = EEntityTickMode::Always;
+    const auto* leaf = FindPetalPrototype(EPetalType::Leaf);
+    const auto* rose = FindPetalPrototype(EPetalType::Rose);
+    for (const auto rarity : {ERarity::Mythic, ERarity::Ultra, ERarity::Super, ERarity::Eternal,
+                              ERarity::Unique, ERarity::Primordial})
+    {
+        const float scale = GetPetalRarityScale(rarity);
+        CHECK_NEAR(leaf->m_p_behavior->GetStats(rarity).health_regen, scale, .01f);
+        CHECK_NEAR(rose->m_p_behavior->GetPetalStats(rarity).medicine, 7.5f * scale, .01f);
+    }
+    CHECK_NEAR(FindPetalPrototype(EPetalType::Broccoli)->m_p_behavior->GetPetalStats(ERarity::Primordial).health,
+               75760.f, .01f);
+    flower->LoadPetalSlot(0, leaf, ERarity::Primordial);
+    flower->LoadPetalSlot(1, FindPetalPrototype(EPetalType::Cactus), ERarity::Super);
+    for (int i = 0; i < 2; ++i) flower->GetSlots()[i].SpawnCopy(0, flower);
+    flower->RebuildFinalStats();
+    auto* module = fixture.server.GetWorldModule();
+    // Spawn protection restores the original health ratio on every tick.
+    if (auto* protection = flower->FindFirstState<CInvincibleState>()) flower->RemoveState(protection);
+    CHECK_NEAR(flower->GetFinalStats()->max_health, 196885.f, .1f);
+    flower->Health() = 5000.f;
+    auto& demo = module->Demo();
+    CHECK(demo.Start(world, Session().directory / "healing-demo"));
+    if (!demo.Recording()) return;
+    for (int tick = 0; tick < 220; ++tick)
+    {
+        module->Tick(.05f);
+        if (tick == 19) CHECK_NEAR(flower->Health(), 24683.f, .1f);
+        if (tick == 39 || tick == 149) CHECK(demo.Mark());
+    }
+    CHECK_NEAR(flower->Health(), flower->GetFinalStats()->max_health, 1.f);
+    CHECK(demo.Stop());
+    PrintWorldDemoTrace(demo.Path());
+}
+
+TEST(HealingFangUsesActualDamageAtEveryRank)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    auto* flower = dynamic_cast<CFlower*>(fixture.Player(world)->GetEntity());
+    auto* rock = Spawn(world, EMobType::Rock, ERarity::Common, {11052.f,10752.f});
+    const auto* fang = FindPetalPrototype(EPetalType::Fang);
+    CHECK(flower && rock && fang);
+    if (!flower || !rock || !fang) return;
+    for (const auto rarity : {ERarity::Common, ERarity::Ultra, ERarity::Primordial})
+    {
+        flower->Health() = 5.f;
+        fang->m_p_behavior->OnPetalDamageDealt(nullptr, rarity, flower, rock, 100.f, EDamageType::Normal);
+        CHECK_NEAR(flower->Health(), 40.f, .001f);
+    }
+}
+
+static void MeasureMissileTickCost(int population, bool record = false)
+{
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    world.SetTickPolicy(CGameWorld::ETickPolicy::FullSimulation);
+    world.SimulationRng() = SWorldRng(713);
+    auto* player = fixture.Player(world);
+    auto* flower = dynamic_cast<CFlower*>(player->GetEntity());
+    CHECK(flower);
+    if (!flower) return;
+    flower->Pos() = flower->PrevPos() = {10752.f, 10752.f};
+    flower->TickMode() = EEntityTickMode::Always;
+    flower->SetPetalSlotCapacity(10);
+    flower->SetPetalSlotCount(10);
+    const auto* magic = FindPetalPrototype(ToPetalType(EModPetalType::MagicMissile));
+    for (int i = 0; i < 10; ++i)
+    {
+        if (i == 9) flower->LoadPetalSlot(i, FindPetalPrototype(ToPetalType(EModPetalType::MagicLeaf)), ERarity::Epic);
+        else flower->LoadPetalSlot(i, magic, ERarity::Common);
+        flower->GetSlots()[i].SpawnCopy(0, flower);
+    }
+    flower->RebuildFinalStats();
+    auto* module = fixture.server.GetWorldModule();
+    struct ProfileScope
+    {
+        bool previous = game_config::world_tick_phase_profile_enabled;
+        ~ProfileScope() { game_config::world_tick_phase_profile_enabled = previous; }
+    } scope;
+    game_config::world_tick_phase_profile_enabled = !record;
+    int sequence = 0;
+    auto& demo = module->Demo();
+    if (record)
+    {
+        CHECK(demo.Start(world, Session().directory / "missile-load"));
+        if (!demo.Recording()) return;
+    }
+    std::vector<CEntity*> entities;
+    for (int i = 0; i < population; ++i)
+    {
+        auto* rock = Spawn(world, EMobType::Rock, ERarity::Epic,
+                           {8827.f + (i % 16) * 220.f + (i % 16 >= 8 ? 550.f : 0.f), 9102.f + (i / 16) * 220.f});
+        rock->TickMode() = EEntityTickMode::Always;
+    }
+    const auto before = world.GetTickPhaseTelemetry();
+    int peak = 0, firing = 0;
+    std::array<double, 400> costs{};
+    for (auto& cost : costs)
+    {
+        flower->RestoreMana(flower->GetMaxMana());
+        ClientInputFrame input;
+        input.is_attacking = true;
+        const float angle = sequence * .047f;
+        input.cursor = flower->Pos() + florrbt::Vector2f{400.f * std::cos(angle), 400.f * std::sin(angle)};
+        CHECK(player->HandleScheduledOperate(input.ToOperate(), 1, ++sequence));
+        const auto start = std::chrono::steady_clock::now();
+        module->Tick(.05f);
+        cost = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+        int fired = 0;
+        world.CollectEntities(entities);
+        for (auto* entity : entities)
+            if (auto* missile = dynamic_cast<CMissilePetal*>(entity); missile && missile->m_fired) ++fired;
+        peak = std::max(peak, fired);
+        firing += fired > 0;
+        if (record && (sequence == 42 || sequence == 206)) CHECK(demo.Mark());
+    }
+    CHECK(peak == 18);
+    CHECK(firing >= 300);
+    if (record)
+    {
+        CHECK(demo.Stop());
+        PrintWorldDemoTrace(demo.Path());
+        return;
+    }
+    const auto& after = world.GetTickPhaseTelemetry();
+    CHECK(after.samples - before.samples == costs.size());
+    std::sort(costs.begin(), costs.end());
+    std::printf("rocks=%d peak=%d cost=%.1f p95=%.1f us phases:", population, peak, costs[200], costs[379]);
+    for (size_t i = 0; i < after.total_ms.size(); ++i)
+        std::printf(" %.1f", (after.total_ms[i] - before.total_ms[i]) * 1000. / costs.size());
+    std::puts("");
+}
+
+TEST(MissileTickCost)
+{
+    MeasureMissileTickCost(0);
+    MeasureMissileTickCost(256);
+}
+
+TEST(MissileLoadDemo)
+{
+    MeasureMissileTickCost(0, true);
 }

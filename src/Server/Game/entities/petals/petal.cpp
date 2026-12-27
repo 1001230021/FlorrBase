@@ -1,4 +1,5 @@
 #include "petal.h"
+#include "Shared/magic_petal_data.h"
 #include "petal_helpers.h"
 #include "behaviors/summon_and_healing.h"
 #include "../../../../Shared/petal_motion.h"
@@ -392,7 +393,10 @@ void CMissilePetal::OnTickActions(float dt)
     if (!m_fired) return;
 
     m_fired_lifetime += dt;
-    float lifetime = game_config::default_missile_lifetime;
+    const bool magic = GetPetalType() == ToPetalType(EModPetalType::MagicMissile);
+    float lifetime = magic ? magic_petal_data::magic_missile_lifetime : game_config::default_missile_lifetime;
+    // Avoid extending the lifetime by a tick due to float accumulation.
+    if (magic && std::abs(lifetime - m_fired_lifetime) < 1e-5f) m_fired_lifetime = lifetime;
     if (GetPetalType() == EPetalType::Carrot) lifetime *= game_config::default_carrot_lifetime_multiplier;
     if (Health() <= 0.f)
         MarkForDestroy(EEntityRemovalReason::Defeated);
@@ -431,8 +435,8 @@ void CThrownPetal::StopThrow(bool destroy)
 float CMissilePetal::MagicCharge() const
 {
     // Flight age is already restored with the missile. No cumulative stat mutation.
-    const float rise = (m_fired_lifetime - .25f) / 1.25f;
-    const float fall = (3.5f - m_fired_lifetime) / 1.25f;
+    const float rise = (m_fired_lifetime - .15f) / .85f;
+    const float fall = (magic_petal_data::magic_missile_lifetime - m_fired_lifetime) / .35f;
     return m_fired ? std::clamp(std::min(rise, fall), 0.f, 1.f) : 0.f;
 }
 
@@ -440,10 +444,14 @@ namespace
 {
 void GuideMagicMissile(CMissilePetal& missile, float dt)
 {
+    if (!missile.m_fired || !(dt > 0.f)) return;
+    const float previous_speed = Length(missile.m_vel);
+    if (previous_speed <= game_config::entity_collision_epsilon) return;
+    const auto direction = missile.m_vel / previous_speed;
+    const float speed = previous_speed + magic_petal_data::magic_missile_acceleration * dt;
+    missile.m_vel = direction * speed;
     auto* flower = dynamic_cast<CFlower*>(missile.GetOwner());
-    const float speed = Length(missile.m_vel);
-    if (!flower || !missile.GameWorld() || !missile.m_fired || !(dt > 0.f) || speed <= game_config::entity_collision_epsilon) return;
-    const auto direction = missile.m_vel / speed;
+    if (!flower) return;
     const auto* controller = dynamic_cast<const CPlayerController*>(flower->GetController());
     if (!controller || !controller->Cursor()) return;
     const auto delta = *controller->Cursor() - missile.Pos();
@@ -723,7 +731,9 @@ void CPetalSlot::Tick(float dt, CFlower* flower, bool state_refreshed)
                                         flower->GetFinalStats()->petal_reload_multiplier);
             m_reload_timers[i] -=
                 (i < m_reload_ignore_multiplier.size() && m_reload_ignore_multiplier[i]) ? dt : dt / multiplier;
-            if (m_reload_timers[i] <= 0.0f)
+            // 2 s minus forty 50 ms steps leaves a sub-microsecond float residue.
+            const float tolerance = m_runtime_type == ToPetalType(EModPetalType::MagicMissile) ? 1e-5f : 0.f;
+            if (m_reload_timers[i] <= tolerance)
             {
                 m_reload_timers[i] = 0.0f;
                 if (i < m_reload_ignore_multiplier.size()) m_reload_ignore_multiplier[i] = false;

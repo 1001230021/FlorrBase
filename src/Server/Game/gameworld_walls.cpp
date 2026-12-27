@@ -586,8 +586,11 @@ void CGameWorld::ResolveWallCollisions(std::span<CEntity* const> entities, bool 
     {
         if (!entity || entity->GameWorld() != this || !entity->CanCollide() || !CanSimulateThisTick(*entity)) continue;
         if (entity->Plane() != EWorldPlane::Material || !entity->CollidesWithWalls()) continue;
-        if (auto* raw_missile = dynamic_cast<CMissile*>(entity); raw_missile && raw_missile->IsAttachedToOwner())
-            continue;
+        if (entity->IsProjectileType(EProjectileType::Missile))
+        {
+            auto* missile = dynamic_cast<CMissile*>(entity);
+            if (missile && missile->IsAttachedToOwner()) continue;
+        }
 
         florrbt::Vector2f start = entity->PrevPos();
         florrbt::Vector2f end = entity->Pos();

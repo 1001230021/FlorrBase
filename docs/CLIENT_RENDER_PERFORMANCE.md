@@ -52,3 +52,18 @@ node tools/test_shortcuts.mjs
 ```
 
 浏览器测试默认使用已安装的 Edge/Chrome，也可设置 `FLORRBT_BROWSER_EXECUTABLE`。运行于独立 headless 浏览器，所有请求拦截到本地测试资源，不连接游戏服务器或账号。覆盖真实 SVG 的八种翻转、32–512 像素尺寸、0.75–4 倍 DPR、小数位移、缓存命中/未命中、缩放旧缓存、半透明叠层和纹理连续性。结果和花园边界截图写入忽略目录 `artifacts/map-render/`。这些检查不代替真实设备的帧率测试。
+
+## 九槽魔法导弹回放压测
+
+按 [战斗与运动](COMBAT_MOTION.md) 的 missile-load 示范生成 400 帧录像，安装上文的 Playwright 依赖后运行以下命令。
+
+```powershell
+node tools/profile_missile_replay.mjs artifacts/test-demos/missile-load.fbtdemo 1
+node tools/profile_missile_replay.mjs artifacts/test-demos/missile-load.fbtdemo 4
+```
+
+脚本在 1920×900 无头浏览器中把录像的 0 号花朵设为观察者，启用正式场景、快捷栏、HUD 和小地图绘制。第二个参数为 Chromium 的 CPU 降速倍率。采样只在离线测试页内启用。设置 FBT_PROFILE_GAME 可加载另一份本地 game.js 进行同场景对比，其他客户端资源沿用工作区版本。
+
+drawMean 和 drawP95 统计槽位快照同步与 drawScene 的毫秒耗时，phaseMean 为各阶段每帧均值。类型条目已包含在对应绘制阶段里。fps 根据动画回调间隔计算，layouts 为页面布局次数。浏览器解码录像、页面布局和合成等开销可能影响帧间隔。该测试不含真实网络、服务端同机争用和在线协议独有的槽位残差，也不测独立 GPU 执行时间。
+
+槽位快照和按钮重建负责更新图标与冷却。没有运动残差的静态图标跳过帧间样式更新，动态贴图和碰撞偏移继续逐帧更新。关闭或重新启用实时图标后，下一帧重新同步。冷却遮罩从顶部按比例缩放，固定布局高度。修改这些规则后运行 `node tools/test_motion_and_slot_values.mjs`。

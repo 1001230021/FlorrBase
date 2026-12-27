@@ -107,7 +107,11 @@ const makeIcon = flash => {
       getPropertyValue: key => properties.get(key) || "" } };
 };
 const icon = makeIcon(false), flash = makeIcon(true);
-const button = { clientWidth: 100, querySelectorAll: () => [flash, icon] };
+let reads = 0, queries = 0;
+const button = {
+  get clientWidth() { reads++; return 100; },
+  querySelectorAll() { queries++; return [flash, icon]; },
+};
 const start = game.indexOf("function updateSlotLiveVisual(");
 const end = game.indexOf("export function renderCraftPanel", start);
 const uiContext = vm.createContext({ petalSlotMotionOffset, getClientConfigValue: () => liveIcons ? 1 : 0,
@@ -125,6 +129,38 @@ assert.equal(flash.style.getPropertyValue("--live-offset-x"), icon.style.getProp
 assert.equal(flash.style.getPropertyValue("--live-offset-y"), icon.style.getPropertyValue("--live-offset-y"));
 liveIcons = false; update(collision);
 assert.equal(icon.style.getPropertyValue("--live-offset-x"), "0px");
+
+// The frame loop must leave reloading icons alone while preserving settings
+// changes, the return to rest, and predicted offsets shared with flash layers.
+{
+  const motionStart = game.indexOf("function updateOwnerSlotMotionVisuals(");
+  vm.runInContext(game.slice(motionStart, game.indexOf("function updateSlotDurabilityOverlay(", motionStart)), uiContext);
+  const slot = {petalType: PETAL_IDS.magic_missile, rarity: 1};
+  const runtime = {...slot, copies: [{loading:true, ...collision}]};
+  Object.assign(uiContext, {primarySlots:{children:[button]}, slotSwapMotion:new Map(), loadoutPreview:{}});
+  Object.assign(uiContext.state, {ownerSlots:[slot], ownerSlotRuntime:[runtime]});
+  reads = queries = 0;
+  liveIcons = true;
+  uiContext.updateSlotLiveVisual(button, runtime, runtime.copies);
+  for (let i=0; i<60; i++) uiContext.updateOwnerSlotMotionVisuals();
+  assert.equal(queries, 1);
+  assert.equal(reads, 0);
+  runtime.copies = [{...collision, motionReceivedAt:1000}];
+  uiContext.updateSlotLiveVisual(button, runtime, runtime.copies);
+  uiContext.updateOwnerSlotMotionVisuals();
+  assert.equal(reads, 2);
+  near(parseFloat(icon.style.getPropertyValue("--live-offset-x")), predictedOffset.x);
+  liveIcons = false;
+  uiContext.updateOwnerSlotMotionVisuals();
+  assert.equal(icon.style.getPropertyValue("--live-offset-x"), "0px");
+  liveIcons = true;
+  uiContext.updateOwnerSlotMotionVisuals();
+  near(parseFloat(icon.style.getPropertyValue("--live-offset-x")), predictedOffset.x);
+  runtime.copies = [{}];
+  uiContext.updateSlotLiveVisual(button, runtime, runtime.copies);
+  assert.equal(icon.style.getPropertyValue("--live-offset-x"), "0px");
+  assert.equal(runtime.animateIcon, false);
+}
 
 // A full snapshot with Counter followed by Angle/Size/None. Verifies every
 // payload consumes exactly its bytes and leaves following fields aligned.

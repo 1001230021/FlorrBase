@@ -3,6 +3,7 @@ import { EXPANSION_PETALS } from './expansion_content.js';
 
 const byId = new Map(EXPANSION_PETALS.map(e => [PETAL_IDS[e.key], e.key]));
 export const expansionNonStackKeys = Object.freeze(['salt','clover','cutter','sponge','root','mysterious_powder','poo','nazar_amulet','monstera','mecha_antennae','paranormal_goggles','champion_crown','pharaoh_crown']);
+export const reducedPetalScale = level => 3 ** Math.min(5, level - 1) * Math.sqrt(3) ** Math.max(0, level - 6);
 const levelOf = r => r === RARITY_IDS.expensive ? 1 : r === RARITY_IDS.unique ? 9 : r === RARITY_IDS.primordial ? 10 : Math.max(1, Math.min(9, r));
 const four = new Set(['grapes','sand','peas','blueberries']);
 // GetLevel maps Eternal/Unique to 9 and Expensive to 1 before the subtraction.
@@ -58,13 +59,13 @@ const behavior = {
 export function expansionPetalStats(type, rarity, copies = expansionBaseCopies(type, rarity)) {
   const key = byId.get(type);
   if (!key) return null;
-  const level = levelOf(rarity), scale = 3 ** (level - 1), healScale = 3 ** Math.min(5, level - 1) * Math.sqrt(3) ** Math.max(0, level - 6);
+  const level = levelOf(rarity), scale = 3 ** (level - 1), reducedScale = reducedPetalScale(level);
   let [damage, health, reload] = base[key];
   damage *= scale; health *= scale;
   const baseCopies = expansionBaseCopies(type, rarity);
   copies = Math.max(1, Math.floor(Number(copies) || baseCopies));
   if (key === 'fang') health = 1;
-  if (key === 'cotton') health = 2 * healScale;
+  if (key === 'cotton') health = 2 * reducedScale;
   if (key === 'blood_stinger' || key === 'coral') health = baseCopies;
   if (key === 'ankh') reload = 256 / 2 ** (level - 1);
   if (key === 'square') reload = level <= 6 ? 60 : level === 7 ? 120 : level === 8 ? 600 : 3600;
@@ -75,7 +76,7 @@ export function expansionPetalStats(type, rarity, copies = expansionBaseCopies(t
   if (key === 'shell') preload = 1.5;
   if (key === 'mysterious_stick') preload = 5;
   if (key === 'ankh') { preload=reload;reload=.5; }
-  return { key, level, copies, baseCopies, damage, health, reload, preload, scale, healScale,
+  return { key, level, copies, baseCopies, damage, health, reload, preload, scale, healScale: scale, reducedScale,
     damagePerCopy: damage / baseCopies, healthPerCopy: health / baseCopies,
     summonRarity: key === 'pharaoh_crown' ? pharaohSummonRarity(rarity) : null,
     selfDamage: key === 'blood_stinger' ? 5 * scale / copies : 0,
@@ -85,7 +86,7 @@ export function expansionPetalStats(type, rarity, copies = expansionBaseCopies(t
 export function addExpansionPetalInfo(type, rarity, {addRow,addNumber,addSeconds,addCombat,rarityName = value => RARITY_NAMES[value]}, copies) {
   const stats = expansionPetalStats(type, rarity, copies);
   if (!stats) return false;
-  const { key, level, damage, health, reload, preload, scale, healScale, selfDamage } = stats;
+  const { key, level, damage, health, reload, preload, scale, reducedScale, selfDamage } = stats;
   // Talent copies are added after NormalizePetalStatsPerCopy on the server;
   // they must not divide the damage or health of each existing copy again.
   addCombat(damage, health, reload, {copy:stats.copies, normalizationCopies:stats.baseCopies, preload});
@@ -100,7 +101,7 @@ export function addExpansionPetalInfo(type, rarity, {addRow,addNumber,addSeconds
   }
   if (key === 'pearl') { addRow('Max travel', '1 tile'); addRow('Walls', 'Collides'); }
   if (['dice','clover','poker_chip'].includes(key)) addRow('Luck radius', '2 tiles (RNG only)');
-  if (key === 'cutter') addNumber('Contact damage bonus',27*healScale);
+  if (key === 'cutter') addNumber('Contact damage bonus',27*reducedScale);
   if (key === 'clover') addNumber('Luck',.1*level);
   if (key === 'pharaoh_crown') {
     addRow('Summon', `Dying ${rarityName(stats.summonRarity)} Bandage Beetle`);

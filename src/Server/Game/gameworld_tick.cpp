@@ -131,8 +131,10 @@ void CGameWorld::Tick(const SFrameTime& frame)
         ResolveCarryConstraints(m_active_entities);
         RefreshAttachedMissileTransforms(m_active_entities);
         for (auto* entity : m_active_entities)
-            if (auto* mob = dynamic_cast<CMobBase*>(entity); mob && mob->GameWorld() == this)
-                mob->SynchronizeEnvironmentAfterDisplacement();
+        {
+            if (!entity || !entity->IsEntityType(EEntityType::Mob) || entity->GameWorld() != this) continue;
+            if (auto* mob = dynamic_cast<CMobBase*>(entity)) mob->SynchronizeEnvironmentAfterDisplacement();
+        }
         SyncSpatialPositionsAndMemberships(m_active_entities);
         phase_done(ETickPhase::EntityCollision);
 

@@ -2,7 +2,7 @@ import { UI_FONT_FAMILY } from "./ui_typography.js";
 import { PETAL_IDS, RARITY_IDS } from "./generated_ids.js";
 import { proceduralPetalImage } from './procedural_petal_icons.js';
 import { expansionPetalAsset } from './entity_presentation.js';
-import { expansionBaseCopies, addExpansionPetalInfo } from './expansion_petal_info.js';
+import { expansionBaseCopies, addExpansionPetalInfo, reducedPetalScale } from './expansion_petal_info.js';
 import { ASSET_MANIFEST } from "./asset_manifest.js";
 import { loadVisualImage, whenVisualReady, assignVisualImage } from "./visual_assets.js";
 import { getPetalLabelFontSize, getPetalLabelContainerSize } from "./petal_card_layout.js";
@@ -491,9 +491,8 @@ const petalInfoValueKeys = Object.freeze({
   "x0.8 per hit": "healingPerHit",
   "Cosmetic only": "cosmeticOnly",
   "Link two mobs": "linkTwoMobs",
-  "10–100% on release": "chargeMana",
-  "1–6× · 1.5–2.25s": "missileCharge",
-  "1–4× · 1–1.1s": "eyeCharge",
+  "50% current mana": "halfCurrentMana",
+  "1–6× · 1–3.65s": "missileCharge",
   "Forward speed boost": "forwardSpeedBoost",
 });
 
@@ -637,7 +636,8 @@ export function buildPetalInfo(petalType, rarity) {
       break;
     }
     case petalBroccoliType: {
-      const health = Math.round((20 * roseMedicineScale(rarity)) / 10) * 10;
+      const healthLevel = rarityLevel(rarity) + (rarity === RARITY_IDS.primordial ? 1 : 0);
+      const health = Math.round((20 * reducedPetalScale(healthLevel)) / 10) * 10;
       addCombat(2.5 * scale, health, 5);
       addPercent("Petal HP healing/s", 0.2);
       break;
@@ -704,15 +704,14 @@ export function buildPetalInfo(petalType, rarity) {
       addNumber("Mana cost", magicManaCost(10, rarity));
       break;
     case petalMagicMissileType:
-      addCombat(35 * scale, 2 * scale, 0.1);
+      addCombat(MAGIC_PETAL_DATA.magic_missile_damage_common * scale, 2 * scale, MAGIC_PETAL_DATA.magic_missile_reload_seconds);
       addNumber("Mana cost", magicManaCost(5.4, rarity));
-      addRow("Effect", "1–6× · 1.5–2.25s");
-      addSeconds("Lifetime", 5);
+      addRow("Effect", "1–6× · 1–3.65s");
+      addSeconds("Lifetime", MAGIC_PETAL_DATA.magic_missile_lifetime);
       break;
     case petalMagicEyeType:
       addSeconds("Trigger CD", 1);
-      addRow("Mana cost", "10–100% on release");
-      addRow("Effect", "1–4× · 1–1.1s");
+      addRow("Mana cost", "50% current mana");
       addNumber("Damage / mana", magicEyeDamagePerMana(rarity));
       addNumber("Chain", 7);
       break;
@@ -968,34 +967,7 @@ export function magnetAbsorbBonus(rarity) {
 }
 
 export function roseMedicineScale(rarity) {
-  const sqrt3 = Math.sqrt(3);
-  switch (Math.floor(Number(rarity) || 1)) {
-    case 1:
-      return 1;
-    case 2:
-      return 3;
-    case 3:
-      return 9;
-    case 4:
-      return 27;
-    case 5:
-      return 81;
-    case 6:
-      return 243;
-    case 7:
-      return 243 * sqrt3;
-    case rarityExpensive:
-      return 1;
-    case 8:
-      return 243 * 3;
-    case 9:
-    case 10:
-      return 243 * 3 * sqrt3;
-    case 11:
-      return 243 * 9 * sqrt3;
-    default:
-      return 1;
-  }
+  return petalRarityScale(rarity);
 }
 
 export function antennaeVisionBonus(rarity) {

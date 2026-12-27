@@ -70,7 +70,25 @@ try {
       passive.push({open:api.state.roomConfigOpen,visible:api.roomConfigPanel.isOpen()});
     }
     api.state.entities.set(42,owner);
-    api.state.movementMode='keyboard';api.state.moveVector={x:1,y:0};api.state.sendTimer=1;
+    api.state.movementMode='keyboard';
+    const key=(type,key,repeat=false)=>window.dispatchEvent(
+      new KeyboardEvent(type,{key,code:'Key'+key.toUpperCase(),repeat,bubbles:true}));
+    const axes=()=>{
+      api.flushInput(.06);
+      return Array.from(new Int8Array(packets.filter(p=>p[0]===0xf8).at(-1).slice(13,15)));
+    };
+    key('keydown','w');
+    key('keydown','w',true);
+    key('keydown','d');
+    await new Promise(resolve=>setTimeout(resolve,1600));
+    key('keydown','d',true);
+    const diagonal=axes();
+    key('keyup','d');
+    const forward=axes();
+    key('keyup','w');
+    const stopped=axes();
+    key('keydown','d');
+    api.state.sendTimer=1;
     api.flushInput(.05);
     const {worldScale}=await import('/src/camera.js');
     const originalCamera={...api.state.camera};
@@ -97,8 +115,11 @@ try {
     api.ui.mobileControls={hasMovement:()=>true,getMove:()=>({x:1,y:0}),isMobileMode:()=>true};
     const touch=api.readMoveInput();api.ui.mobileControls=mobile;
     window.panelLifecycle=api;
-    return {passive,moving,panned,outside,neutral,locked,keyboard,mouse,touch,main:api.ui.panelManager.isAnyOpen('main')};
+    return {diagonal,forward,stopped,passive,moving,panned,outside,neutral,locked,keyboard,mouse,touch,main:api.ui.panelManager.isAnyOpen('main')};
   });
+  assert.deepEqual(result.diagonal,[-90,90]);
+  assert.deepEqual(result.forward,[-127,0]);
+  assert.deepEqual(result.stopped,[0,0]);
   assert.ok(result.passive.every(entry=>!entry.open&&!entry.visible),JSON.stringify(result.passive));
   assert.ok(result.moving?.[13]||result.moving?.[14],'keyboard movement works before opening cfg');
   const cursor=packet=>{

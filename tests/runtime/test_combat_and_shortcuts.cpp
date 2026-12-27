@@ -2,6 +2,41 @@
 
 using namespace runtime_test;
 
+TEST(CombatViewsDeduplicateNestedContactsAndAllowRequeue)
+{
+    Session();
+    struct CProbe final : CMob<SMobStats>
+    {
+        std::vector<int>& order;
+        int index;
+        CProbe(CGameWorld& world, std::vector<int>& log, int id)
+            : CMob(&world, {1000.f, 1000.f}, 10.f, EMobType::Bee, ERarity::Common, {}), order(log), index(id) {}
+        void CommitActionView() override
+        {
+            order.push_back(index);
+            if (order.size() == 1) GameWorld()->CombatEvents().Touch(*this);
+        }
+    };
+    std::vector<int> order;
+    CServerTestAccess fixture;
+    auto& world = fixture.World();
+    auto& events = world.CombatEvents();
+    std::array<CEntity*, 4> probes{};
+    for (int i = 0; i < 4; ++i)
+        probes[i] = world.InsertEntity(std::make_unique<CProbe>(world, order, i));
+    {
+        CCombatEventScope outer(&events);
+        for (auto* entity : probes) events.Touch(*entity);
+        {
+            CCombatEventScope inner(&events);
+            for (auto* entity : probes) events.Touch(*entity);
+        }
+        CHECK(order.empty());
+    }
+    const std::vector<int> expected{3, 3, 2, 1, 0};
+    CHECK(order == expected);
+}
+
 TEST(CombatStateBarrierKeepsTriggerDamageAndAllowsExplicitProtection)
 {
     Session();

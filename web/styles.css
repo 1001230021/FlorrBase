@@ -2842,6 +2842,7 @@ button:active {
 }
 
 .slot-durability-layer {
+  height: 100%;
   background: #000000;
   transform-origin: top center;
 }

@@ -1,4 +1,5 @@
 #include "combat.h"
+#include "Shared/magic_petal_data.h"
 #include "../../../gameworld.h"
 #include "summon_and_healing.h"
 
@@ -233,7 +234,9 @@ void CMissileBehavior::OnTick(CPetal* owner, ERarity, CFlower* flower, float dt)
 
     if (magic)
     {
-        // Launch radially. Only cursor steering can turn this projectile in flight.
+        // Override both the stat-scaled duration and the slot's timer rate.
+        owner->m_reload_override = magic_petal_data::magic_missile_reload_seconds;
+        owner->m_reload_ignore_multiplier = true;
         ClearPetalTarget(owner);
     }
     else if (CEntity* target = FindMissileLaunchTarget(missile, flower, direction))
@@ -246,7 +249,7 @@ void CMissileBehavior::OnTick(CPetal* owner, ERarity, CFlower* flower, float dt)
     float flower_speed =
         flower->GetFinalStats() ? flower->GetFinalStats()->max_velocity : game_config::default_max_velocity;
     // Keep the turn radius independent of movement talents.
-    const float speed = magic ? game_config::default_max_velocity * 4.f
+    const float speed = magic ? magic_petal_data::magic_missile_launch_speed
                               : flower_speed * game_config::default_missile_speed_multiplier;
     missile->BeginThrow(direction, speed, 0.f, false, true, false);
     float fired_angle = std::atan2(direction.y, direction.x);

@@ -582,12 +582,12 @@ export function releaseInputHolds({ device = "", key = "" } = {}) {
   return changed;
 }
 
-// 已观察到连发的按键若长期静默，按漏收松键处理；未连发来源保留，以兼容关闭连发。
+// 多键同按时系统通常只重复最后一键。移动依赖 keyup 或显式重置，静默不能证明已松开。
 export function pruneStaleInputHolds(nowMs, timeoutMs = 1500) {
   const now = Number.isFinite(nowMs) ? nowMs : performance.now();
   let changed = false;
   for (const [id, hold] of activeHolds) {
-    if (hold.device !== "keyboard" || !hold.repeated) continue;
+    if (hold.device !== "keyboard" || hold.kind === "move" || !hold.repeated) continue;
     if (now - hold.lastSeenAt <= timeoutMs) continue;
     activeHolds.delete(id);
     changed = true;

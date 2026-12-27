@@ -25,6 +25,7 @@ void CEnvironmentSystem::Synchronize(CGameWorld& world, CMobBase& mob,
         world.CircleBlockedByWall(mob.Pos(), radius, EWallQuery::Shortcut);
     // 高速移动即使在两次采样之间穿入又离开，也须清除旧花瓣运行态并启动一次完整重载。
     if (player_controlled && movement_start && !inside && !mob.IsInShortcut() &&
+        *movement_start != mob.Pos() &&
         world.SweptCircleBlockedByWall(*movement_start, mob.Pos(), radius, EWallQuery::Shortcut))
         mob.SetShortcutContact(true);
     mob.SetShortcutContact(inside);

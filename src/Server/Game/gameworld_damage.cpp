@@ -243,6 +243,7 @@ void RefreshAttachedMissileTransforms(const std::vector<CEntity*>& entities)
 {
     for (CEntity* entity : entities)
     {
+        if (!entity || !entity->IsProjectileType(EProjectileType::Missile)) continue;
         auto* missile = dynamic_cast<CMissile*>(entity);
         if (!missile || !missile->IsAttachedToOwner() || missile->IsMarkedForDes()) continue;
         if (!missile->RefreshAttachedTransform()) missile->MarkForDestroy(EEntityRemovalReason::OwnerRemoved);

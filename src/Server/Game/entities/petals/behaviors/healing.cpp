@@ -1,4 +1,5 @@
 #include "summon_and_healing.h"
+#include "../expansion_logic.h"
 
 EMedicRecoveryNeed MedicRecoveryNeed(const CMobBase* mob)
 {
@@ -44,7 +45,9 @@ void HealMob(CMobBase* mob, float amount)
 SPetalStats CBroccoliBehavior::GetPetalStats(ERarity rarity) const
 {
     SPetalStats stats;
-    const float raw_health = game_config::default_broccoli_base_health * RoseMedicineScale(rarity);
+    // Broccoli's own HP historically uses one extra half-step at Primordial.
+    const int health_level = GetLevel(rarity) + (rarity == ERarity::Primordial ? 1 : 0);
+    const float raw_health = game_config::default_broccoli_base_health * expansion_logic::ReducedScale(health_level);
     const float rounding_step = game_config::default_broccoli_health_rounding_step;
     stats.damage = game_config::default_broccoli_base_damage * GetPetalRarityScale(rarity);
     stats.health = rounding_step > game_config::entity_collision_epsilon

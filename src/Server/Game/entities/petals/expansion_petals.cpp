@@ -16,7 +16,7 @@ ERarity LowerSummonRarity(ERarity rarity, int steps)
         ERarity::Legendary, ERarity::Mythic, ERarity::Ultra, ERarity::Super, ERarity::Eternal, ERarity::Primordial};
     return ranks[std::clamp(GetLevel(rarity) - 1 - steps, 0, 9)];
 }
-float HealScale(ERarity r) { return expansion_logic::HealingScale(GetLevel(r)); }
+float ReducedScale(ERarity r) { return expansion_logic::ReducedScale(GetLevel(r)); }
 float WorldTileSize(const CGameWorld* world)
 {
     return world && world->GetMap() ? std::max(1.f,float(world->GetMap()->tile_width)) : game_config::garden_tile_world_size;
@@ -100,7 +100,7 @@ float MonsteraStrength(const CExpansionPetal& plant, const CFlower& owner, florr
     if (!(range > 0.f)) return 0.f;
     const auto* stats = owner.GetFinalStats();
     // 与普通治疗花瓣一致：施放者治疗/回复倍率各一次，受疗倍率在最终结算时应用。
-    return 1.4f * HealScale(plant.GetRarity()) * std::max(0.f, 1.f - Distance(target, plant.Pos()) / range) *
+    return 1.4f * Scale(plant.GetRarity()) * std::max(0.f, 1.f - Distance(target, plant.Pos()) / range) *
            std::max(0.f, stats->petal_medicine_multiplier) * std::max(0.f, stats->recovery_multiplier);
 }
 
@@ -218,7 +218,7 @@ class CExpansionBehavior final : public CPetalBehavior
         const int level = GetLevel(r);
         switch (type)
         {
-        case P::Cutter: s.damage = 27.f * HealScale(r); break;
+        case P::Cutter: s.damage = 27.f * ReducedScale(r); break;
         case P::Clover: s.luck = .1f * level; break;
         case P::Poo: s.detection_multiplier = std::pow(.75f, float(level)); break;
         case P::Sponge: s.max_health_multiplier = level >= 9 ? 1.f : level == 8 ? .75f : .5f; break;
@@ -239,7 +239,7 @@ class CExpansionBehavior final : public CPetalBehavior
         if (type == P::Root && slot)
             for (auto* p : slot->m_p_petals)
                 if (const auto* e = dynamic_cast<const CExpansionPetal*>(p); e && !e->IsMarkedForDes() && Selected(e, flower))
-                    s.armor = 2.5f * HealScale(r) * e->charges;
+                    s.armor = 2.5f * ReducedScale(r) * e->charges;
         return s;
     }
     SPetalStats GetPetalStats(ERarity r) const override
@@ -298,7 +298,7 @@ class CExpansionBehavior final : public CPetalBehavior
         default: break;
         }
         s.damage *= Scale(r); s.health *= Scale(r);
-        if (type == P::Cotton) s.health = 2.f * HealScale(r);
+        if (type == P::Cotton) s.health = 2.f * ReducedScale(r);
         if (type == P::Fang) s.health = 1.f;
         if (type == P::Coral || type == P::BloodStinger) s.health = float(s.copy);
         s.preload = s.reload;
@@ -461,10 +461,10 @@ void CExpansionBehavior::OnPetalHit(CPetal* raw, ERarity r, CEntity* target, flo
         Exhaust(p);
     }
 }
-void CExpansionBehavior::OnPetalDamageDealt(CPetal*, ERarity r, CFlower* f, CEntity* target, float actual, EDamageType)
+void CExpansionBehavior::OnPetalDamageDealt(CPetal*, ERarity, CFlower* f, CEntity* target, float actual, EDamageType)
 {
     if (type == P::Fang && f && target && target != f && !CheckTeam(f->Team(), target->Team()) && actual > 0.f)
-        f->Heal(actual * .35f / std::pow(std::sqrt(3.f), float(std::max(0, GetLevel(r) - 6))));
+        f->Heal(actual * .35f);
 }
 void CExpansionBehavior::OnFlowerKilledEntity(CPetal* raw, ERarity, CFlower* f, CEntity* target)
 {
@@ -697,13 +697,13 @@ void CExpansionBehavior::OnTick(CPetal* raw, ERarity r, CFlower* f, float dt)
         f->MarkFinalStatsDirty();
     }
     if (type == P::Starfish && f->Health() < .75f * f->GetFinalStats()->max_health)
-        f->Heal(std::min(.75f * f->GetFinalStats()->max_health - f->Health(), 2.25f * HealScale(r) * dt * f->GetFinalStats()->recovery_multiplier));
+        f->Heal(std::min(.75f * f->GetFinalStats()->max_health - f->Health(), 2.25f * Scale(r) * dt * f->GetFinalStats()->recovery_multiplier));
     if (type == P::Totem)
     {
         float time = 0.f;
         for (float& remaining : p->healing_stacks) { time += std::min(remaining,dt); remaining -= dt; }
         std::erase_if(p->healing_stacks,[](float t){return t<=0.f;});
-        f->Heal(HealScale(r) * time * f->GetFinalStats()->recovery_multiplier);
+        f->Heal(Scale(r) * time * f->GetFinalStats()->recovery_multiplier);
     }
     if (type == P::MysteriousPowder)
     {
@@ -791,7 +791,7 @@ void CExpansionBehavior::OnTick(CPetal* raw, ERarity r, CFlower* f, float dt)
         {
             AdvanceAttractionMotion(p,target,.3f,dt,!p->m_target_ref.RefersTo(target->GetHandle()));
             p->m_target_ref=target->GetHandle();
-            if(p->IsCollision(*target)) { target->GrantShield(7.f*HealScale(r)); Exhaust(p); }
+            if(p->IsCollision(*target)) { target->GrantShield(7.f*ReducedScale(r)); Exhaust(p); }
             return;
         }
     }

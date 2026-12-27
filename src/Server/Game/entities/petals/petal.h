@@ -371,9 +371,6 @@ class CMagicEyePetal final : public CMagicNoCollisionPetal
     using CMagicNoCollisionPetal::CMagicNoCollisionPetal;
 
     float m_trigger_cooldown = 0.f;
-    float m_charge_seconds = 0.f;
-    bool m_wait_for_release = false;
-    float Power() const;
 };
 
 class CShovelPetal : public CPetal

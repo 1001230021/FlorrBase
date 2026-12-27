@@ -8,6 +8,7 @@ const outputPath = path.join(root, "web", "src", "generated_magic_petal_data.js"
 const source = fs.readFileSync(sourcePath, "utf8");
 const names = [
   "orb_mana_restore_common", "base_mana_capacity_common", "magic_leaf_mana_regen_common",
+  "magic_missile_damage_common", "magic_missile_reload_seconds", "magic_missile_lifetime",
   "magic_lightning_damage_common", "magic_lightning_mana_cost_common",
   "magic_lightning_reload_seconds", "magic_cactus_mana_capacity_common",
 ];

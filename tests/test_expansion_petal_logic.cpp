@@ -17,13 +17,13 @@ TEST(ExpansionBloodStingerGroupDamageAndSelfCostSurviveCopyChanges)
         }
     }
 }
-TEST(ExpansionHealingCurveChangesAfterMythic)
+TEST(ExpansionReducedScalePreservesNonHealingStats)
 {
     using namespace expansion_logic;
-    CHECK_NEAR(HealingScale(6),243,0.0001);
-    CHECK_NEAR(HealingScale(7),420.88835,0.001);
-    CHECK_NEAR(HealingScale(8),729,0.001);
-    CHECK_NEAR(2.f*HealingScale(9),2525.3301,0.01);
+    CHECK_NEAR(ReducedScale(6),243,0.0001);
+    CHECK_NEAR(ReducedScale(7),420.88835,0.001);
+    CHECK_NEAR(ReducedScale(8),729,0.001);
+    CHECK_NEAR(2.f*ReducedScale(9),2525.3301,0.01);
 }
 TEST(ExpansionPharaohCrownSummonsTwoLevelsBelowWithCommonFloor)
 {

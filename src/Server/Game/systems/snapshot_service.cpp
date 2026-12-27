@@ -710,13 +710,6 @@ void PopulateMobSnapshot(ServerEntitySnap& snap, const CMobBase& mob, const CEnt
     {
         // 花类生物同样下发槽位，客户端据此绘制触角、王冠等外观花瓣。
         snap.primary_slots = CSnapshotService::BuildPrimarySlots(*flower);
-        for (const auto& slot : flower->GetSlots())
-        {
-            if (slot.m_runtime_type != ToPetalType(EModPetalType::MagicEye)) continue;
-            for (const auto* copy : slot.m_p_petals)
-                if (const auto* eye = dynamic_cast<const CMagicEyePetal*>(copy); eye && eye->m_charge_seconds > 0.f)
-                    snap.runtime_value = eye->m_charge_seconds;
-        }
         if (const auto* player_flower = dynamic_cast<const CPlayerFlower*>(flower))
         {
             if (mob.GetMobType() == EMobType::PlayerFlower) snap.name = player_flower->m_name;

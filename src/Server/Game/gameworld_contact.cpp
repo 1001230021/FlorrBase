@@ -76,7 +76,7 @@ EEntityTickMode EffectiveTickMode(const CEntity* entity)
 // 高速投射物可能一帧越过整个目标；按相对运动线段与合并半径检测扫掠命中。
 bool SweptProjectileTouches(const CEntity& lhs, const CEntity& rhs)
 {
-    if (!dynamic_cast<const CProjectile*>(&lhs) && !dynamic_cast<const CProjectile*>(&rhs)) return false;
+    if (!lhs.IsEntityType(EEntityType::Projectile) && !rhs.IsEntityType(EEntityType::Projectile)) return false;
 
     const florrbt::Vector2f start = lhs.PrevPos() - rhs.PrevPos();
     const florrbt::Vector2f motion = (lhs.Pos() - rhs.Pos()) - start;
@@ -357,6 +357,7 @@ void ResolveCarryConstraints(const std::vector<CEntity*>& entities)
 {
     for (CEntity* entity : entities)
     {
+        if (!entity || !entity->IsEntityType(EEntityType::Mob)) continue;
         auto* mob = dynamic_cast<CMobBase*>(entity);
         if (!mob || mob->IsMarkedForDes() || mob->IsDead()) continue;
 

@@ -202,9 +202,9 @@ SPetalStats CMagicMissileBehavior::GetPetalStats(ERarity rarity) const
 {
     const float scale = MagicAttributeScale(rarity);
     SPetalStats stats;
-    stats.damage = 35.f * scale;
+    stats.damage = magic_petal_data::magic_missile_damage_common * scale;
     stats.health = 2.f * scale;
-    stats.reload = 0.1f;
+    stats.reload = magic_petal_data::magic_missile_reload_seconds;
     stats.preload = 0.f;
     stats.copy = 1;
     stats.mass = game_config::default_missile_mass;
@@ -216,16 +216,13 @@ void CMagicMissileBehavior::OnPetalHit(CPetal* owner, ERarity rarity, CEntity* t
 {
     CMissileBehavior::OnPetalHit(owner, rarity, target, damage);
     if (const auto* missile = dynamic_cast<const CMissilePetal*>(owner))
-        damage *= 1.f + 5.f * missile->MagicCharge();
-}
-
-float CMagicEyePetal::Power() const
-{
-    const float t = m_charge_seconds;
-    if (t < .4f) return 1.f + std::max(0.f, t - .1f) * (.5f / .3f);
-    if (t < .8f) return 1.5f + (t - .4f) * 2.5f;
-    if (t < 1.f) return 2.5f + (t - .8f) * 7.5f;
-    return 4.f - 2.f * std::clamp((t - 1.1f) / .2f, 0.f, 1.f);
+    {
+        const auto* flower = dynamic_cast<const CFlower*>(missile->GetOwner());
+        const float capacity = flower ? flower->GetMaxMana() : 0.f;
+        const float pools = capacity / MagicBaseManaCapacity(rarity);
+        const float power = 1.f + .5f * std::clamp(pools - 1.f, 0.f, 2.f);
+        damage *= power * (1.f + 5.f * missile->MagicCharge());
+    }
 }
 
 SPetalStats CMagicEyeBehavior::GetPetalStats(ERarity) const
@@ -253,28 +250,18 @@ void CMagicEyeBehavior::OnTick(CPetal* raw_owner, ERarity rarity, CFlower* flowe
     owner->Pos() = flower->Pos();
     owner->PrevPos() = flower->Pos();
     owner->m_vel = {};
-    if (!(dt > 0.f) || !std::isfinite(dt)) return;
-    owner->m_trigger_cooldown = std::max(0.f, owner->m_trigger_cooldown - dt);
-    if (owner->m_wait_for_release || flower->IsDead())
-    {
-        owner->m_charge_seconds = 0.f;
-        owner->m_wait_for_release = flower->m_defending;
+    owner->m_trigger_cooldown =
+        std::max(0.f, owner->m_trigger_cooldown - std::max(0.f, std::isfinite(dt) ? dt : 0.f));
+
+    if (!flower->m_defending || flower->IsDead() ||
+        owner->m_trigger_cooldown > game_config::entity_collision_epsilon ||
+        flower->Mana() <= game_config::entity_collision_epsilon)
         return;
-    }
-    if (owner->m_trigger_cooldown > game_config::entity_collision_epsilon) return;
-    if (flower->m_defending)
-    {
-        owner->m_charge_seconds = std::min(1.3f, owner->m_charge_seconds + dt);
-        return;
-    }
-    if (owner->m_charge_seconds <= 0.f) return;
-    const float fraction = std::clamp(owner->m_charge_seconds, .1f, 1.f);
-    const float power = owner->Power();
-    owner->m_charge_seconds = 0.f;
-    const float spent = flower->Mana() * fraction;
-    auto* world = flower->GameWorld();
-    if (!world || spent <= game_config::entity_collision_epsilon || !flower->TryConsumeMana(spent)) return;
-    world->ChainLightning(*flower, spent * MagicEyeDamagePerMana(rarity) * power, 7, flower);
+
+    const float spent = flower->Mana() * 0.5f;
+    if (!flower->TryConsumeMana(spent)) return;
+    if (CGameWorld* world = flower->GameWorld())
+        world->ChainLightning(*flower, spent * MagicEyeDamagePerMana(rarity), 7, flower);
     owner->m_trigger_cooldown = 1.f;
 }
 
@@ -284,8 +271,6 @@ void CMagicEyeBehavior::OnPetalSpawned(CPetal* raw_owner, ERarity, CFlower* flow
     if (!owner) return;
     owner->m_hidden = true;
     owner->m_trigger_cooldown = 0.f;
-    owner->m_charge_seconds = 0.f;
-    owner->m_wait_for_release = false;
     if (flower)
     {
         owner->Pos() = flower->Pos();

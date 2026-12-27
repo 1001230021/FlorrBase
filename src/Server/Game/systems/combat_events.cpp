@@ -52,11 +52,18 @@ void CCombatEventSystem::Touch(CEntity& entity)
     for (int depth = 0; current && depth < 8; ++depth)
     {
         if (current->GameWorld() != &m_world) return;
-        if (dynamic_cast<CMobBase*>(current))
+        if (current->IsEntityType(EEntityType::Mob))
         {
             const auto handle = current->GetHandle();
-            if (handle.IsValid() && m_queued_views.insert(handle).second) m_dirty_views.push_back(handle);
+            // Most events affect one pair. The first two live handles stay in
+            // the LIFO vector only, so ordinary contacts allocate no hash nodes.
+            if (!handle.IsValid() || (!m_dirty_views.empty() && m_dirty_views[0] == handle) ||
+                (m_dirty_views.size() >= 2 && m_dirty_views[1] == handle)) return;
+            if (m_dirty_views.size() < 2 || m_queued_views.insert(handle).second)
+                m_dirty_views.push_back(handle);
+            return;
         }
+        if (!current->IsEntityType(EEntityType::Projectile)) return;
         const auto* projectile = dynamic_cast<const CProjectile*>(current);
         CEntity* next = projectile ? projectile->GetOwner() : nullptr;
         if (next == current) return;
@@ -94,7 +101,9 @@ void CCombatEventSystem::Flush()
             }
             if (!m_dirty_views.empty())
             {
-                const auto handle = m_dirty_views.back(); m_dirty_views.pop_back(); m_queued_views.erase(handle);
+                const auto handle = m_dirty_views.back();
+                if (m_dirty_views.size() > 2) m_queued_views.erase(handle);
+                m_dirty_views.pop_back();
                 if (auto* owner = dynamic_cast<CMobBase*>(m_world.ResolveEntity(handle))) owner->CommitActionView();
                 if (m_failed) throw std::runtime_error("Nested combat view publication failed");
             }

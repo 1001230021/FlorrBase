@@ -6,7 +6,8 @@
 namespace expansion_logic
 {
 inline float Scale(int level) { return std::pow(3.f, static_cast<float>(std::max(1, level) - 1)); }
-inline float HealingScale(int level)
+// Reduced growth is for non-healing stats such as armor and absorption.
+inline float ReducedScale(int level)
 {
     return std::pow(3.f, std::min(5.f, float(std::max(1, level) - 1))) *
            std::pow(std::sqrt(3.f), float(std::max(0, level - 6)));

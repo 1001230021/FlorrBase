@@ -17,17 +17,25 @@ function render(text,path) {
   writeFileSync(path,html,{flag:"wx"});
   console.log(tape.name,tape.times.length,"frames",tape.markers.length,"markers",resolve(path));
 }
-if (action === "sample" && input && output) {
-  const log = execFileSync(resolve(input),["WorldDemoRecordsWholeWorld"],{
+const scenarios = new Map([
+  ["sample", ["WorldDemoRecordsWholeWorld", "garden", "world"]],
+  ["missile", ["MagicMissileContinuousFireDemo", "magic-missile", "magic-missile"]],
+  ["missile-load", ["MissileLoadDemo", "missile-load", "missile-load"]],
+  ["healing", ["HealingGrowthDemo", "healing", "healing"]],
+  ["eye", ["MagicEyeMovementDemo", "magic-eye", "magic-eye"]],
+]);
+if (scenarios.has(action) && input && output) {
+  const [scenario,recording,preview] = scenarios.get(action);
+  const log = execFileSync(resolve(input),[scenario],{
     cwd:root,encoding:"utf8",timeout:90000,maxBuffer:32*1024*1024,windowsHide:true,
     env:{...process.env,FBT_WORLD_TRACE:"1"}
   });
   const text = log.split(/\r?\n/).filter(s=>s.startsWith("FBT_WORLD ")).map(s=>s.slice(10)).join("\n")+"\n";
   openWorldDemo(text);
   mkdirSync(output,{recursive:true});
-  writeFileSync(join(output,"garden.fbtdemo"),text,{flag:"wx"});
-  render(text,join(output,"world.html"));
+  writeFileSync(join(output,recording+".fbtdemo"),text,{flag:"wx"});
+  render(text,join(output,preview+".html"));
 } else if (action === "view" && input && output) {
   if (statSync(input).size>limit) throw Error("Demo too large");
   render(readFileSync(input,"utf8"),output);
-} else throw Error("Usage: sample <runtime-tests> <directory> | view <demo> <html>");
+} else throw Error("Usage: sample|missile|missile-load|eye|healing <runtime-tests> <directory> | view <demo> <html>");

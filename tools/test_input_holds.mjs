@@ -144,15 +144,32 @@ check("blur mid-hold then late keyup does not reverse movement", () => {
   assert.deepEqual(ctx.move, { x: 0, y: 0 });
 });
 
-check("stale repeating hold is pruned when keyup is lost", () => {
-  down("d");
-  down("d", { repeat: true });
-  assert.deepEqual(ctx.move, { x: 1, y: 0 });
-  // Repeats stop arriving because the release was dropped on the floor.
-  assert.equal(pruneStaleInputHolds(clock + 400), false, "must not prune early");
-  assert.deepEqual(ctx.move, { x: 1, y: 0 });
-  assert.equal(pruneStaleInputHolds(clock + 3000), true, "must prune when silent");
-  assert.deepEqual(ctx.move, { x: 0, y: 0 });
+check("movement survives repeat switching between multiple keys", () => {
+  for (const [forward, right, back] of [["w","d","s"], ["arrowup","arrowright","arrowdown"]]) {
+    down(forward);
+    down(forward, { repeat: true });
+    down(right);
+    clock += 3000;
+    down(right, { repeat: true });
+    pruneStaleInputHolds(clock);
+    assert.deepEqual(ctx.move, { x: 1, y: -1 });
+    down(back);
+    assert.deepEqual(ctx.move, { x: 1, y: 0 });
+    up(right);
+    up(back);
+    pruneStaleInputHolds(clock + 60000);
+    assert.deepEqual(ctx.move, { x: 0, y: -1 });
+    up(forward);
+  }
+});
+
+check("stale repeating attack is still pruned when keyup is lost", () => {
+  down("space");
+  down("space", { repeat: true });
+  assert.equal(ctx.attacking, true);
+  assert.equal(pruneStaleInputHolds(clock + 400), false);
+  assert.equal(pruneStaleInputHolds(clock + 3000), true);
+  assert.equal(ctx.attacking, false);
 });
 
 check("a hold that never repeated is never pruned", () => {
