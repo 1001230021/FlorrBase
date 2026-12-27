@@ -42,9 +42,16 @@
           "petals",
           "mobs",
           "mob_drops",
-          "modes"
+          "modes",
+          "overrides"
         ]
       }
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 0
     }
   }
 }

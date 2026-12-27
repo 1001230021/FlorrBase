@@ -83,6 +83,27 @@ TEST(MobContentInheritedStatsAndRollback)
     CHECK(bee.BuildStats(ERarity::Common).radius == 12);
     CHECK(bee.BuildStats(ERarity::Rare).damage == 2 * ScaleMobStats(bee.m_base_stats, ERarity::Rare).damage);
     CHECK(dynamic_cast<CMeleeController*>(bee.m_controller_factory(ERarity::Common).get()));
+    const auto add = [&](const char* name, int priority, int damage) {
+        const auto dir = root / name;
+        std::filesystem::create_directories(dir);
+        std::ofstream(dir / "pack.json") << R"({"format":1,"namespace":")" << name
+            << R"(","revision":1,"dependencies":{"base":1},"content":["overrides"],"priority":)" << priority << "}";
+        std::ofstream(dir / "overrides.json") << R"({"format":1,"mobs":{"base:bee":{"stats":{"damage":)"
+            << damage << "}}}}";
+    };
+    add("zlow",10,20);
+    add("ahigh",20,25);
+    CHECK(mob_content::Compile(&root,defs,error));
+    CHECK(defs[1].prototype.BuildStats(ERarity::Common).damage == 25);
+    CHECK(defs[1].prototype.BuildStats(ERarity::Common).radius == 12);
+    add("ahigh",10,25);
+    CHECK(!mob_content::Compile(&root,defs,error));
+    CHECK(error.find("conflict") != std::string::npos);
+    CHECK(defs[1].prototype.BuildStats(ERarity::Common).damage == 25);
+    for (const auto* name : {"zlow","ahigh"})
+        std::filesystem::rename(root / name, Session().directory / name);
+    CHECK(mob_content::Compile(&root,defs,error));
+    CHECK(defs[1].prototype.BuildStats(ERarity::Common).damage == 16);
     const auto* previous = defs.data();
     std::ofstream(file) << R"({"format":1,"mobs":[{"id":"bee","extends":"bee"}]})";
     CHECK(!mob_content::Compile(&root, defs, error));

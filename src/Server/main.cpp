@@ -201,9 +201,10 @@ int main(int argc, char** argv)
         }
     }
 
-    if (argc >= 2 && std::string_view(argv[1]) == "--check-packs")
+    const bool trace_packs = argc >= 2 && std::string_view(argv[1]) == "--trace-packs";
+    if (trace_packs || (argc >= 2 && std::string_view(argv[1]) == "--check-packs"))
     {
-        if (argc > 3) { std::cerr << "Usage: FlorrBt_Server --check-packs [directory]\n"; return 2; }
+        if (argc > 3) { std::cerr << "Usage: FlorrBt_Server --check-packs|--trace-packs [directory]\n"; return 2; }
         if (argc == 2) NormalizeServerWorkingDirectory();
         const std::filesystem::path root(argc == 3 ? argv[2] : "data/packs");
         CModeCatalog catalog;
@@ -215,6 +216,15 @@ int main(int argc, char** argv)
             !petal_content::Compile(&root, petals, error) || !mob_content::Compile(&root, mobs, error) ||
             !mob_content::CompileDrops(&root, drops, error))
         { std::cerr << error << '\n'; return 1; }
+        if (trace_packs)
+        {
+            for (const auto& petal : petals)
+                if (!petal.from_file) std::cout << "petals/" << GetPetalTypeName(petal.id) << " <- static\n";
+            for (const auto& mob : mobs)
+                if (!mob.from_file) std::cout << "mobs/" << GetMobTypeName(mob.type) << " <- static\n";
+            try { pack_catalog::Trace(root, std::cout); }
+            catch (const std::exception& ex) { std::cerr << ex.what() << '\n'; return 1; }
+        }
         std::cout << "Validated " << petals.size() << " petals, " << mobs.size() << " mobs, "
                   << drops.size() << " drop tables, " << catalog.Entries().size() << " modes\n";
         return 0;

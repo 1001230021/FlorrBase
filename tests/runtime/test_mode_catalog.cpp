@@ -57,6 +57,33 @@ TEST(ModePackDependencyFailurePreservesPublishedRules)
     CHECK(catalog.Find("garden:score_race") == original);
 }
 
+TEST(ModePackOverridesRespectRevisionAndPreserveLiveRules)
+{
+    const auto root = Session().directory / "mode-layers";
+    std::filesystem::create_directories(root / "garden/modes");
+    std::filesystem::create_directories(root / "balance");
+    Save(root / "garden/pack.json", R"({"format":1,"namespace":"garden","revision":1,
+        "dependencies":{},"content":["modes"]})");
+    Save(root / "garden/modes/race.json", PackText());
+    Save(root / "balance/pack.json", R"({"format":1,"namespace":"balance","revision":1,
+        "dependencies":{"garden":1},"content":["overrides"],"priority":10})");
+    const auto file = root / "balance/overrides.json";
+    Save(file,R"({"format":1,"modes":{"garden:score_race":{"revision":2}}})");
+    CModeCatalog catalog;
+    std::string error;
+    CHECK(catalog.Load(root, 50ms, error, true));
+    const auto live = catalog.Find("garden:score_race");
+    CHECK(live); if (!live) return;
+    CHECK(live->Pack().revision == 2);
+    Save(file,R"({"format":1,"modes":{"garden:score_race":{"revision":1}}})");
+    CHECK(!catalog.Load(root, 50ms, error, true));
+    CHECK(catalog.Find("garden:score_race") == live);
+    Save(file,R"({"format":1,"modes":{"garden:score_race":{"revision":3}}})");
+    CHECK(catalog.Load(root, 50ms, error, true));
+    CHECK(catalog.Find("garden:score_race")->Pack().revision == 3);
+    CHECK(live->Pack().revision == 2);
+}
+
 TEST(ModePackWindowRequiresActualStep)
 {
     const auto directory = Session().directory / "short-window";

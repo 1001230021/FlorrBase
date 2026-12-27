@@ -63,7 +63,7 @@ node tools/web_client_server.js
 
 ## 数据包
 
-服务端从 `data/packs/` 加载原型、掉落表和模式。部署前在服务端工作目录运行 `FlorrBt_Server --check-packs`。目录结构、依赖版本、继承和旧版迁移见[数据包指南](docs/DATA_PACKS.md)。
+服务端从 `data/packs/` 加载原型、掉落表和模式。部署前在服务端工作目录运行 `FlorrBt_Server --check-packs`。使用 `FlorrBt_Server --trace-packs` 查询覆盖顺序与字段来源。目录结构、依赖版本、继承、平衡包配置和旧版迁移见[数据包指南](docs/DATA_PACKS.md)。
 
 ## 对局与模式包
 

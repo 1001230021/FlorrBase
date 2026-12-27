@@ -7,7 +7,6 @@
 #include <array>
 #include <cmath>
 #include <algorithm>
-#include <fstream>
 #include <initializer_list>
 #include <stdexcept>
 
@@ -15,7 +14,7 @@ namespace
 {
 using namespace fbs::mode;
 namespace fs = std::filesystem;
-constexpr std::size_t max_bytes = 64 * 1024;
+
 
 void Fields(json_t* obj, std::string_view path, std::initializer_list<std::string_view> allowed)
 {
@@ -41,23 +40,6 @@ int Number(const json_t* obj, const char* key, int maximum)
     if (!json_is_integer(value) || json_integer_value(value) <= 0 || json_integer_value(value) > maximum)
         throw std::invalid_argument(std::string(key) + ": expected integer 1.." + std::to_string(maximum));
     return static_cast<int>(json_integer_value(value));
-}
-
-SModePack Parse(json_t* root);
-
-SModePack Read(const fs::path& file)
-{
-    std::ifstream input(file, std::ios::binary);
-    if (!input) throw std::invalid_argument("cannot open");
-    std::string bytes(max_bytes + 1, '\0');
-    input.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    if (input.bad() || !input.eof()) throw std::invalid_argument("read failed or exceeds 64 KiB");
-    json_error_t error{};
-    std::unique_ptr<json_t, decltype(&json_decref)> root(
-        json_loadb(bytes.data(), input.gcount(), JSON_REJECT_DUPLICATES, &error), json_decref);
-    if (!root) throw std::invalid_argument(std::to_string(error.line) + ":" +
-                                            std::to_string(error.column) + ": " + error.text);
-    return Parse(root.get());
 }
 
 constexpr std::array triggers{"phase_start", "second", "zone_held", "player_defeated"};
@@ -283,12 +265,10 @@ bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds ste
     {
         const auto files = pack_catalog::Modes(directory, unified);
         decltype(m_entries) next;
-        for (const auto& [file, ns] : files)
+        for (const auto& [file, ns, root] : files)
         {
             current = file;
-            const auto pack = Read(file);
-            if (!ns.empty() && !pack.id.starts_with(ns + ":"))
-                throw std::invalid_argument("mode outside namespace " + ns);
+            const auto pack = Parse(root.get());
             std::string reason;
             auto definition = Compile(pack, step, reason);
             if (!definition) throw std::invalid_argument(reason);

@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "minProperties": 2,
+  "required": [
+    "format"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "petals": {
+      "$ref": "#/$defs/targets"
+    },
+    "mobs": {
+      "$ref": "#/$defs/targets"
+    },
+    "mob_drops": {
+      "$ref": "#/$defs/targets"
+    },
+    "modes": {
+      "$ref": "#/$defs/targets"
+    }
+  },
+  "$defs": {
+    "patch": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "id",
+            "extends",
+            "abstract",
+            "format"
+          ]
+        }
+      }
+    },
+    "targets": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z0-9_-]{1,48}:[a-z0-9_-]{1,48}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/patch"
+      }
+    }
+  }
+}

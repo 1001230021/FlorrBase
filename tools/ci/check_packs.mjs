@@ -54,7 +54,52 @@ try {
   write(petals,flowers);
   assert.equal(check(),expected);
   assert.equal(check(null,"--content-manifest"),manifest);
+  const overlay = (name,priority,content) => {
+    mkdirSync(join(root,name));
+    write(name+"/pack.json",{format:1,namespace:name,revision:1,priority,
+      dependencies:{base:1,garden:1},content:["overrides"]});
+    write(name+"/overrides.json",{format:1,...content});
+  };
+  const phases = read("garden/modes/score_race.json").phases;
+  phases[0].victory.score_limit = 15;
+  overlay("zlow",10,{
+    mobs:{"base:beetle":{stats:{damage:12},growth:{mass_factor:7}}},
+    petals:{"base:missile":{params:{damage_scale:1.1}}},
+    mob_drops:{"base:beetle":{Common:{PrivetBerry:{Unusual:0.25}}}},
+    modes:{"garden:score_race":{revision:2,phases}}
+  });
+  overlay("ahigh",20,{mobs:{"base:beetle":{stats:{damage:18}}}});
+  overlay("peer",10,{mobs:{"base:beetle":{stats:{radius:16}}}});
+  assert.equal(check(),expected);
+  const trace = check(null,"--trace-packs");
+  assert.equal(trace,check(null,"--trace-packs"));
+  assert.ok(trace.indexOf("load zlow ") < trace.indexOf("load ahigh "));
+  for (const line of [
+    "mobs/base:beetle/stats/damage <- ahigh/overrides.json@20",
+    "mobs/base:beetle/stats/radius <- peer/overrides.json@10",
+    "mobs/base:beetle/growth/profile <- traits/mobs.json#traits:soldier",
+    "mobs/base:beetle/growth/mass_factor <- zlow/overrides.json@10",
+    "petals/base:missile/params/damage_scale <- zlow/overrides.json@10",
+    "mob_drops/base:beetle/Common/PrivetBerry/Unusual <- zlow/overrides.json@10",
+    "modes/garden:score_race/phases <- zlow/overrides.json@10"
+  ]) assert.ok(trace.includes(line),line);
+  assert.equal(check(null,"--content-manifest"),manifest);
+  reject("ahigh/pack.json",x=>x.priority=10,/conflict mobs\/base:beetle\/stats\/damage.*ahigh.*zlow/);
+  reject("ahigh/pack.json",x=>x.priority=-1,/priority/);
+  reject("ahigh/pack.json",x=>x.priority=1.5,/priority/);
+  reject("ahigh/pack.json",x=>delete x.dependencies.base,/direct dependency/);
+  reject("base/pack.json",x=>x.priority=100,/priority below/);
+  const patch = "ahigh/overrides.json";
+  reject(patch,x=>x.mobs["base:unknown"]={stats:{damage:1}},/unknown target/);
+  reject(patch,x=>x.mobs["base:beetle"].id="base:bee",/protected/);
+  reject(patch,x=>x.mobs["base:beetle"].extends="bee",/protected/);
+  reject(patch,x=>x.mobs["base:beetle"].stats.damage=-1,/damage/);
+  reject("peer/overrides.json",x=>x.mobs["base:beetle"].stats=1,/conflict.*stats/);
+  reject("zlow/overrides.json",x=>x.modes["garden:score_race"].revision=1,/increase revision/);
   if (process.argv[4]) cpSync(root,resolve(process.argv[4]),{recursive:true,force:false,errorOnExist:true});
+  for (const name of ["zlow","ahigh","peer"]) rmSync(join(root,name),{recursive:true});
+  assert.equal(check(),expected);
+  assert.doesNotMatch(check(null,"--trace-packs"),/overrides.json/);
   reject(base,x=>x.dependencies.traits=3,/requires traits/);
   reject(base,x=>x.dependencies.unknown=1,/requires unknown/);
   reject(base,x=>x.dependencies={},/undeclared/);
@@ -84,6 +129,7 @@ try {
   write(base,{format:1,namespace:"base",revision:1,dependencies:{},content:[]});
   assert.match(check(null,"--check-petals"),/Basic static/);
   assert.match(check(null,"--check-mobs"),/Bee static/);
+  assert.match(check(null,"--trace-packs"),/mobs\/Bee <- static/);
   assert.equal(check(null,"--content-manifest"),manifest);
   console.log("PASS",checks,"catalog checks");
 } finally {

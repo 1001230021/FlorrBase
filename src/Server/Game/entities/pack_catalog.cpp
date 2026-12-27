@@ -20,6 +20,7 @@ struct Pack
 {
     fs::path dir;
     json_int_t revision{};
+    int priority{};
     std::map<std::string, json_int_t> dependencies;
     std::set<std::string> content;
 
@@ -58,10 +59,16 @@ Pack Manifest(const fs::path& dir)
 {
     auto doc = Document(dir / "pack.json");
     auto* root = doc.get();
-    Fields(root, {"format","namespace","revision","dependencies","content"});
+    Fields(root, {"format","namespace","revision","dependencies","content","priority"});
     if (Text(root,"namespace") != dir.filename().string()) throw Error("namespace must match folder");
     Pack pack;
     pack.dir = dir;
+    if (auto* value = json_object_get(root,"priority"))
+    {
+        if (!json_is_integer(value) || json_integer_value(value) < 0 || json_integer_value(value) > 1000000)
+            throw Error("priority must be an integer in [0,1000000]");
+        pack.priority = static_cast<int>(json_integer_value(value));
+    }
     pack.revision = Revision(json_object_get(root,"revision"));
     auto* deps = json_object_get(root,"dependencies");
     auto* sections = json_object_get(root,"content");
@@ -77,7 +84,7 @@ Pack Manifest(const fs::path& dir)
     json_array_foreach(sections,i,value)
     {
         const std::string section = json_is_string(value) ? json_string_value(value) : "";
-        if ((section != "petals" && section != "mobs" && section != "mob_drops" && section != "modes") ||
+        if ((section != "petals" && section != "mobs" && section != "mob_drops" && section != "modes" && section != "overrides") ||
             !pack.content.insert(section).second)
             throw Error("invalid or repeated section: " + section);
     }
@@ -113,6 +120,8 @@ std::vector<Pack> Discover(const fs::path& root)
         {
             if (!packs.contains(dep) || packs.at(dep).revision < rev)
                 throw Error(name + " requires " + dep + " revision >= " + std::to_string(rev));
+            if (packs.at(dep).priority > pack.priority)
+                throw Error(name + ": priority below dependency " + dep);
             self(self,dep);
         }
         visiting.erase(name);
@@ -120,6 +129,9 @@ std::vector<Pack> Discover(const fs::path& root)
         ordered.push_back(pack);
     };
     for (const auto& entry : packs) visit(visit,entry.first);
+    std::stable_sort(ordered.begin(),ordered.end(),[](const Pack& a, const Pack& b) {
+        return a.priority < b.priority;
+    });
     return ordered;
 }
 
@@ -144,15 +156,138 @@ void Merge(json_t* target, json_t* source, unsigned depth = 0)
     }
 }
 
+using Sources = std::map<std::string,std::string>;
+
+struct Patch
+{
+    int priority;
+    std::string source;
+    Json value;
+};
+
+// Object branches may be shared at one priority, but leaf writes are exclusive.
+struct Writer
+{
+    std::string source;
+    bool object;
+};
+
+void Record(json_t* object, const std::string& source, Sources* origins,
+            std::map<std::string,Writer>* writers, const std::string& prefix, unsigned depth = 0)
+{
+    if (depth > 32) throw Error("override nesting limit: " + source);
+    const char* key;
+    json_t* value;
+    json_object_foreach(object,key,value)
+    {
+        const std::string_view name(key);
+        if (writers && (name.empty() || name.size() > 128 || name.find_first_of("/~") != name.npos))
+            throw Error(source + ": invalid override field");
+        const auto path = prefix + "/" + key;
+        const bool branch = json_is_object(value);
+        if (writers)
+        {
+            if (branch && !json_object_size(value)) throw Error(source + ": empty override " + path);
+            auto [it, inserted] = writers->try_emplace(path,Writer{source,branch});
+            if (!inserted && (!branch || !it->second.object))
+                throw Error("conflict " + path + " between " + it->second.source + " and " + source);
+        }
+        if (branch) Record(value,source,origins,writers,path,depth+1);
+        else if (origins)
+        {
+            const auto nested = path + "/";
+            auto it = origins->lower_bound(nested);
+            while (it != origins->end() && it->first.starts_with(nested)) it = origins->erase(it);
+            (*origins)[path] = source;
+        }
+        if (origins && branch) origins->erase(path);
+    }
+}
+
+struct Layers
+{
+    std::map<std::string,std::vector<Patch>> patches;
+    std::ostream* trace;
+
+    Layers(const std::vector<Pack>& packs, bool modes, std::ostream* output) : trace(output)
+    {
+        for (const auto& pack : packs)
+        {
+            const auto ns = pack.dir.filename().string();
+            if (trace && !modes) *trace << "load " << ns << " priority=" << pack.priority
+                                      << " revision=" << pack.revision << '\n';
+            if (!pack.content.contains("overrides")) continue;
+            const auto file = pack.dir / "overrides.json";
+            auto doc = Document(file);
+            Fields(doc.get(),{"format","petals","mobs","mob_drops","modes"});
+            if (json_object_size(doc.get()) == 1) throw Error(file.string() + ": empty overrides");
+            for (const std::string kind : {"petals","mobs","mob_drops","modes"})
+            {
+                auto* entries = json_object_get(doc.get(),kind.c_str());
+                if (!entries || modes != (kind == "modes")) continue;
+                if (!json_object_size(entries)) throw Error(file.string() + ": expected nonempty " + kind);
+                const char* key;
+                json_t* patch;
+                json_object_foreach(entries,key,patch)
+                {
+                    const std::string id(key);
+                    const auto target = kind + "/" + id;
+                    const auto source = ns + "/overrides.json@" + std::to_string(pack.priority);
+                    if (!pack.dependencies.contains(id.substr(0,id.find(':'))) || id != pack.Id(id,true))
+                        throw Error(source + ": target requires direct dependency " + target);
+                    if (!json_object_size(patch)) throw Error(source + ": empty patch " + target);
+                    for (const char* field : {"id","abstract","extends","format"})
+                        if (json_object_get(patch,field)) throw Error(source + ": protected " + target + "/" + field);
+                    if (patches.size() >= 1024 && !patches.contains(target)) throw Error("too many override targets");
+                    patches[target].push_back({pack.priority,source,Json(json_incref(patch),json_decref)});
+                }
+            }
+        }
+    }
+
+    void Apply(const std::string& target, json_t* row, const std::string& original, Sources& origins)
+    {
+        if (trace && !original.empty()) Record(row,original,&origins,nullptr,target);
+        auto found = patches.find(target);
+        if (found != patches.end())
+        {
+            int priority = -1;
+            std::map<std::string,Writer> writers;
+            for (const auto& patch : found->second)
+            {
+                if (priority != patch.priority) writers.clear();
+                priority = patch.priority;
+                Record(patch.value.get(),patch.source,trace ? &origins : nullptr,&writers,target);
+                if (target.starts_with("modes/") &&
+                    json_integer_value(json_object_get(patch.value.get(),"revision")) <=
+                    json_integer_value(json_object_get(row,"revision")))
+                    throw Error(patch.source + ": increase revision for " + target);
+                Merge(row,patch.value.get());
+                if (trace) *trace << "override " << target << " <- " << patch.source << '\n';
+            }
+            patches.erase(found);
+        }
+        if (trace)
+            for (const auto& [path,source] : origins) *trace << path << " <- " << source << '\n';
+    }
+
+    void Finish() const
+    {
+        if (!patches.empty())
+            throw Error(patches.begin()->second.front().source + ": unknown target " + patches.begin()->first);
+    }
+};
+
 struct Row
 {
+    Sources origins;
     Json source{nullptr,json_decref}, result{nullptr,json_decref};
     std::string parent;
     bool abstract{}, visiting{};
     unsigned depth{};
 };
 
-Json Prototypes(const std::vector<Pack>& packs, const char* kind)
+Json Prototypes(const std::vector<Pack>& packs, const char* kind, Layers& layers)
 {
     std::map<std::string,Row> rows;
     for (const auto& pack : packs)
@@ -191,11 +326,26 @@ Json Prototypes(const std::vector<Pack>& packs, const char* kind)
             row.depth += parent.depth;
             if (row.depth > 16) throw Error("prototype depth exceeded: " + id);
             row.result.reset(json_copy(parent.result.get()));
+            if (layers.trace)
+            {
+                const auto prefix = std::string(kind) + "/" + row.parent;
+                for (const auto& [path,source] : parent.origins)
+                    row.origins.emplace(std::string(kind) + "/" + id + path.substr(prefix.size()),source);
+            }
         }
         else row.result.reset(json_object());
         if (!row.result) throw std::bad_alloc();
         Merge(row.result.get(),row.source.get());
         if (json_object_set_new(row.result.get(),"id",json_string(id.c_str()))) throw std::bad_alloc();
+        const auto target = std::string(kind) + "/" + id;
+        if (layers.trace)
+        {
+            Record(row.source.get(),id.substr(0,id.find(':')) + "/" + kind + ".json#" + id,
+                   &row.origins,nullptr,target);
+            row.origins.erase(target + "/abstract");
+            row.origins.erase(target + "/extends");
+        }
+        layers.Apply(target,row.result.get(),"",row.origins);
         row.visiting = false;
         return row;
     };
@@ -209,7 +359,7 @@ Json Prototypes(const std::vector<Pack>& packs, const char* kind)
     return doc;
 }
 
-Json Drops(const std::vector<Pack>& packs)
+Json Drops(const std::vector<Pack>& packs, Layers& layers)
 {
     Json result(json_pack("{s:i,s:{}}","format",1,"drops"),json_decref);
     auto* target = json_object_get(result.get(),"drops");
@@ -226,6 +376,9 @@ Json Drops(const std::vector<Pack>& packs)
         {
             const auto id = pack.Id(key);
             if (json_object_get(target,id.c_str())) throw Error("duplicate drops: " + id);
+            if (!json_is_object(value)) throw Error("invalid drops: " + id);
+            Sources origins;
+            layers.Apply("mob_drops/" + id,value,pack.dir.filename().string() + "/mob_drops.json",origins);
             if (json_object_set(target,id.c_str(),value)) throw std::bad_alloc();
         }
     }
@@ -235,8 +388,15 @@ Json Drops(const std::vector<Pack>& packs)
 struct Catalog
 {
     Json petals, mobs, drops;
-    explicit Catalog(const std::vector<Pack>& packs)
-        : petals(Prototypes(packs,"petals")), mobs(Prototypes(packs,"mobs")), drops(Drops(packs)) {}
+    explicit Catalog(const std::vector<Pack>& packs, std::ostream* trace = nullptr)
+        : petals(nullptr,json_decref), mobs(nullptr,json_decref), drops(nullptr,json_decref)
+    {
+        Layers layers(packs,false,trace);
+        petals = Prototypes(packs,"petals",layers);
+        mobs = Prototypes(packs,"mobs",layers);
+        drops = Drops(packs,layers);
+        layers.Finish();
+    }
     Json Get(Kind kind) const
     {
         auto* doc = (kind == Kind::Petals ? petals : kind == Kind::Mobs ? mobs : drops).get();
@@ -265,7 +425,7 @@ content_json::Json Input(const fs::path& path, Kind kind) try
 }
 catch (const fs::filesystem_error& ex) { throw Error(ex.what()); }
 
-ModeFiles Modes(const fs::path& directory, bool unified)
+ModeFiles Modes(const fs::path& directory, bool unified, std::ostream* trace)
 {
     ModeFiles files;
     auto collect = [&](const fs::path& dir, const std::string& ns) {
@@ -276,14 +436,38 @@ ModeFiles Modes(const fs::path& directory, bool unified)
             if (item.path().extension() != ".json") continue;
             if (files.size() >= 256 || !fs::is_regular_file(item.symlink_status()))
                 throw Error("too many modes or invalid file: " + item.path().string());
-            files.emplace_back(item.path(),ns);
+            files.push_back({item.path(),ns});
         }
         if (before == files.size()) throw Error("no .json packs: " + dir.string());
-        std::sort(files.begin()+before,files.end());
+        std::sort(files.begin()+before,files.end(),[](const ModeFile& a, const ModeFile& b) {
+            return a.file < b.file;
+        });
     };
+    const auto packs = unified ? Discover(directory) : std::vector<Pack>{};
     if (!unified) collect(directory,"");
-    else for (const auto& pack : Discover(directory))
+    for (const auto& pack : packs)
         if (pack.content.contains("modes")) collect(pack.dir/"modes",pack.dir.filename().string());
+    Layers layers(packs,true,trace);
+    for (auto& [file,ns,root] : files)
+    {
+        try
+        {
+            root = Read(file);
+            if (!unified) continue;
+            const auto id = std::string(Text(root.get(),"id"));
+            if (!id.starts_with(ns + ":")) throw Error("mode outside namespace " + ns);
+            Sources origins;
+            layers.Apply("modes/" + id,root.get(),file.generic_string(),origins);
+        }
+        catch (const Error& ex) { throw Error(file.string() + ": " + ex.what()); }
+    }
+    layers.Finish();
     return files;
+}
+
+void Trace(const fs::path& directory, std::ostream& output)
+{
+    const Catalog catalog(Discover(directory),&output);
+    Modes(directory,true,&output);
 }
 }
