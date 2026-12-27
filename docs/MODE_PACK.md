@@ -4,6 +4,8 @@
 
 模式覆盖包需要直接依赖目标模式所属包，每层提高模式 revision。phases 数组整项替换。详见[覆盖与回滚](DATA_PACKS.md#独立平衡包)。
 
+使用 `packs inspect modes garden:score_race` 检查磁盘配置。用 `modes list` 核对当前加载版本，用 `modes active` 核对已开局会话。详见[数据包调试命令](DATA_PACKS.md#管理与调试命令)。
+
 ## 试跑
 
 从服务器工作目录启动，确保 `data/packs/garden/modes/` 可读。服务端控制台输入 `modes list` 查看目录。死亡竞赛等待房内输入下面的聊天命令。

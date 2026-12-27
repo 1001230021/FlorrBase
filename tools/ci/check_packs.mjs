@@ -18,6 +18,13 @@ function check(pattern, flag = "--check-packs") {
   ++checks;
   return run.stdout;
 }
+function tools(args, fail = false) {
+  const run = spawnSync(server,["--packs",...args],{cwd:scratch,encoding:"utf8",timeout:30000,windowsHide:true});
+  assert.equal(run.status,fail ? 1 : 0,run.error?.message ?? run.stderr + run.stdout);
+  if (fail) assert.equal(run.stdout,"");
+  ++checks;
+  return fail ? run.stderr : run.stdout;
+}
 function reject(file, edit, pattern) {
   const original = read(file);
   const changed = structuredClone(original);
@@ -71,6 +78,37 @@ try {
   overlay("ahigh",20,{mobs:{"base:beetle":{stats:{damage:18}}}});
   overlay("peer",10,{mobs:{"base:beetle":{stats:{radius:16}}}});
   assert.equal(check(),expected);
+  assert.match(tools(["list"]),/traits r2[\s\S]*base r1[\s\S]*ahigh r1 priority=20/);
+  assert.match(tools(["tree","garden"]),/garden r1[\s\S]*base r1[\s\S]*traits r2/);
+  assert.match(tools(["tree"]),/shared/);
+  assert.match(tools(["inspect","base"]),/requires traits>=2[\s\S]*required by garden/);
+  assert.match(tools(["inspect","mobs","base:beetle"]),/damage": 18[\s\S]*traits\/mobs.json#traits:soldier[\s\S]*ahigh\/overrides.json/);
+  assert.match(tools(["inspect","modes","garden:score_race"]),/score_limit": 15/);
+  assert.match(tools(["inspect","mob_drops","base:beetle"]),/Unusual": 0.25/);
+  assert.match(tools(["inspect","petals","base:missile"]),/damage_scale": 1.1/);
+  assert.match(tools(["inspect","bad"],true),/unknown namespace/);
+  assert.match(tools(["inspect","mobs","base:absent"],true),/unknown concrete/);
+  assert.match(tools(["export","bad"],true),/packs list/);
+  assert.match(tools(["conflicts"]),/no conflicts/);
+  const serialized = tools(["export"]);
+  assert.equal(tools(["--root",root,"export"]),serialized);
+  assert.match(tools(["--root",join(scratch,"absent"),"list"],true),/directory/);
+  assert.equal(tools(["export"]),serialized);
+  const output = JSON.parse(serialized);
+  assert.equal(output.source,"disk");
+  assert.deepEqual(output.mobs.find(row=>row.id==="base:beetle").stats,{damage:18,radius:16});
+  assert.equal(output.modes["garden:score_race"].revision,2);
+  assert.equal(output.petals.find(row=>row.id==="base:missile").params.damage_scale,1.1);
+  assert.equal(output.mob_drops["base:beetle"].Common.PrivetBerry.Unusual,0.25);
+  assert.ok(!serialized.includes('"extends"') && !serialized.includes('"abstract"'));
+  const original = read("peer/overrides.json");
+  write("peer/overrides.json",{format:1,mobs:{"base:beetle":{stats:{damage:6},growth:{mass_factor:2}}}});
+  const errors = tools(["conflicts"],true);
+  assert.match(errors,/stats\/damage.*peer.*zlow/);
+  assert.match(errors,/growth\/mass_factor.*peer.*zlow/);
+  assert.match(tools(["export"],true),/conflict/);
+  assert.match(tools(["list"]),/peer/);
+  write("peer/overrides.json",original);
   const trace = check(null,"--trace-packs");
   assert.equal(trace,check(null,"--trace-packs"));
   assert.ok(trace.indexOf("load zlow ") < trace.indexOf("load ahigh "));
@@ -129,6 +167,7 @@ try {
   write(base,{format:1,namespace:"base",revision:1,dependencies:{},content:[]});
   assert.match(check(null,"--check-petals"),/Basic static/);
   assert.match(check(null,"--check-mobs"),/Bee static/);
+  assert.ok(JSON.parse(tools(["export"])).static_defaults.mobs.includes("Bee"));
   assert.match(check(null,"--trace-packs"),/mobs\/Bee <- static/);
   assert.equal(check(null,"--content-manifest"),manifest);
   console.log("PASS",checks,"catalog checks");

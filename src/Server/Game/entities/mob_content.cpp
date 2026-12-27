@@ -1,4 +1,4 @@
-#include "pack_catalog.h"
+#include "pack_internal.h"
 #include "mob_content.h"
 #include "content_builder.h"
 #include "mob_behavior_internal.h"
@@ -278,7 +278,7 @@ const std::filesystem::path* OptionalFile(const std::filesystem::path& file)
 }
 }
 
-bool Compile(const std::filesystem::path* file, Definitions& definitions, std::string& error)
+static bool CompileInput(const std::filesystem::path* file, Definitions& definitions, std::string& error, json_t* document)
 {
     error.clear();
     std::string context;
@@ -289,7 +289,7 @@ bool Compile(const std::filesystem::path* file, Definitions& definitions, std::s
         std::array<json_t*, std::size(natives)> rows{};
         if (file)
         {
-            root = pack_catalog::Input(*file, pack_catalog::Kind::Mobs);
+            root = document ? Json(json_incref(document),json_decref) : pack_catalog::Input(*file, pack_catalog::Kind::Mobs);
             Fields(root.get(), {"format", "mobs"});
             auto* mobs = json_object_get(root.get(),"mobs");
             if (json_integer_value(json_object_get(root.get(),"format")) != 1 ||
@@ -328,6 +328,11 @@ bool Compile(const std::filesystem::path* file, Definitions& definitions, std::s
     }
 }
 
+bool Compile(const std::filesystem::path* file, Definitions& definitions, std::string& error)
+{
+    return CompileInput(file, definitions, error, nullptr);
+}
+
 bool Register(std::string& error)
 {
     const std::filesystem::path path(pack_catalog::Installed() ? "data/packs" : default_mobs);
@@ -351,14 +356,14 @@ bool Register(std::string& error)
     return true;
 }
 
-bool CompileDrops(const std::filesystem::path* file, Tables& tables, std::string& error)
+static bool CompileDropsInput(const std::filesystem::path* file, Tables& tables, std::string& error, json_t* document)
 {
     error.clear();
     if (!file) { tables.clear(); return true; }
     std::string context;
     try
     {
-        auto root = pack_catalog::Input(*file, pack_catalog::Kind::Drops);
+        auto root = document ? Json(json_incref(document),json_decref) : pack_catalog::Input(*file, pack_catalog::Kind::Drops);
         Fields(root.get(), {"format","drops"});
         auto* mobs = json_object_get(root.get(),"drops");
         if (json_integer_value(json_object_get(root.get(),"format")) != 1 || !json_is_object(mobs))
@@ -405,6 +410,11 @@ bool CompileDrops(const std::filesystem::path* file, Tables& tables, std::string
     catch (const Error& e) { error = file->string() + ": " + context + ": " + e.what(); return false; }
 }
 
+bool CompileDrops(const std::filesystem::path* file, Tables& tables, std::string& error)
+{
+    return CompileDropsInput(file, tables, error, nullptr);
+}
+
 bool RegisterDrops(std::string& error)
 {
     Tables tables;
@@ -423,5 +433,19 @@ bool RegisterDrops(std::string& error)
             { error = "failed to register validated drop"; return false; }
     }
     return true;
+}
+
+void ValidatePack(json_t* root, json_t* drops, json_t* defaults)
+{
+    Definitions defs;
+    std::string error;
+    const std::filesystem::path source("mobs");
+    if (!CompileInput(&source,defs,error,root)) throw Error(error);
+    Tables tables;
+    const std::filesystem::path loot("mob_drops");
+    if (!CompileDropsInput(&loot,tables,error,drops)) throw Error(error);
+    for (const auto& entry : defs)
+        if (!entry.from_file && json_array_append_new(defaults,json_string(std::string(GetMobTypeName(entry.type)).c_str())))
+            throw std::bad_alloc();
 }
 }

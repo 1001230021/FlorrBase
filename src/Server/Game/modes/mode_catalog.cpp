@@ -1,4 +1,4 @@
-#include "../entities/pack_catalog.h"
+#include "../entities/pack_internal.h"
 #include "mode_catalog.h"
 #include "../controllers/world_controller_factory.h"
 #include "../controllers/deathmatch/deathmatch_controller.h"
@@ -251,6 +251,44 @@ SModePack Parse(json_t* root)
 }
 }
 
+namespace
+{
+auto CompileModes(const pack_catalog::ModeFiles& files, std::chrono::milliseconds step,
+                  const CModeCatalog* previous)
+{
+    std::map<std::string,CModeCatalog::Definition,std::less<>> next;
+    for (const auto& entry : files)
+    {
+        try
+        {
+            const auto pack = Parse(entry.root.get());
+            std::string reason;
+            auto definition = CModeCatalog::Compile(pack,step,reason);
+            if (!definition) throw std::invalid_argument(reason);
+            if (!next.emplace(pack.id,std::move(definition)).second)
+                throw std::invalid_argument("duplicate id " + pack.id);
+            if (auto old = previous ? previous->Find(pack.id) : nullptr)
+            {
+                const auto& before = old->Pack();
+                if (pack.revision < before.revision || (pack.revision == before.revision && pack != before))
+                    throw std::invalid_argument(pack.id + ": increase revision for changed rules");
+                if (pack.revision == before.revision && old->Step() == step) next.at(pack.id) = old;
+            }
+        }
+        catch (const std::invalid_argument& ex)
+        {
+            throw std::invalid_argument(entry.file.string() + ": " + ex.what());
+        }
+    }
+    return next;
+}
+}
+
+void pack_catalog::detail::ValidateModes(const ModeFiles& files)
+{
+    CompileModes(files,std::chrono::milliseconds(CModeCatalog::StepMs()),nullptr);
+}
+
 CModeCatalog::Definition CModeCatalog::Find(std::string_view id) const
 {
     const auto it = m_entries.find(id);
@@ -260,33 +298,14 @@ CModeCatalog::Definition CModeCatalog::Find(std::string_view id) const
 bool CModeCatalog::Load(const fs::path& directory, std::chrono::milliseconds step, std::string& error, bool unified)
 {
     error.clear();
-    auto current = directory;
     try
     {
-        const auto files = pack_catalog::Modes(directory, unified);
-        decltype(m_entries) next;
-        for (const auto& [file, ns, root] : files)
-        {
-            current = file;
-            const auto pack = Parse(root.get());
-            std::string reason;
-            auto definition = Compile(pack, step, reason);
-            if (!definition) throw std::invalid_argument(reason);
-            if (!next.emplace(pack.id, std::move(definition)).second)
-                throw std::invalid_argument("duplicate id " + pack.id);
-            if (auto old = Find(pack.id))
-            {
-                const auto& before = old->Pack();
-                if (pack.revision < before.revision || (pack.revision == before.revision && pack != before))
-                    throw std::invalid_argument(pack.id + ": increase revision for changed rules");
-                if (pack.revision == before.revision && old->Step() == step) next.at(pack.id) = old;
-            }
-        }
+        auto next = CompileModes(pack_catalog::Modes(directory,unified),step,this);
         m_entries.swap(next);
         return true;
     }
     catch (const std::filesystem::filesystem_error& e) { error = e.what(); }
-    catch (const std::invalid_argument& e) { error = current.string() + ": " + e.what(); }
+    catch (const std::invalid_argument& e) { error = directory.string() + ": " + e.what(); }
     return false;
 }
 

@@ -566,6 +566,9 @@
     <ClCompile Include="src\Server\Game\entities\pack_catalog.cpp">
       <Filter>src\Server\Game\entities</Filter>
     </ClCompile>
+    <ClCompile Include="src\Server\Game\entities\pack_tools.cpp">
+      <Filter>src\Server\Game\entities</Filter>
+    </ClCompile>
     <ClCompile Include="src\Server\Game\entities\mob_behavior_dandelion.cpp">
       <Filter>src\Server\Game\entities</Filter>
     </ClCompile>
@@ -585,6 +588,12 @@
       <Filter>src\Server\Game\entities</Filter>
     </ClInclude>
     <ClInclude Include="src\Server\Game\entities\pack_catalog.h">
+      <Filter>src\Server\Game\entities</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Server\Game\entities\pack_internal.h">
+      <Filter>src\Server\Game\entities</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Server\Game\entities\pack_tools.h">
       <Filter>src\Server\Game\entities</Filter>
     </ClInclude>
     <ClInclude Include="src\Server\Game\entities\content_json.h">

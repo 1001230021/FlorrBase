@@ -16,6 +16,42 @@ node tools/ci/check_packs.mjs build/mode/Release/FlorrBt_Server.exe data/packs
 - 原型及掉落随进程启动加载。更改它们或依赖关系后重启服务端，续局时保留对应版本。`modes check` 和 `modes reload` 重新检查清单和模式，只更新模式目录。修改模式规则仍需提高模式自己的 revision。已开局的规则保持冻结。
 - `--check-petals 文件`、`--check-mobs 目录` 和 `--check-modes 目录` 继续支持独立旧格式。它们不解析跨文件继承。检查新包时使用 `--check-packs`。
 
+## 管理与调试命令
+
+控制台输入 `packs help` 查看用法，输入 `packs ` 后按 Tab 补全子命令。命令按请求读取工作目录下的 `data/packs`。输出中的 disk 指磁盘候选配置，可能与当前进程、冻结对局不同。所有查询均不发布原型，不重载模式。没有新目录的旧部署请先迁移。
+
+| 服务端控制台 | 用途 |
+|---|---|
+| `packs list` 或 `packs` | 按实际加载顺序列出包、版本、优先级和声明的内容 |
+| `packs inspect base` | 查看清单路径、直接依赖的最低版本和直接依赖它的包 |
+| `packs tree` | 从没有上游使用者的顶层包向下展开依赖，重复子树标记为 shared |
+| `packs tree garden` | 仅展开 garden 及其依赖。每行 r 后是已安装版本，requires>= 后是父包要求的最低版本 |
+| `packs inspect mobs base:beetle` | 查看展开后的具体生物 JSON、覆盖顺序和最终字段来源 |
+| `packs inspect petals base:missile` | 查看具体花瓣及其 Builder 参数 |
+| `packs inspect mob_drops base:beetle` | 查看该生物的掉落表 |
+| `packs inspect modes garden:score_race` | 查看磁盘上的最终模式定义。已加载模式和已开局会话分别使用 `modes list` 和 `modes active` |
+| `packs conflicts` | 汇总最多 100 项同优先级写入冲突。无此类冲突时再执行整包校验 |
+| `packs export` | 整包校验成功后写入独立的 `artifacts/pack-exports/<时间戳>/effective.json`，已有目录不会被覆盖 |
+
+清单、依赖和排序检查失败时先按首条错误修复。清单有效而内容有误时仍可使用 list、tree 和按包名 inspect。条目查询要求种类和完整 ID，只显示具体 JSON 条目。遇到覆盖冲突时，先运行 conflicts，按目标字段路径和双方来源修改文件，再执行整包检查。其他错误如未知 ID、非法数值和循环继承会按校验顺序报告首项。
+
+### 离线检查与导出
+
+无需启动服务端或连接数据库。控制台输出最多 100 行，每行最多 512 字节。批量检查、大型目录或需要完整输出时优先使用离线命令。在线命令同步读取磁盘，应避免在高负载对局中频繁执行。
+
+```powershell
+$server = "build/mode/Release/FlorrBt_Server.exe"
+& $server --packs tree garden
+& $server --packs inspect mobs base:beetle
+& $server --packs --root data/packs conflicts
+$config = & $server --packs --root data/packs export
+if ($LASTEXITCODE -eq 0) { $config | Set-Content -Encoding utf8 effective.json }
+```
+
+`--root` 只用于离线命令，路径直接指向包含各命名空间的目录。失败返回非零退出码，诊断写入标准错误。离线 export 成功时标准输出只包含 JSON。使用新文件名保存，避免覆盖本地数据。
+
+导出 format 1 包含 source、load_order、petals、mobs、mob_drops、modes 和 static_defaults。继承与覆盖已展开，模板和继承元数据已移除。static_defaults 按显示名列出已开放但本次回退至原生默认值的花瓣和生物槽位。未配置的 C++ 内部默认参数、纯代码注册表、派生掉落、账号和服务器 cfg 不在导出范围。文件用于排查与版本对比，不可直接用作启动包或续局快照。导出上限 32 MiB。
+
 ## 清单
 
 每个一级子目录必须含 [pack.json](pack.schema.json)。下例放在 `data/packs/traits/pack.json`。

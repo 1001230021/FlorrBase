@@ -1,4 +1,4 @@
-#include "../pack_catalog.h"
+#include "../pack_internal.h"
 #include "petal_content.h"
 #include "behaviors/basic.h"
 #include "behaviors/combat.h"
@@ -119,7 +119,7 @@ constexpr SSlot slots[] = {
 static_assert(content_builder::Disjoint(builders, slots, &SSlot::key, &SSlot::id));
 }
 
-bool Compile(const std::filesystem::path* path, Definitions& output, std::string& error)
+static bool CompileInput(const std::filesystem::path* path, Definitions& output, std::string& error, json_t* document)
 {
     error.clear();
     std::string context = path ? path->string() : "static petals";
@@ -130,7 +130,7 @@ bool Compile(const std::filesystem::path* path, Definitions& output, std::string
         std::array<json_t*, std::size(slots)> rows{};
         if (path)
         {
-            root = pack_catalog::Input(*path, pack_catalog::Kind::Petals);
+            root = document ? Json(json_incref(document),json_decref) : pack_catalog::Input(*path, pack_catalog::Kind::Petals);
             Fields(root.get(), {"format", "petals"});
             if (json_integer_value(json_object_get(root.get(), "format")) != 1)
                 throw Error("format: expected integer 1");
@@ -184,6 +184,11 @@ bool Compile(const std::filesystem::path* path, Definitions& output, std::string
     }
 }
 
+bool Compile(const std::filesystem::path* path, Definitions& output, std::string& error)
+{
+    return CompileInput(path, output, error, nullptr);
+}
+
 bool Register(std::string& error)
 {
     const std::filesystem::path path(pack_catalog::Installed() ? "data/packs" : default_path);
@@ -207,5 +212,16 @@ bool Register(std::string& error)
         }
     }
     return true;
+}
+
+void ValidatePack(json_t* root, json_t* defaults)
+{
+    Definitions defs;
+    std::string error;
+    const std::filesystem::path source("petals");
+    if (!CompileInput(&source,defs,error,root)) throw Error(error);
+    for (const auto& entry : defs)
+        if (!entry.from_file && json_array_append_new(defaults,json_string(std::string(GetPetalTypeName(entry.id)).c_str())))
+            throw std::bad_alloc();
 }
 }

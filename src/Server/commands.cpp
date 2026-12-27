@@ -6,6 +6,7 @@
 #include "../Shared/rarity.h"
 #include "../Shared/version.h"
 #include "Game/entities/flower.h"
+#include "Game/entities/pack_tools.h"
 #include "Game/entities/mob.h"
 #include "Game/entities/petals/petal.h"
 #include "Game/gamecontext.h"
@@ -1018,6 +1019,19 @@ REGISTER_CONSOLE_COMMAND_USAGE(demo, "demo start <world_id> | mark | status | st
     else if (args.size() != 1 || args[0] != "status")
     { LOG_INFO("demo", "Usage: demo start <world_id> | mark | status | stop"); return; }
     LOG_INFO("demo", demo.Status());
+})
+
+REGISTER_CONSOLE_COMMAND_USAGE(packs, "packs [list|inspect|conflicts|tree|export]", "packs_action", {
+    const auto result = pack_tools::Run("data/packs", args, true);
+    std::istringstream lines(result.text);
+    std::string line;
+    for (int i = 0; std::getline(lines,line); ++i)
+    {
+        if (i == 100) { LOG_WARN("packs", "Output truncated. Use --packs offline for full output."); break; }
+        if (line.size() > 512) line = line.substr(0,512) + "...";
+        if (result.ok) { LOG_INFO("packs", line); }
+        else { LOG_WARN("packs", line); }
+    }
 })
 
 REGISTER_CONSOLE_COMMAND_USAGE(modes, "modes [list|active|check|reload]", {}, {

@@ -1,11 +1,11 @@
-#include "pack_catalog.h"
+#include "pack_internal.h"
 #include <map>
 #include <set>
 
 namespace pack_catalog
 {
 namespace fs = std::filesystem;
-namespace
+namespace detail
 {
 using namespace content_json;
 
@@ -16,26 +16,17 @@ void Name(std::string_view name)
         throw Error("invalid pack name or local id: " + std::string(name));
 }
 
-struct Pack
+std::string Pack::Id(std::string_view id, bool parent) const
 {
-    fs::path dir;
-    json_int_t revision{};
-    int priority{};
-    std::map<std::string, json_int_t> dependencies;
-    std::set<std::string> content;
-
-    std::string Id(std::string_view id, bool parent = false) const
-    {
-        const auto split = id.find(':');
-        const auto ns = split == id.npos ? dir.filename().string() : std::string(id.substr(0,split));
-        const auto local = split == id.npos ? id : id.substr(split+1);
-        Name(ns);
-        Name(local);
-        if (ns != dir.filename().string() && !(parent && dependencies.contains(ns)))
-            throw Error("undeclared or foreign namespace: " + ns);
-        return ns + ":" + std::string(local);
-    }
-};
+    const auto split = id.find(':');
+    const auto ns = split == id.npos ? dir.filename().string() : std::string(id.substr(0,split));
+    const auto local = split == id.npos ? id : id.substr(split+1);
+    Name(ns);
+    Name(local);
+    if (ns != dir.filename().string() && !(parent && dependencies.contains(ns)))
+        throw Error("undeclared or foreign namespace: " + ns);
+    return ns + ":" + std::string(local);
+}
 
 Json Document(const fs::path& file)
 {
@@ -173,7 +164,7 @@ struct Writer
 };
 
 void Record(json_t* object, const std::string& source, Sources* origins,
-            std::map<std::string,Writer>* writers, const std::string& prefix, unsigned depth = 0)
+            std::map<std::string,Writer>* writers, const std::string& prefix, unsigned depth = 0, std::vector<std::string>* conflicts = nullptr)
 {
     if (depth > 32) throw Error("override nesting limit: " + source);
     const char* key;
@@ -190,9 +181,13 @@ void Record(json_t* object, const std::string& source, Sources* origins,
             if (branch && !json_object_size(value)) throw Error(source + ": empty override " + path);
             auto [it, inserted] = writers->try_emplace(path,Writer{source,branch});
             if (!inserted && (!branch || !it->second.object))
-                throw Error("conflict " + path + " between " + it->second.source + " and " + source);
+            {
+                auto message = "conflict " + path + " between " + it->second.source + " and " + source;
+                if (!conflicts) throw Error(message);
+                if (conflicts->size() < 101) conflicts->push_back(std::move(message));
+            }
         }
-        if (branch) Record(value,source,origins,writers,path,depth+1);
+        if (branch) Record(value,source,origins,writers,path,depth+1,conflicts);
         else if (origins)
         {
             const auto nested = path + "/";
@@ -277,6 +272,28 @@ struct Layers
             throw Error(patches.begin()->second.front().source + ": unknown target " + patches.begin()->first);
     }
 };
+
+std::vector<std::string> Conflicts(const std::vector<Pack>& packs)
+{
+    std::vector<std::string> result;
+    for (bool modes : {false,true})
+    {
+        const Layers layers(packs,modes,nullptr);
+        for (const auto& [target,patches] : layers.patches)
+        {
+            int priority = -1;
+            std::map<std::string,Writer> writers;
+            for (const auto& patch : patches)
+            {
+                if (priority != patch.priority) writers.clear();
+                priority = patch.priority;
+                Record(patch.value.get(),patch.source,nullptr,&writers,target,0,&result);
+                if (result.size() > 100) return result;
+            }
+        }
+    }
+    return result;
+}
 
 struct Row
 {
@@ -403,7 +420,15 @@ struct Catalog
         return Json(json_incref(doc),json_decref);
     }
 };
+
+Native Resolve(const std::vector<Pack>& packs, std::ostream* trace)
+{
+    Catalog data(packs,trace);
+    return {std::move(data.petals),std::move(data.mobs),std::move(data.drops)};
 }
+}
+
+using namespace detail;
 
 bool Installed()
 {
@@ -425,7 +450,7 @@ content_json::Json Input(const fs::path& path, Kind kind) try
 }
 catch (const fs::filesystem_error& ex) { throw Error(ex.what()); }
 
-ModeFiles Modes(const fs::path& directory, bool unified, std::ostream* trace)
+ModeFiles detail::ReadModes(const fs::path& directory, const std::vector<Pack>& packs, std::ostream* trace)
 {
     ModeFiles files;
     auto collect = [&](const fs::path& dir, const std::string& ns) {
@@ -443,7 +468,7 @@ ModeFiles Modes(const fs::path& directory, bool unified, std::ostream* trace)
             return a.file < b.file;
         });
     };
-    const auto packs = unified ? Discover(directory) : std::vector<Pack>{};
+    const bool unified = !packs.empty();
     if (!unified) collect(directory,"");
     for (const auto& pack : packs)
         if (pack.content.contains("modes")) collect(pack.dir/"modes",pack.dir.filename().string());
@@ -463,6 +488,11 @@ ModeFiles Modes(const fs::path& directory, bool unified, std::ostream* trace)
     }
     layers.Finish();
     return files;
+}
+
+ModeFiles Modes(const fs::path& directory, bool unified, std::ostream* trace)
+{
+    return ReadModes(directory,unified ? Discover(directory) : std::vector<Pack>{},trace);
 }
 
 void Trace(const fs::path& directory, std::ostream& output)

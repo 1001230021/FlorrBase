@@ -1,5 +1,7 @@
 #include "support/server_fixture.h"
 #include "Server/Game/modes/mode_catalog.h"
+#include "Server/Game/entities/pack_tools.h"
+#include "Engine/console.h"
 #include <algorithm>
 #include <fstream>
 
@@ -34,6 +36,45 @@ void Save(const std::filesystem::path& path, const std::string& data)
     out.close();
     CHECK(out.good());
 }
+}
+
+TEST(ModePackConsoleToolsReadFreshDiskAndLeaveRegistryAlone)
+{
+    CConsole console;
+    console.InstallCommands();
+    CHECK(console.CommandUsage("packs").has_value());
+    console.ExecuteLine("packs list");
+    console.ExecuteLine("packs tree garden");
+    const auto root = Session().directory / "pack-tools";
+    std::filesystem::create_directories(root / "base");
+    Save(root / "base/pack.json", R"({"format":1,"namespace":"base","revision":1,
+        "dependencies":{},"content":["mobs"]})");
+    const auto file = root / "base/mobs.json";
+    Save(file,R"({"format":1,"mobs":[]})");
+    const auto result = pack_tools::Run(root,{"export"},false);
+    CHECK(result.ok && result.text.find("Bee") != std::string::npos);
+    const auto saved = pack_tools::Run(root,{"export"},true);
+    constexpr std::string_view prefix = "disk configuration exported to ";
+    CHECK(saved.ok && saved.text.starts_with(prefix));
+    if (saved.ok && saved.text.starts_with(prefix))
+    {
+        const std::filesystem::path file_path(saved.text.substr(prefix.size()));
+        CHECK(file_path.parent_path().parent_path() == std::filesystem::path("artifacts/pack-exports"));
+        std::ifstream stream(file_path,std::ios::binary);
+        std::string bytes((std::istreambuf_iterator<char>(stream)),{});
+        CHECK(bytes == result.text + "\n");
+        stream.close();
+        std::filesystem::remove(file_path);
+        std::filesystem::remove(file_path.parent_path());
+    }
+    Save(file,R"({"format":1,"mobs":[{"id":"base:bee","controller":"melee","stats":{"damage":19},
+        "growth":{"profile":"standard"}}]})");
+    const auto changed = pack_tools::Run(root,{"inspect","mobs","base:bee"},true);
+    CHECK(changed.ok && changed.text.find("damage\": 19") != std::string::npos);
+    Save(file,R"({"format":1,"mobs":[{"id":"base:bee","controller":"invalid"}]})");
+    CHECK(!pack_tools::Run(root,{"export"},false).ok);
+    CHECK(!pack_tools::Run(root,{"conflicts"},true).ok);
+    CHECK(pack_tools::Run(root,{"list"},true).ok);
 }
 
 TEST(ModePackDependencyFailurePreservesPublishedRules)

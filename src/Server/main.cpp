@@ -1,4 +1,5 @@
 #include "Game/entities/pack_catalog.h"
+#include "Game/entities/pack_tools.h"
 #include "Game/entities/mob_content.h"
 #include "../Engine/logger.h"
 #include "../Shared/game_config.h"
@@ -199,6 +200,17 @@ int main(int argc, char** argv)
             std::cout << florrbt::version_label << '\n';
             return 0;
         }
+    }
+
+    if (argc >= 2 && std::string_view(argv[1]) == "--packs")
+    {
+        const bool custom = argc >= 3 && std::string_view(argv[2]) == "--root";
+        if (custom && argc < 5) { std::cerr << "Usage: --packs --root <directory> <action>\n"; return 2; }
+        if (!custom) NormalizeServerWorkingDirectory();
+        const auto result = pack_tools::Run(custom ? argv[3] : "data/packs",
+                                            {argv + (custom ? 4 : 2), argv + argc}, false);
+        (result.ok ? std::cout : std::cerr) << result.text << '\n';
+        return result.ok ? 0 : 1;
     }
 
     const bool trace_packs = argc >= 2 && std::string_view(argv[1]) == "--trace-packs";
